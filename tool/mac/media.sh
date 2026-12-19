@@ -45,6 +45,22 @@ exec "$python" -IBS -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from yt
 LAUNCHER
 chmod 755 "$worker/.tools/"*
 rsync -r --exclude='__pycache__' --exclude='*.pyc' "$site/yt_dlp" "$worker/python/"
+# Keep the upstream extractor registry importable, but do not ship static
+# API credentials for a service outside the three supported platforms.
+/usr/bin/python3 -IB - "$worker/python/yt_dlp/extractor/shahid.py" <<'PY'
+from pathlib import Path
+import re
+import sys
+p = Path(sys.argv[1])
+if p.is_file():
+    text = p.read_text(encoding='utf-8')
+    text = re.sub(r"""(?m)^(\s*(?:_AWS_API_KEY\s*=|['"](?:access_key|secret_key)['"]:)\s*)['"][^'"\r\n]+['"]""",
+                  r"\g<1>''", text)
+    if re.search('AKIA[A-Z0-9]{16}', text):
+        raise ValueError('Unredacted third-party key in the media bundle')
+    compile(text, str(p), 'exec')
+    p.write_text(text, encoding='utf-8')
+PY
 cp "$site"/yt_dlp-*.dist-info/licenses/LICENSE "$worker/python/yt-dlp-LICENSE"
 cp "$site"/imageio_ffmpeg-*.dist-info/licenses/LICENSE "$worker/python/imageio-ffmpeg-LICENSE"
 "$worker/.tools/ffmpeg" -version | sed -n '1p'
