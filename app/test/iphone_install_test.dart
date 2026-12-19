@@ -320,6 +320,24 @@ set -eu
     await expectLater(run(transport), mayRetry(true));
     await expectLater(run('echo "HTTP 403"\n' + transport), mayRetry(false));
     await expectLater(run('echo "Installing to device: test"\n' + transport), mayRetry(false));
+    const gateway =
+        'echo "Anisette error: Request Error error decoding response body" >&2\nexit 1';
+    await expectLater(run(gateway), mayRetry(true));
+    for (final prefix in [
+      'echo "HTTP 401"\n',
+      'echo "HTTP 403"\n',
+      'echo "HTTP 429"\n',
+      'echo "Installing to device: test"\n',
+      'echo "session has expired"\n',
+      success,
+      copy,
+    ]) {
+      await expectLater(run(prefix + gateway), mayRetry(false));
+    }
+    await expectLater(
+      run('echo "error decoding response body" >&2\nexit 1'),
+      mayRetry(false),
+    );
     const unlinked = 'echo "Device ID sample not found" >&2\nexit 1';
     await expectLater(run(unlinked), mayRetry(true));
     await expectLater(

@@ -113,6 +113,9 @@ class Sim implements PersonalSigning {
     http.listen((req) async {
       if (req.uri.path == '/probe') {
         req.response.write('recovered');
+      } else if (response == 'gateway') {
+        req.response.statusCode = 502;
+        req.response.write('Bad Gateway');
       } else if (response == 'auth') {
         req.response.statusCode = 401;
       } else {
@@ -154,6 +157,11 @@ try:
     client=http.client.HTTPConnection("127.0.0.1", $port,timeout=3)
     client.request('GET','/sign')
     res=client.getresponse()
+    if res.status==502:
+        assert res.read()==b'Bad Gateway'
+        outcome.write_text('HTTP502')
+        print('Anisette error: Request Error error decoding response body',file=sys.stderr)
+        sys.exit(1)
     if res.status==401:
         outcome.write_text('HTTP401')
         print('session has expired',file=sys.stderr)
@@ -209,7 +217,10 @@ except OSError as error:
             await restore();
           }
           response = 'success';
-          final shouldRecover = kind == 'offline';
+          if (kind == 'gateway') {
+            expect(outcome.readAsStringSync(), 'HTTP502');
+          }
+          final shouldRecover = kind == 'offline' || kind == 'gateway';
           expect(m.paused, !shouldRecover);
           await tick(m, 1);
           expect(calls, shouldRecover ? 3 : 2);
@@ -248,7 +259,7 @@ except OSError as error:
 }
 
 void main() {
-  for (final kind in ['offline', 'auth', 'unchanged']) {
+  for (final kind in ['offline', 'gateway', 'auth', 'unchanged']) {
     test('自动续签只在明确的临时连接失败后补签，重启后保留结果 / $kind', () async {
       final tmp = Directory.systemTemp.createTempSync('swipe-file-loopback-');
       final s = Sim(tmp);

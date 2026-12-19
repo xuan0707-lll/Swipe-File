@@ -305,7 +305,9 @@ class SidelightSigning implements PersonalSigning {
         r'connection ?refused|network is unreachable|network is down|no route to host|'
         r'connection reset by peer|connection timed out|connect timeout|'
         r'temporary failure in name resolution|failed to lookup address information|'
-        r'anisette error: request error error sending request for url|'
+        // The bundled client decodes Anisette JSON before reporting HTTP
+        // status. A 502 with a plain text body yields this specific error.
+        r'anisette error: request error error (?:sending request for url|decoding response body)|'
         r'dns error|could not resolve host|nodename nor servname provided|'
         r'os error (?:50|51|54|60|61|101|110|111|10051|10054|10060|10061)\b',
         caseSensitive: false,
