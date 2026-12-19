@@ -12,6 +12,10 @@ import os
         let previous = try Set(FileManager.default.contentsOfDirectory(atPath: inbox.path))
         let text = CommandLine.arguments[2]
         if text == "--metadata" {
+            precondition(PendingSync.connectionFailure(.cancelled, pinRejected: false) == .offline)
+            precondition(PendingSync.connectionFailure(.cancelled, pinRejected: true) == .changedIdentity)
+            precondition(PendingSync.connectionFailure(.serverCertificateUntrusted, pinRejected: false) == .changedIdentity)
+            precondition(CaptureError.activationTimeout.localizedDescription != CaptureError.emptyClipboard.localizedDescription)
             do {
                 try await CaptureFailure.dispatch(.noSupportedLink) { _ in true }
             } catch is CancellationError {} // no successful result after an app notification

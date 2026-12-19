@@ -83,26 +83,47 @@ enum CaptureFeedback {
     /// launch / resume. Wait briefly for the scene to become active on cold
     /// launch and discard the request if iOS doesn't open the app in time.
     static func pasteFromControl() async throws {
-        let text = await readOnceWhenActive()
-        try Task.checkCancellation()
-        let app = UIApplication.shared
-        let task = app.beginBackgroundTask(withName: "收藏作品链接")
-        defer { if task != .invalid { app.endBackgroundTask(task) } }
         do {
-            let message = try await SaveAndSendInspirationIntent.save(text: text)
-            await showInApp(message)
+            let text = try await readOnceWhenActive()
+            try Task.checkCancellation()
+            let operation = Task { @MainActor in
+                try Task.checkCancellation()
+                return try await SaveAndSendInspirationIntent.save(text: text)
+            }
+            let lease = BackgroundLease()
+            lease.begin(operation)
+            defer { lease.finish() }
+            let message = try await withTaskCancellationHandler {
+                try await operation.value
+            } onCancel: { operation.cancel() }
+            if !operation.isCancelled { await showInApp(message) }
         } catch {
             try await CaptureFailure.finish(error)
         }
     }
 
-    private static func readOnceWhenActive() async -> String? {
+    @MainActor private final class BackgroundLease {
+        private var id: UIBackgroundTaskIdentifier = .invalid
+        func begin(_ operation: Task<String, Error>) {
+            id = UIApplication.shared.beginBackgroundTask(withName: "收藏作品链接") { [weak self] in
+                operation.cancel()
+                self?.finish()
+            }
+        }
+        func finish() {
+            guard id != .invalid else { return }
+            let active = id
+            id = .invalid
+            UIApplication.shared.endBackgroundTask(active)
+        }
+    }
+
+    private static func readOnceWhenActive() async throws -> String? {
         let deadline = ContinuousClock.now.advanced(by: .seconds(5))
         while activeWindow == nil && ContinuousClock.now < deadline {
-            try? await Task.sleep(for: .milliseconds(80))
-            if Task.isCancelled { return nil }
+            try await Task.sleep(for: .milliseconds(80))
         }
-        guard activeWindow != nil else { return nil }
+        guard activeWindow != nil else { throw CaptureError.activationTimeout }
         let clipboard = UIPasteboard.general
         if clipboard.hasStrings { return clipboard.string }
         if clipboard.hasURLs { return clipboard.url?.absoluteString }

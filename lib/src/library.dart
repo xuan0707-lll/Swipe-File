@@ -178,16 +178,18 @@ class Library {
     return _device.hasMatch(name) || name.startsWith('.') ? '_$name' : name;
   }
 
-  File _dest(String folder, String title, String id) {
+  File _dest(String folder, String title, String id, [Set<String>? reserved]) {
+    bool taken(File f) =>
+        FileSystemEntity.typeSync(f.path, followLinks: false) !=
+            FileSystemEntityType.notFound ||
+        reserved?.contains(f.path.toLowerCase()) == true;
     final name = _stem(title);
     var file = _file(folder, '$name.md');
-    if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
-        FileSystemEntityType.notFound) {
+    if (taken(file)) {
       file = _file(folder, '$name [${id.substring(0, 8)}].md');
-      if (FileSystemEntity.typeSync(file.path, followLinks: false) !=
-          FileSystemEntityType.notFound)
-        throw const FileSystemException('同名文件已存在。');
+      if (taken(file)) throw const FileSystemException('同名文件已存在。');
     }
+    reserved?.add(file.path.toLowerCase());
     return file;
   }
 
@@ -222,8 +224,14 @@ class Library {
     try {
       _db.execute('DELETE FROM pages');
       for (final folder in _foldersToScan) {
-        final dir = _directory(folder);
-        for (final f in dir.listSync(followLinks: false).whereType<File>()) {
+        final List<FileSystemEntity> files;
+        try {
+          files = _directory(folder).listSync(followLinks: false);
+        } on FileSystemException {
+          skipped.add(p.join(documents.path, folder));
+          continue;
+        }
+        for (final f in files.whereType<File>()) {
           if (!f.path.endsWith('.md')) continue;
           try {
             final text = _text(f);
@@ -251,7 +259,7 @@ class Library {
       _db.execute('ROLLBACK');
       rethrow;
     }
-    if (hasSetting('folders.migrated')) _settle();
+    if (hasSetting('folders.migrated')) _settle(skipped: skipped);
     return skipped;
   }
 
@@ -290,23 +298,56 @@ class Library {
   Map<String, String> deleteDocuments(Map<String, String> revisions) {
     if (revisions.isEmpty) return {};
     final moves = <(File, String)>[];
+    final attachments = <String, File>{};
     final destinations = {
       for (final item in revisions.entries)
-        item.key: _prepareTrash(item.key, item.value, moves),
+        item.key: _prepareTrash(item.key, item.value, moves, attachments),
     };
-    _moveToTrash(moves, () {
-      for (final id in revisions.keys) {
-        _db.execute('DELETE FROM pages WHERE id=?', [id]);
-        _db.execute('DELETE FROM stars WHERE id=?', [id]);
-        _db.execute('DELETE FROM analysis_queue WHERE id=?', [id]);
-        _db.execute("UPDATE jobs SET phase='discarded' WHERE doc=?", [id]);
-        _discard(id);
+    final temps = <File>[];
+    try {
+      final copies = <(File, String)>[];
+      for (final entry in attachments.entries) {
+        final name = entry.key;
+        final folder = _sub(_sub(documents.parent, '回收站'), '附件');
+        final backup = File(p.join(folder.path, name));
+        final type = FileSystemEntity.typeSync(backup.path, followLinks: false);
+        if (type == FileSystemEntityType.file) {
+          if (backup.lengthSync() == entry.value.lengthSync() &&
+              sha256.convert(backup.readAsBytesSync()).toString() ==
+                  name.split('.').first) continue;
+          copies.add((backup, '${backup.path}.damaged-${_uuid()}'));
+        } else if (type != FileSystemEntityType.notFound) {
+          throw const FileSystemException('回收站附件位置被占用。');
+        }
+        final temp = File(p.join(folder.path, '.${_uuid()}.part'))
+          ..createSync(exclusive: true);
+        temps.add(temp);
+        temp.writeAsBytesSync(entry.value.readAsBytesSync(), flush: true);
+        if (_imageKey(temp.readAsBytesSync()) != name)
+          throw const FileSystemException('附件校验失败。');
+        copies.add((temp, backup.path));
       }
-    });
+      _moveToTrash([...copies, ...moves], () {
+        for (final id in revisions.keys) {
+          _db.execute('DELETE FROM pages WHERE id=?', [id]);
+          _db.execute('DELETE FROM stars WHERE id=?', [id]);
+          _db.execute('DELETE FROM analysis_queue WHERE id=?', [id]);
+          _db.execute("UPDATE jobs SET phase='discarded' WHERE doc=?", [id]);
+          _discard(id);
+        }
+      });
+    } finally {
+      for (final file in temps) {
+        try {
+          if (file.existsSync()) file.deleteSync();
+        } on FileSystemException {}
+      }
+    }
     return destinations;
   }
 
-  String _prepareTrash(String id, String revision, List<(File, String)> moves) {
+  String _prepareTrash(String id, String revision, List<(File, String)> moves,
+      Map<String, File> attachments) {
     final doc = get(id);
     if (doc == null || doc.revision != revision) {
       throw StateError('文案已更新或删除，请刷新后再试。');
@@ -321,16 +362,7 @@ class Library {
     }
     for (final name in _imageNames(doc.markdown).toSet()) {
       final source = imageFile('$_imagePrefix$name');
-      if (source == null) continue;
-      final backup = File(p.join(_sub(trash, '附件').path, name));
-      final type = FileSystemEntity.typeSync(backup.path, followLinks: false);
-      if (type == FileSystemEntityType.notFound) {
-        source.copySync(backup.path);
-      } else if (type != FileSystemEntityType.file ||
-          backup.lengthSync() != source.lengthSync() ||
-          _imageKey(backup.readAsBytesSync()) != name) {
-        throw const FileSystemException('回收站内已有不同的同名附件。');
-      }
+      if (source != null) attachments[name] = source;
     }
     final dest = _unusedTrashPath(folder, p.basename(file.path));
     if (!desktop) {

@@ -1,10 +1,11 @@
 import Foundation
 
 public enum CaptureError: Error, LocalizedError, Sendable {
-    case emptyClipboard, inputTooLong, noSupportedLink, noteTooLong, cannotSave
+    case activationTimeout, emptyClipboard, inputTooLong, noSupportedLink, noteTooLong, cannotSave
 
     public var errorDescription: String? {
         switch self {
+        case .activationTimeout: "灵感库未能及时打开，请解锁手机后再点一次收藏。"
         case .emptyClipboard: "剪贴板中没有分享文字，请先复制作品链接并允许粘贴。"
         case .inputTooLong: "分享内容太长，请只复制链接。"
         case .noSupportedLink: "请复制抖音、B 站或小红书的 HTTPS 分享链接。"

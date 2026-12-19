@@ -2,6 +2,7 @@ import CryptoKit
 import Darwin
 import Foundation
 import Security
+import os
 
 /// A pending item is immutable. A receipt is only a hint to skip later Shortcut
 /// runs. Flutter still imports the original JSON and fetches the actual note.
@@ -232,12 +233,19 @@ struct PendingSync {
             else { throw Failure.unconfirmed }
             return reply
         } catch let error as URLError {
-            switch error.code {
-            case .secureConnectionFailed, .serverCertificateHasBadDate, .serverCertificateUntrusted,
-                 .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid, .cancelled:
-                throw Failure.changedIdentity
-            default: throw Failure.offline
-            }
+            throw Self.connectionFailure(error.code, pinRejected: (session.delegate as? PinnedPeer)?.rejected == true)
+        } catch is CancellationError {
+            throw Failure.offline
+        }
+    }
+
+    static func connectionFailure(_ code: URLError.Code, pinRejected: Bool) -> Failure {
+        if pinRejected { return .changedIdentity }
+        switch code {
+        case .serverCertificateHasBadDate, .serverCertificateUntrusted,
+             .serverCertificateHasUnknownRoot, .serverCertificateNotYetValid:
+            return .changedIdentity
+        default: return .offline
         }
     }
 }
@@ -246,6 +254,8 @@ struct PendingSync {
 /// Never trust a discovery result, follow redirects or update a pin over the LAN.
 private final class PinnedPeer: NSObject, URLSessionTaskDelegate {
     private let device: PendingSync.Device
+    private let rejection = OSAllocatedUnfairLock(initialState: false)
+    var rejected: Bool { rejection.withLock { $0 } }
 
     init(_ device: PendingSync.Device) { self.device = device }
 
@@ -267,12 +277,20 @@ private final class PinnedPeer: NSObject, URLSessionTaskDelegate {
               SecTrustSetAnchorCertificates(trust, [leaf] as CFArray) == errSecSuccess,
               SecTrustSetAnchorCertificatesOnly(trust, true) == errSecSuccess,
               SecTrustEvaluateWithError(trust, nil)
-        else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+        else {
+            rejection.withLock { $0 = true }
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
         if #available(iOS 18.0, macOS 15.0, *) {
             guard let start = SecCertificateCopyNotValidBeforeDate(leaf) as Date?,
                   let end = SecCertificateCopyNotValidAfterDate(leaf) as Date?,
                   start <= Date(), Date() < end
-            else { completionHandler(.cancelAuthenticationChallenge, nil); return }
+            else {
+                rejection.withLock { $0 = true }
+                completionHandler(.cancelAuthenticationChallenge, nil)
+                return
+            }
         }
         completionHandler(.useCredential, URLCredential(trust: trust))
     }

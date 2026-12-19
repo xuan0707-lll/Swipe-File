@@ -273,7 +273,8 @@ extension Folders on Library {
   /// Only non-default colors of existing folders.
   Map<String, String> get folderColors => {
         for (final r in _catalog.values)
-          if (r.color && r.value.isNotEmpty && _isFolder(r.path)) r.path: r.value
+          if (r.color && r.value.isNotEmpty && _isFolder(r.path))
+            r.path: r.value
       };
 
   void setFolderColor(String folder, String color) {
@@ -377,8 +378,7 @@ extension Folders on Library {
     _change(changes);
   }
 
-  void _relocate(Document doc, String dest) {
-    if (dest == doc.folder) return;
+  (File, String) _planMove(Document doc, String dest, [Set<String>? reserved]) {
     final old = File(doc.path);
     if (_digest(_text(old)) != doc.revision)
       throw StateError('文案已在其他应用中修改，请先刷新。');
@@ -386,7 +386,13 @@ extension Folders on Library {
     final body = _atDepth(stamped, _depth(dest));
     if (_tooBig(body, _maxMd))
       throw const FormatException('移动后文件超过 1 MiB，请缩短路径。');
-    final target = _dest(dest, doc.title, doc.id);
+    return (_dest(dest, doc.title, doc.id, reserved), body);
+  }
+
+  void _relocate(Document doc, String dest) {
+    if (dest == doc.folder) return;
+    final old = File(doc.path);
+    final (target, body) = _planMove(doc, dest);
     if (body == doc.markdown) {
       old.renameSync(target.path);
     } else {
@@ -399,7 +405,7 @@ extension Folders on Library {
 
   /// The catalog is the journal. Replaying placements after interruption
   /// only moves notes which are still at an outdated location.
-  void _settle() {
+  void _settle({List<String>? skipped, Set<String> requested = const {}}) {
     final imported = <String>[];
     for (final row in _db.select('SELECT DISTINCT folder FROM pages')) {
       final path = row['folder'] as String;
@@ -409,11 +415,22 @@ extension Folders on Library {
     if (imported.isNotEmpty) {
       _commitRules([for (final path in imported) _Rule('f/$path', '10000', 0)]);
     }
-    for (final row
-        in _db.select("SELECT id,folder FROM pages WHERE folder!='冲突备份'")) {
+    for (final row in _db
+        .select("SELECT id,folder,name FROM pages WHERE folder!='冲突备份'")) {
       final id = row['id'] as String, path = row['folder'] as String;
       final destination = _placement(id, path);
-      if (destination != path) _relocate(get(id)!, destination);
+      if (destination == path) continue;
+      try {
+        final doc = get(id);
+        if (doc != null) _relocate(doc, destination);
+      } catch (error) {
+        // A stale journal entry must not block unrelated moves or startup.
+        if (requested.contains(id) ||
+            (error is! FileSystemException &&
+                error is! FormatException &&
+                error is! StateError)) rethrow;
+        skipped?.add(p.join(documents.path, path, row['name'] as String));
+      }
     }
     final obsolete = _catalog.values
         .where((r) => r.retired)
@@ -422,9 +439,9 @@ extension Folders on Library {
       ..sort((a, b) => b.length.compareTo(a.length));
     for (final path in obsolete) {
       if (!_present(path)) continue;
-      final dir = _directory(path);
       // No recursive deletion. Files the app doesn't own always remain.
       try {
+        final dir = _directory(path);
         if (dir.listSync(followLinks: false).isEmpty) dir.deleteSync();
       } on FileSystemException {/* A concurrent write or open directory. */}
     }
@@ -438,8 +455,17 @@ extension Folders on Library {
           _Rule(item.key, item.value, t)
     ];
     if (rules.isEmpty) return;
+    // Journal only a batch that fits at the actual destination depth.
+    final reserved = <String>{}, requested = <String>{};
+    for (final rule in rules.where((r) => r.key.startsWith('d/'))) {
+      final id = rule.key.substring(2);
+      final doc = get(id);
+      if (doc == null || doc.folder == rule.value) continue;
+      _planMove(doc, rule.value, reserved);
+      requested.add(id);
+    }
     _commitRules(rules);
-    _settle();
+    _settle(requested: requested);
   }
 
   void _commitRules(List<_Rule> rules) {
