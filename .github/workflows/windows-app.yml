@@ -94,7 +94,7 @@ jobs:
         with:
           python-version: '3.13'
 
-      - name: Start building the candidate helper in parallel with tests
+      - name: Prepare the candidate helper and verify recipient
         if: inputs.scope == 'candidate'
         env:
           PUBLIC_CERT: ${{ inputs.recipient_der }}
@@ -110,8 +110,6 @@ jobs:
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           python -B tool/signing/prepare.py $src
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
-          $p = Start-Process cargo -WorkingDirectory $src -ArgumentList 'build --release --locked -p sidelight-cli' -RedirectStandardOutput "$env:RUNNER_TEMP\build.txt" -RedirectStandardError "$env:RUNNER_TEMP\cargo.txt" -PassThru
-          "BUILD_PID=$($p.Id)" >> $env:GITHUB_ENV
           "IPHONE_IPA_SHA256=$env:COMPANION_HASH" >> $env:GITHUB_ENV
       - name: Portable Windows and Mac assembler fixtures
         run: python -B -m unittest discover -s tool/windows
@@ -164,8 +162,13 @@ jobs:
         if: inputs.scope == 'candidate'
         run: |
           $src = Join-Path $env:RUNNER_TEMP 'swipe-helper'
-          if (Get-Process -Id $env:BUILD_PID -ErrorAction SilentlyContinue) { Wait-Process -Id $env:BUILD_PID -Timeout 1800 }
-          Get-Content "$env:RUNNER_TEMP\cargo.txt" -Tail 12
+          Push-Location $src
+          try {
+            cargo build --release --locked -p sidelight-cli
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+            cargo test --release --locked -p sidelight-cli --bin sidelight-cli swipe_login
+            if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          } finally { Pop-Location }
           $exe = Join-Path $src 'target\release\sidelight-cli.exe'
           $test = Start-Process -FilePath $exe -ArgumentList '--swipe-self-test' -Wait -PassThru
           if ($test.ExitCode) { exit $test.ExitCode }
