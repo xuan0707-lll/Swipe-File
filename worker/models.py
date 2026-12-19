@@ -194,7 +194,8 @@ def inventory():
 
 
 def emit(**event):
-    print(json.dumps(event, ensure_ascii=False), flush=True)
+    # Isolated Python ignores PYTHONIOENCODING. Keep JSON portable on legacy pipes.
+    print(json.dumps(event, ensure_ascii=True), flush=True)
 
 
 class SetupError(Exception):

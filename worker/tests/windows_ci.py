@@ -95,11 +95,15 @@ def long_speech(folder):
     import time
     import engine
     import windows_audio
+    import os
+    seconds = int(os.getenv('SWIPE_TEST_SECONDS', '312'))
+    check(seconds in (312, 1200), '无效的测试时长')
+    print('Audio length in seconds', seconds, flush=True)
     audio = Path(folder) / 'long.wav'
     subprocess.run([windows_audio.executable('ffmpeg'), '-v', 'error', '-stream_loop', '-1',
-                    '-i', str(sample(folder)), '-t', '312', '-ar', '16000', '-ac', '1', str(audio)], check=True)
+                    '-i', str(sample(folder)), '-t', str(seconds), '-ar', '16000', '-ac', '1', str(audio)], check=True)
     start = time.monotonic()
-    cues, source = engine.audio_transcription({'duration': 312}, audio)
+    cues, source = engine.audio_transcription({'duration': seconds}, audio)
     print(source, 'elapsed seconds', round(time.monotonic() - start), 'characters', len(''.join(cues)))
     check(len(re.findall(r'[一-鿿]', ''.join(cues))) >= 50, '多段输入转写过短')
 

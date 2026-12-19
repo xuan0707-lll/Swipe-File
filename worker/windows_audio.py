@@ -113,8 +113,9 @@ def transcribe(segments, cli, model):
         completed = subprocess.run(command, cwd=directory, shell=False,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    # ffmpeg splits into consecutive 5-minute WAVs.
-                                   # Allow 1.5x real time on CPU, up to 90 min for an hour.
-                                   stderr=subprocess.PIPE, timeout=max(600, 450 * min(12, len(segments))))
+                                   # The reference Windows CPU took 737s for 312s of speech.
+                                   # Leave 3x real time for each full five-minute segment.
+                                   stderr=subprocess.PIPE, timeout=900 * min(12, len(segments)))
     except subprocess.TimeoutExpired:
         raise ValueError('本机语音转写超时，请关闭高负载程序或分段转写。') from None
     except OSError:

@@ -133,7 +133,7 @@ class WindowsAdapterTests(unittest.TestCase):
                 with self.assertRaises(ValueError) as ctx:
                     windows_audio.transcribe([audio] * count, 'test.exe', 'model.bin')
                 self.assertNotIn('PRIVATE', str(ctx.exception))
-                self.assertEqual(run.call_args.kwargs['timeout'], max(600, count * 450))
+                self.assertEqual(run.call_args.kwargs['timeout'], count * 900)
         with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('secret', 600)):
             with self.assertRaisesRegex(ValueError, '超时'):
                 windows_audio.transcribe([audio], 'test.exe', 'model.bin')

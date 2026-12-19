@@ -67,6 +67,18 @@ class Network:
         return Response(body, 200, {})
 
 
+class WorkerOutputTests(unittest.TestCase):
+    def test_progress_survives_legacy_windows_pipe(self):
+        for encoding in ('cp1252', 'gbk'):
+            sink = io.BytesIO()
+            message = '正在下载模型，等待安装…'
+            with io.TextIOWrapper(sink, encoding=encoding) as pipe:
+                with redirect_stdout(pipe):
+                    models.emit(message=message, done=7)
+                result = json.loads(sink.getvalue().decode('utf-8'))
+                self.assertEqual(result, {'message': message, 'done': 7})
+
+
 class WindowsModelTests(unittest.TestCase):
     def setUp(self):
         location = tempfile.TemporaryDirectory(prefix='运行环境 ')
