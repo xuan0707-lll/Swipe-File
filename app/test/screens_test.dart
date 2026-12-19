@@ -470,7 +470,15 @@ void main() {
 
   testWidgets('桌面编辑保留来源与标识，只把正文交给编辑区', (tester) async {
     final model = await _open(tester, const Size(960, 620));
-    final before = model.items.first;
+    // The guide uses its own display order, independent of filesystem order.
+    const title = '一键收藏视频和图文';
+    final before = model.items.singleWhere((e) => e.title == title);
+    await tester.tap(find.text(title).first);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<TextField>(_editor).controller!.text,
+      contains('iPhone 后台收藏'),
+    );
     expect(find.text('编辑'), findsNothing);
     expect(
       tester.widget<TextField>(_editor).controller!.text,

@@ -115,4 +115,32 @@ edit(cli+'main.rs', ('mod commands;', '#![cfg_attr(windows, windows_subsystem = 
 
 #[tokio::main]
 async fn run_cli()'''))
+
+# The desktop helper uses the existing remote v3 provider. Don't build the
+# optional Android library loader, which needs a separate binary we don't ship.
+omni = '3rdparty/omnisette/'
+edit(omni+'Cargo.toml',
+     ('android-loader = { git = "https://github.com/Dadoum/android-loader", branch = "bigger_pages" }\n', ''))
+lib = (ROOT / omni / 'src/lib.rs').read_text(encoding='utf8')
+start = lib.index('        // TODO: handle Err because it will just go to remote anisette')
+stop = lib.index('        #[cfg(feature = "remote-anisette-v3")]', start)
+local = lib.index('\n    pub fn get_ssc_anisette_headers_provider(')
+end = lib.index('\n}\n', local)
+edit(omni+'src/lib.rs',
+     ('use crate::adi_proxy::{ADIProxyAnisetteProvider, ConfigurableADIProxy};\n', ''),
+     ('pub mod store_services_core;\n', ''),
+     (lib[start:stop], ''), (lib[local:end], ''))
+
+# Match cargo's pruned lockfile without resolving or updating unrelated crates.
+lock_path = ROOT / 'Cargo.lock'
+chunks = lock_path.read_text(encoding='utf8').split('[[package]]\n')
+removed = {'android-loader', 'mach2', 'region', 'sysv64', 'xmas-elf', 'zero'}
+kept = [chunks[0]]
+for chunk in chunks[1:]:
+    name = chunk.split('"', 2)[1]
+    if name in removed or chunk.startswith('name = "memmap2"\nversion = "0.5.10"\n'):
+        continue
+    kept.append(chunk.replace(' "android-loader",\n', '').replace('"memmap2 0.9.10"', '"memmap2"'))
+lock_path.write_bytes('[[package]]\n'.join(kept).encode('utf8'))
+
 print('Prepared protected Sidelight helper', REV)
