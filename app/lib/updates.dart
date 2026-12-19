@@ -3,6 +3,41 @@ part of 'controller.dart';
 /// Keep in step with `version:` in pubspec.yaml (checked by update_test).
 const appVersion = '0.4.6';
 
+/// The helper only retires the previous bundle after this exact process
+/// opens the library and renders its first frame.
+Future<void> confirmWindowsUpdate(String? ticket) async {
+  if (!Platform.isWindows ||
+      ticket == null ||
+      !RegExp(r'^[a-f0-9]{32}$').hasMatch(ticket)) {
+    return;
+  }
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  final file = File(
+    p.join(Directory.systemTemp.path, 'inspiration-ready-$ticket'),
+  );
+  final pending = File('${file.path}.new')..createSync(exclusive: true);
+  pending.writeAsStringSync('$pid', flush: true);
+  pending.renameSync(file.path);
+}
+
+void checkWindowsProgramFolder(Directory program, Directory library) {
+  const warning = UpdateException('程序目录与文案库或模型目录重叠，请将新版完整解压到单独的文件夹，原目录请保留。');
+  final root = program.resolveSymbolicLinksSync();
+  for (final dir in [
+    library,
+    if (Platform.environment['INSPIRATION_RUNTIME'] case final String path)
+      if (p.isAbsolute(path)) Directory(path),
+  ]) {
+    final data = dir.existsSync()
+        ? dir.resolveSymbolicLinksSync()
+        : p.normalize(dir.absolute.path);
+    if (p.equals(root, data) || p.isWithin(root, data)) throw warning;
+  }
+  if (!File(p.join(root, 'portable-files.json')).existsSync()) {
+    throw const UpdateException('原程序缺少文件清单，无法安全覆盖。请将新版完整解压到单独的文件夹，原目录请保留。');
+  }
+}
+
 String get _updatePlatform => switch (defaultTargetPlatform) {
   TargetPlatform.android => 'android',
   TargetPlatform.iOS => 'ios',
@@ -140,6 +175,7 @@ class AppUpdates {
   // %LOCALAPPDATA% (or INSPIRATION_HOME) and is never touched.
   Future<void> _replaceWindows(File zip, {String? relaunch}) async {
     final program = File(Platform.resolvedExecutable).parent;
+    checkWindowsProgramFolder(program, _m.library.root);
     final Directory staging;
     try {
       staging = program.parent.createTempSync(
@@ -192,7 +228,7 @@ class AppUpdates {
       );
       // Normal mode, not detached: a detached PowerShell has no console and
       // exits at once. The updater keeps running after this process exits.
-      await Process.start(
+      final process = await Process.start(
         shell,
         [
           '-NoProfile',
@@ -203,6 +239,7 @@ class AppUpdates {
           'Hidden',
           '-File',
           script.path,
+          '-Handshake',
           '-Download',
           zip.path,
           '-WaitPid',
@@ -221,6 +258,27 @@ class AppUpdates {
         // Never inside the program folder, or it could not be renamed.
         workingDirectory: Directory.systemTemp.path,
       );
+      // Starting PowerShell alone does not prove that execution policy
+      // allowed the script or that this directory belongs exclusively to us.
+      unawaited(process.stderr.drain<void>());
+      try {
+        final status = await process.stdout
+            .transform(const Utf8Decoder(allowMalformed: true))
+            .transform(const LineSplitter())
+            .first
+            .timeout(const Duration(seconds: 90));
+        if (status == 'UNSAFE') {
+          throw const UpdateException(
+            '程序目录含有额外或改动过的文件，已停止更新。请将新版完整解压到单独的文件夹，原目录请保留。',
+          );
+        }
+        if (status != 'READY') {
+          throw const UpdateException('更新包内容不完整，未安装。');
+        }
+      } catch (_) {
+        process.kill();
+        rethrow;
+      }
     } catch (_) {
       try {
         staging.deleteSync(recursive: true);

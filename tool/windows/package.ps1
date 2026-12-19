@@ -100,6 +100,24 @@ try {
     }
     Get-ChildItem -Recurse -Directory -Filter '__pycache__' $root | Remove-Item -Recurse -Force
 
+    # The manifest infers the directory tree from the file paths.
+    Get-ChildItem -LiteralPath $root -Recurse -Directory -Force |
+        Sort-Object { $_.FullName.Length } -Descending | ForEach-Object {
+            if (!(Get-ChildItem -LiteralPath $_.FullName -Force)) {
+                [IO.Directory]::Delete($_.FullName)
+            }
+        }
+
+    # A portable folder can also contain the owner's files. Only a matching
+    # inventory authorizes the updater to retire an installation.
+    $files = @{}
+    Get-ChildItem -LiteralPath $root -Recurse -Force -File | ForEach-Object {
+        $relative = $_.FullName.Substring($root.Length + 1).Replace('\', '/')
+        $files[$relative] = (Get-FileHash -Algorithm SHA256 -LiteralPath $_.FullName).Hash
+    }
+    if ($AttachIpaLocally) { $files['Inspiration-iPhone.ipa'] = $env:IPHONE_IPA_SHA256 }
+    [IO.File]::WriteAllText((Join-Path $root 'portable-files.json'), ($files | ConvertTo-Json -Compress))
+
     if (Test-Path $Output) { Remove-Item $Output }
     # PowerShell 5.1 Compress-Archive emits Windows separators.
     & (Join-Path $py 'python.exe') -IB -m zipfile -c $Output $root

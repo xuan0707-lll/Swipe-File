@@ -230,6 +230,19 @@ class Library {
   /// Also picks up edits from a plain text editor, without writing back.
   List<String> refresh() {
     final skipped = <String>[], seen = <String>{};
+    // A moved plain file now carries its old path-derived ID in the header.
+    // Give a new import at the vacated path its own stable ID, whichever file
+    // is scanned first. Keep this mapping even if the moved note is deleted.
+    final plain = <String, String>{};
+    String availableId(String key, String id) {
+      if (!seen.contains(id)) return id;
+      do {
+        id = _digest('import/$id');
+      } while (seen.contains(id));
+      setSetting(key, id);
+      return id;
+    }
+
     _db.execute('BEGIN IMMEDIATE');
     try {
       _db.execute('DELETE FROM pages');
@@ -246,14 +259,36 @@ class Library {
           try {
             final text = _text(f);
             final meta = _header(text, '灵感编号');
-            final id = meta != null && RegExp(r'^[0-9a-f]{64}$').hasMatch(meta)
-                ? meta
-                : _digest('$folder/${p.basename(f.path)}');
-            if (seen.contains(id)) {
-              skipped.add(f.path);
-              continue;
+            final String id;
+            String? plainKey;
+            if (meta != null && _validKey.hasMatch(meta)) {
+              id = meta;
+              if (seen.contains(id)) {
+                final key = plain.remove(id);
+                if (key == null) {
+                  skipped.add(f.path);
+                  continue;
+                }
+                final replacement = availableId(key, id);
+                _db.execute(
+                    'UPDATE pages SET id=? WHERE id=?', [replacement, id]);
+                plain[replacement] = key;
+                seen.add(replacement);
+                seen.remove(id);
+              }
+            } else {
+              final original = _digest('$folder/${p.basename(f.path)}');
+              final key = 'plain.id.$original';
+              final prior = setting(key);
+              id = availableId(
+                  key,
+                  prior != null && _validKey.hasMatch(prior)
+                      ? prior
+                      : original);
+              plainKey = key;
             }
             _index(f, folder, text, id);
+            if (plainKey != null) plain[id] = plainKey;
             seen.add(id);
           } on FileSystemException {
             skipped.add(f.path);
@@ -339,6 +374,7 @@ class Library {
       }
       _moveToTrash([...copies, ...moves], () {
         for (final id in revisions.keys) {
+          _rememberTrash(destinations[id]!, id, revisions[id]!);
           _db.execute('DELETE FROM pages WHERE id=?', [id]);
           _db.execute('DELETE FROM stars WHERE id=?', [id]);
           _db.execute('DELETE FROM analysis_queue WHERE id=?', [id]);
@@ -435,6 +471,17 @@ class Library {
       {String folder = '', String? seedKey}) {
     final id = seedKey == null ? _digest(_uuid()) : guideId(seedKey);
     if (seedKey != null && get(id) != null) return id;
+    // An existing note may use its entire 1 MiB allowance. The conflict
+    // folder already identifies the copy, so drop only the decorative suffix.
+    const suffix = '（本机冲突）';
+    if (folder == '冲突备份' &&
+        title.endsWith(suffix) &&
+        _tooBig(_atDepth(_stamp(body, id, title), 1), _maxMd)) {
+      final original = _header(body, '标题')?.trim() ?? '';
+      title = original.isNotEmpty && !_tooBig(original, 1024)
+          ? original
+          : title.substring(0, title.length - suffix.length);
+    }
     final doc = _store(id, title, folder, body, null);
     // On first pairing a guide may already have been edited on one side.
     // Its factory revision is the shared ancestor even before first sync.
@@ -523,7 +570,9 @@ class Library {
         // may prevent loading the app, importing links or syncing its peers.
         try {
           final item = Capture.fromJson(jsonDecode(row['payload'] as String));
-          if (item.id != row['id'] || item.key != row['doc']) return false;
+          if (item.id != row['id'] ||
+              item.key != row['doc'] ||
+              row['phase'] is! String) return false;
           if (row['tries'] is! int) row['tries'] = 0;
           if (row['next'] is! int) row['next'] = 0;
           if (row['error'] is! String) row['error'] = '';
@@ -643,8 +692,16 @@ class Library {
   }
 
   void retry(String id) {
+    // On a phone, tries counts confirmed submissions. Preserve it so this
+    // explicit retry survives a restart and remains distinct from a new link.
+    if (!desktop) {
+      _db.execute(
+          "UPDATE jobs SET phase='local', error='', next=0, tries=max(1,tries) WHERE id=? AND phase='retry'",
+          [id]);
+      return;
+    }
     _db.execute(
-        "UPDATE jobs SET phase=?, error='', next=0, tries=0 WHERE id=? AND phase NOT IN ('ready','discarded')",
-        [desktop ? 'queued' : 'local', id]);
+        "UPDATE jobs SET phase='queued', error='', next=0, tries=0 WHERE id=? AND phase NOT IN ('ready','discarded')",
+        [id]);
   }
 }

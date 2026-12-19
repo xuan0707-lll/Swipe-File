@@ -10,8 +10,14 @@ extension AnalysisQueue on Library {
        id TEXT NOT NULL, kind TEXT NOT NULL, token TEXT NOT NULL,
        stamp INTEGER NOT NULL, phase TEXT NOT NULL, error TEXT NOT NULL,
        PRIMARY KEY(id,kind))''');
+    // Keep invalid rows for recovery, but don't let a corrupt clock prevent
+    // opening the library or send the malformed request to another device.
+    _db.execute('''CREATE TEMP VIEW usable_analysis AS
+      SELECT * FROM analysis_queue
+      WHERE typeof(stamp)='integer' AND stamp BETWEEN 0 AND
+        (strftime('%s','now') + 31536000) * 1000000''');
     _clock = _db
-        .select('SELECT coalesce(max(stamp),0) AS n FROM analysis_queue')
+        .select('SELECT coalesce(max(stamp),0) AS n FROM usable_analysis')
         .first['n'];
     if (desktop) {
       _db.execute(
@@ -21,7 +27,7 @@ extension AnalysisQueue on Library {
 
   Json? _request(String id, String kind) {
     final rows = _db.select(
-        'SELECT * FROM analysis_queue WHERE id=? AND kind=?', [id, kind]);
+        'SELECT * FROM usable_analysis WHERE id=? AND kind=?', [id, kind]);
     return rows.isEmpty ? null : Map<String, dynamic>.from(rows.first);
   }
 
@@ -57,10 +63,10 @@ extension AnalysisQueue on Library {
 
   Json? claimAnalysis() {
     if (!desktop) throw StateError('请在电脑上运行本地分析。');
-    final queue = _db.select('''SELECT q.* FROM analysis_queue q
+    final queue = _db.select('''SELECT q.* FROM usable_analysis q
       JOIN pages p ON p.id=q.id AND p.folder!='冲突备份'
       WHERE q.phase='queued' AND NOT EXISTS
-      (SELECT 1 FROM analysis_queue a WHERE a.id=q.id AND a.phase='running')
+      (SELECT 1 FROM usable_analysis a WHERE a.id=q.id AND a.phase='running')
       ORDER BY q.stamp,q.id''');
     for (final row in queue) {
       if (_processingKeys.contains(row['id'])) continue;
@@ -86,12 +92,12 @@ extension AnalysisQueue on Library {
   }
 
   List<Json> get _analysisState => _db
-      .select("""SELECT q.* FROM analysis_queue q
+      .select("""SELECT q.* FROM usable_analysis q
     JOIN pages p ON p.id=q.id AND p.folder!='冲突备份'""")
       .map((r) => Map<String, dynamic>.from(r))
       .toList();
   bool get _hasRequests =>
-      _db.select('SELECT 1 FROM analysis_queue LIMIT 1').isNotEmpty;
+      _db.select('SELECT 1 FROM usable_analysis LIMIT 1').isNotEmpty;
 
   void _mergeRequests(dynamic rows) {
     if (rows is! List) throw const FormatException('整理请求无效。');

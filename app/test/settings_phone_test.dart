@@ -69,6 +69,27 @@ Finder _row(String label) => find.byKey(ValueKey('设置项:$label'));
 
 void main() {
   for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('手机回收站单篇恢复与逐层返回 $platform', (tester) async {
+      await _open(tester, platform: platform);
+      final model = tester.widget<InboxApp>(find.byType(InboxApp)).model;
+      final lib = model.library;
+      final id = lib.create('手机回收测试', '原始内容');
+      lib.deleteDocument(id, lib.get(id)!.revision);
+      await tester.tap(_row('文案管理'));
+      await tester.pumpAndSettle();
+      await tester.tap(_row('回收站'));
+      await tester.pumpAndSettle();
+      expect(find.text('手机回收测试'), findsOneWidget);
+      await tester.tap(find.text('恢复'));
+      await tester.pumpAndSettle();
+      expect(find.text('没有可恢复的文案'), findsOneWidget);
+      expect(model.items.singleWhere((e) => e.id == id).body, '原始内容');
+      await tester.tap(find.byTooltip('返回'));
+      await tester.pumpAndSettle();
+      expect(_row('回收站'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+      debugDefaultTargetPlatformOverride = null;
+    });
     testWidgets('手机关于页显示灵感库署名并打开真实公共地址 $platform', (tester) async {
       final calls = await _open(tester, platform: platform);
       final urls = {

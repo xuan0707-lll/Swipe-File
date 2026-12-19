@@ -15,6 +15,7 @@ export 'package:inbox_transport/inbox_transport.dart';
 
 part 'src/capture.dart';
 part 'src/library.dart';
+part 'src/trash.dart';
 part 'src/folders.dart';
 part 'src/analysis.dart';
 part 'src/images.dart';

@@ -1,41 +1,107 @@
-# Windows in-app updater, shipped in the portable zip and started (from a
-# temporary copy) by the app after the new package passed its SHA-256 check.
-# Waits for the app to exit, swaps the program folder, starts the new exe.
-# User data lives in %LOCALAPPDATA% (or INSPIRATION_HOME) and is not touched.
+# Run from the per-download temporary directory, outside the portable app.
 param(
     [Parameter(Mandatory)] [int] $WaitPid,
-    [Parameter(Mandatory)] [string] $Source,   # unpacked new program folder
-    [Parameter(Mandatory)] [string] $Target,   # current program folder
-    [Parameter(Mandatory)] [string] $Exe,      # exe file name inside the folder
-    # One extra argument for the restarted app, base64 (UTF-8): a value that
-    # starts with "-" would otherwise be parsed as a PowerShell parameter.
+    [Parameter(Mandatory)] [string] $Source,
+    [Parameter(Mandatory)] [string] $Target,
+    [Parameter(Mandatory)] [string] $Exe,
     [string] $Download = '',
-    [string] $ArgumentBase64 = ''
+    [string] $ArgumentBase64 = '',
+    [switch] $Handshake
 )
 $ErrorActionPreference = 'Stop'
 $log = Join-Path ([IO.Path]::GetTempPath()) 'inspiration-update.log'
-function Log([string] $text) { Add-Content -ErrorAction SilentlyContinue -Encoding utf8 -Path $log -Value "$(Get-Date -Format o) $text" }
+function Log([string] $text) {
+    Add-Content -ErrorAction SilentlyContinue -Encoding utf8 -LiteralPath $log -Value "$(Get-Date -Format o) $text"
+}
 
 $Arguments = if ($ArgumentBase64) {
     [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ArgumentBase64))
 } else { '' }
 
-function Launch([string] $folder) {
-    $start = @{ FilePath = (Join-Path $folder $Exe); WorkingDirectory = $folder }
-    if ($Arguments) { $start.ArgumentList = @("`"$Arguments`"") }
-    Start-Process @start
+function Launch([string] $folder, [string] $flag) {
+    $info = New-Object Diagnostics.ProcessStartInfo
+    $info.FileName = Join-Path $folder $Exe
+    $info.WorkingDirectory = $folder
+    $info.UseShellExecute = $false
+    $info.Arguments = $flag
+    if ($Arguments) { $info.Arguments += ' "' + $Arguments + '"' }
+    return [Diagnostics.Process]::Start($info)
 }
 
-Log "update $Target <- $Source (waiting for $WaitPid)"
-try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
-if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) {
-    Log 'application still running; cancelled'
-    exit 1
+function CheckBundle([string] $folder, [switch] $Retire) {
+    $inventory = 'portable-files.json'
+    $file = Join-Path $folder $inventory
+    $link = [IO.FileAttributes]::ReparsePoint
+    if (([IO.File]::GetAttributes($folder) -band $link) -or
+        ([IO.File]::GetAttributes($file) -band $link)) { throw 'Linked installation or inventory' }
+    $items = [IO.File]::ReadAllText($file) | ConvertFrom-Json
+    $expected = @{}
+    $dirs = @{}
+    foreach ($entry in $items.PSObject.Properties) {
+        $relative = $entry.Name
+        if ($entry.Value -notmatch '^[0-9a-f]{64}$') { throw 'Invalid inventory' }
+        $expected[$relative] = $entry.Value
+        while ($relative.Contains('/')) {
+            $relative = $relative.Substring(0, $relative.LastIndexOf('/'))
+            $dirs[$relative] = $true
+        }
+    }
+    foreach ($name in $Exe,'flutter_windows.dll','sqlite3.dll','msvcp140.dll','vcruntime140.dll',
+            'vcruntime140_1.dll','data/app.so','data/icudtl.dat','data/flutter_assets/assets/capture.wav',
+            'python/python.exe','python/python313.dll','python/python313.zip','python/python313._pth',
+            'data/worker/process.py','data/worker/models.py','data/worker/windows_models.json',
+            'BrowserExtension/manifest.json','updater.ps1') {
+        if (!$expected.ContainsKey($name) -or !(Get-Item -LiteralPath (Join-Path $folder $name)).Length) {
+            throw "Required file missing: $name"
+        }
+    }
+    # Never follow junctions, even in an otherwise valid app. Check every
+    # entry, including hidden files and empty folders created by the user.
+    $queue = New-Object System.Collections.Queue
+    $owned = New-Object System.Collections.Queue
+    $folders = New-Object System.Collections.Stack
+    $queue.Enqueue($folder)
+    while ($queue.Count) {
+        $dir = $queue.Dequeue()
+        $folders.Push($dir)
+        foreach ($item in @(Get-ChildItem -LiteralPath $dir -Force)) {
+            if ($item.Attributes -band $link) { throw 'Linked content' }
+            $name = $item.FullName.Substring($folder.Length + 1).Replace('\','/')
+            if ($item.PSIsContainer) {
+                if (!$dirs.ContainsKey($name)) { throw 'Unexpected directory' }
+                $queue.Enqueue($item.FullName)
+            } elseif ($name -ne $inventory) {
+                if (!$expected.ContainsKey($name) -or
+                    (Get-FileHash -Algorithm SHA256 -LiteralPath $item.FullName).Hash -ne $expected[$name]) {
+                    throw 'Unexpected or modified file'
+                }
+                $owned.Enqueue($item.FullName)
+                $expected.Remove($name)
+            }
+        }
+    }
+    if ($expected.Count) { throw 'Incomplete portable installation' }
+    if ($Retire) {
+        # Never recursively delete a portable folder. A newly added file
+        # will cause the non-recursive directory removal to stop safely.
+        foreach ($path in $owned) { [IO.File]::Delete($path) }
+        [IO.File]::Delete($file)
+        foreach ($dir in $folders) { [IO.Directory]::Delete($dir) }
+    }
 }
-# Only workers bundled by this installation should be stopped.
-Get-Process -Name python -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -eq (Join-Path $Target 'python\python.exe') } |
-    Stop-Process -Force -ErrorAction SilentlyContinue
+
+function CheckTarget {
+    $prefix = [IO.Path]::GetFullPath($Target).TrimEnd('\') + '\'
+    $defaults = Join-Path $env:LOCALAPPDATA 'InspirationInboxNext'
+    foreach ($path in $defaults,$env:INSPIRATION_HOME,$env:INSPIRATION_RUNTIME) {
+        if (!$path) { continue }
+        if (![IO.Path]::IsPathRooted($path) -or
+            ([IO.Path]::GetFullPath($path).TrimEnd('\') + '\').StartsWith($prefix, [StringComparison]::OrdinalIgnoreCase)) {
+            throw 'Library or models inside program directory'
+        }
+    }
+    CheckBundle $Target
+}
 
 function RenameFolder([string] $from, [string] $to) {
     for ($attempt = 0; $attempt -lt 100; $attempt++) {
@@ -47,32 +113,73 @@ function RenameFolder([string] $from, [string] $to) {
     }
 }
 
-# Never remove, reuse or nest into a leftover backup, even if it is locked.
+Log "update $Target <- $Source (waiting for $WaitPid)"
+if ($Handshake) {
+    try { CheckTarget }
+    catch { Log "unsafe target: $_"; [Console]::Out.WriteLine('UNSAFE'); exit 1 }
+    try { CheckBundle $Source }
+    catch { Log "bad replacement: $_"; [Console]::Out.WriteLine('INVALID'); exit 1 }
+    [Console]::Out.WriteLine('READY')
+    [Console]::Out.Flush()
+}
+try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
+if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) {
+    Log 'application still running; cancelled'
+    exit 1
+}
+
 $backup = "$Target.old.$([guid]::NewGuid())"
+$ticket = [guid]::NewGuid().ToString('N')
+$receipt = Join-Path ([IO.Path]::GetTempPath()) "inspiration-ready-$ticket"
 $saved = $false
 $installed = $false
 $code = 1
+$newProcess = $null
 try {
+    # Repeat after exit. An older calling app has no handshake, and files
+    # could have appeared since the first check.
+    CheckTarget
+    CheckBundle $Source
+    Get-Process -Name python -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq (Join-Path $Target 'python\python.exe') } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
     RenameFolder $Target $backup
     $saved = $true
     RenameFolder $Source $Target
     $installed = $true
-    Launch $Target
+    $newProcess = Launch $Target "--update-ready=$ticket"
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($true) {
+        # A --startup-check process writes the receipt just before exiting.
+        $exited = $newProcess.HasExited
+        if ([IO.File]::Exists($receipt) -and [IO.File]::ReadAllText($receipt) -eq "$($newProcess.Id)") { break }
+        if ($exited) { throw 'New app exited before confirming startup' }
+        if ($timer.Elapsed.TotalSeconds -gt 120) { throw 'New app did not confirm startup' }
+        Start-Sleep -Milliseconds 200
+    }
     $code = 0
     Log 'updated'
-    Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+    # A file added to the old directory during startup must be preserved.
+    try {
+        CheckBundle $backup -Retire
+    } catch { Log "preserved prior installation at $backup : $_" }
 } catch {
     Log "update failed: $_; restoring"
     if ($saved) {
         try {
+            if ($newProcess -and !$newProcess.HasExited) {
+                $newProcess.Kill()
+                if (!$newProcess.WaitForExit(10000)) { throw 'New app still running' }
+            }
             if ($installed) { RenameFolder $Target $Source }
             RenameFolder $backup $Target
             $saved = $false
         } catch { Log "could not restore; preserved prior installation at $backup" }
     }
-    if ($saved) { Launch $backup } else { Launch $Target }
+    if ($saved) { $null = Launch $backup '--update-rolled-back' }
+    else { $null = Launch $Target '--update-rolled-back' }
 } finally {
-    # Only remove the two known files in the per-download directory.
+    Remove-Item -LiteralPath $receipt -Force -ErrorAction SilentlyContinue
     $temp = [IO.Path]::GetTempPath().TrimEnd('\')
     if ($Download -and (Split-Path -Parent $Download) -eq $PSScriptRoot -and
         (Split-Path -Parent $PSScriptRoot) -eq $temp -and

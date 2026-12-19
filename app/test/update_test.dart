@@ -59,6 +59,24 @@ UpdateOffer offer({bool installable = true}) => UpdateOffer(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  test('Windows 便携版拒绝覆盖旧包或资料库所在的程序目录', () {
+    final temp = Directory.systemTemp.createTempSync('portable-guard-');
+    addTearDown(() => temp.deleteSync(recursive: true));
+    final program = Directory(p.join(temp.path, '灵感库 桌面版'))..createSync();
+    final separate = Directory('${program.path}-资料')..createSync();
+    void check(Directory data) => checkWindowsProgramFolder(program, data);
+    expect(() => check(separate), throwsA(isA<UpdateException>()));
+    File(p.join(program.path, 'portable-files.json')).writeAsStringSync('{}');
+    check(separate);
+    expect(() => check(program), throwsA(isA<UpdateException>()));
+    final inside = Directory(p.join(program.path, '文案'))..createSync();
+    expect(() => check(inside), throwsA(isA<UpdateException>()));
+    if (!Platform.isWindows) {
+      final alias = Link(p.join(temp.path, 'alias'))..createSync(inside.path);
+      expect(() => check(Directory(alias.path)), throwsA(isA<UpdateException>()));
+    }
+  });
+
   test('软件版本号与 pubspec.yaml 一致', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
     final version = RegExp(r'^version:\s*([^\s+]+)', multiLine: true)

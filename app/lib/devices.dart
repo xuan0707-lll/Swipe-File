@@ -348,6 +348,11 @@ class _SettingsState extends State<_Settings> {
   static const _slate = Color(0xff58595e), _gray = Color(0xff8b8b90);
   static const _line = Color(0xffe0e2e6);
   String? page;
+  List<TrashedDocument> _trashed = [];
+  void _back() => setState(() {
+    page = page == '回收站' ? '文案管理' : null;
+    hint = '';
+  });
   bool? sound;
 
   @override
@@ -613,6 +618,18 @@ class _SettingsState extends State<_Settings> {
   List<Widget> _documents() => [
     const Text('文案会保存在此设备上。删除应用前请务必另存或同步。'),
     const SizedBox(height: 8),
+    _row(
+      CupertinoIcons.trash,
+      '回收站',
+      onTap: () {
+        try {
+          _trashed = m.library.trashedDocuments;
+          _open('回收站');
+        } on FileSystemException {
+          setState(() => hint = '暂时无法读取回收站，请稍后重试。');
+        }
+      },
+    ),
     TextButton(onPressed: () => m.rules(context), child: const Text('按平台自动归档')),
     TextButton(
       onPressed: busy
@@ -632,6 +649,60 @@ class _SettingsState extends State<_Settings> {
       child: const Text('重新读取本地文案'),
     ),
   ];
+
+  void _restore(TrashedDocument item) {
+    try {
+      final restored = m.library.restoreDocument(item);
+      m.changed();
+      final folder = restored.folder.isEmpty ? '全部文案' : restored.folder;
+      setState(() {
+        _trashed.remove(item);
+        hint = restored.id == item.id
+            ? '已恢复到“$folder”。'
+            : '已在“$folder”中恢复为副本，原文案仍保留。';
+      });
+    } on StateError catch (error) {
+      setState(() => hint = error.message);
+    } catch (_) {
+      setState(() => hint = '恢复未完成，请检查本机空间和文案附件后重新打开回收站。');
+    }
+  }
+
+  Widget _trashList() => Column(
+    children: [
+      if (hint.isNotEmpty)
+        Padding(padding: const EdgeInsets.all(12), child: Text(hint)),
+      if (_trashed.isEmpty)
+        const Padding(padding: EdgeInsets.all(24), child: Text('没有可恢复的文案'))
+      else
+        Expanded(
+          child: ListView.builder(
+            itemCount: _trashed.length,
+            itemBuilder: (context, index) {
+              final item = _trashed[index];
+              final folder = item.folder.isEmpty ? '全部文案' : item.folder;
+              final date = item.modified.toLocal().toString().substring(0, 16);
+              return ListTile(
+                title: Text(
+                  item.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                subtitle: Text(
+                  '$folder · 修改于 $date',
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: TextButton(
+                  onPressed: () => _restore(item),
+                  child: const Text('恢复'),
+                ),
+              );
+            },
+          ),
+        ),
+    ],
+  );
 
   Widget _detail(String name) => SingleChildScrollView(
     padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
@@ -670,7 +741,7 @@ class _SettingsState extends State<_Settings> {
     return PopScope(
       canPop: current == null,
       onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && current != null) setState(() => page = null);
+        if (!didPop && current != null) _back();
       },
       child: Dialog.fullscreen(
         backgroundColor: _paper,
@@ -697,7 +768,7 @@ class _SettingsState extends State<_Settings> {
                         alignment: Alignment.centerLeft,
                         child: IconButton(
                           tooltip: '返回',
-                          onPressed: () => setState(() => page = null),
+                          onPressed: _back,
                           icon: const Icon(
                             CupertinoIcons.chevron_back,
                             size: 22,
@@ -719,7 +790,13 @@ class _SettingsState extends State<_Settings> {
                 ),
               ),
               const Divider(height: 1, color: _line),
-              Expanded(child: current == null ? _list(ios) : _detail(current)),
+              Expanded(
+                child: current == null
+                    ? _list(ios)
+                    : current == '回收站'
+                    ? _trashList()
+                    : _detail(current),
+              ),
             ],
           ),
         ),

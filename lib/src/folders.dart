@@ -124,6 +124,26 @@ class _Rule {
     }
     return r;
   }
+
+  // Keep damaged rows on disk. A valid folder with broken ordering should
+  // still be scanned, but invalid paths must never reach the filesystem.
+  static _Rule? fromDisk(Row row) {
+    final key = row['key'];
+    if (key is! String) return null;
+    final candidates = [
+      [row['value'], row['stamp']],
+      if (key.startsWith('f/')) ...[
+        [row['value'], 0],
+        ['10000', 0],
+      ],
+    ];
+    for (final candidate in candidates) {
+      try {
+        return _Rule.decode(key, candidate);
+      } on FormatException {}
+    }
+    return null;
+  }
 }
 
 extension Folders on Library {
@@ -184,7 +204,8 @@ extension Folders on Library {
     _db.execute(
         'CREATE TABLE IF NOT EXISTS catalog(key TEXT PRIMARY KEY,value TEXT NOT NULL,stamp INTEGER NOT NULL)');
     for (final row in _db.select('SELECT * FROM catalog')) {
-      final r = _Rule(row['key'], row['value'], row['stamp']);
+      final r = _Rule.fromDisk(row);
+      if (r == null) continue;
       _catalog[r.key] = r;
       _clock = max(_clock, r.stamp);
     }

@@ -3,6 +3,18 @@ part of '../inspiration_core.dart';
 typedef Exchange = Future<Json> Function(Json data);
 final _validKey = RegExp('^[0-9a-f]{64}\$');
 
+String _conflictTitle(String title) {
+  const suffix = '（本机冲突）';
+  var remaining = 1024 - utf8.encode(suffix).length;
+  final prefix = StringBuffer();
+  for (final rune in title.runes) {
+    remaining -= utf8.encode(String.fromCharCode(rune)).length;
+    if (remaining < 0) break;
+    prefix.writeCharCode(rune);
+  }
+  return '$prefix$suffix';
+}
+
 extension Sync on Library {
   void _base(String id, String value) =>
       _db.execute('INSERT OR REPLACE INTO bases VALUES(?,?)', [id, value]);
@@ -50,7 +62,27 @@ extension Sync on Library {
             'discarded': true
           };
         }
-        if (job['phase'] == 'retry' && request['retry'] == true) retry(c.id);
+        if (request['retry'] == true) {
+          // A lost acknowledgement may arrive after the worker has failed
+          // again. Never reset its backoff twice for the same tap.
+          final seq = request['retrySeq'];
+          final key = 'retry.ack.${c.id}';
+          if (seq == null) {
+            if (job['phase'] == 'retry') retry(c.id); // Older phones.
+          } else if (seq is! int || seq <= 0) {
+            throw const FormatException('重试编号无效。');
+          } else if (seq > (int.tryParse(setting(key) ?? '') ?? 0)) {
+            _db.execute('BEGIN IMMEDIATE');
+            try {
+              if (job['phase'] == 'retry') retry(c.id);
+              setSetting(key, seq.toString());
+              _db.execute('COMMIT');
+            } catch (_) {
+              _db.execute('ROLLBACK');
+              rethrow;
+            }
+          }
+        }
         final row = _job(c.id)!;
         return {
           'id': c.id,
@@ -116,13 +148,17 @@ extension Sync on Library {
     // The UI lists newest first, but a backlog is submitted oldest first.
     for (final row in pending.reversed) {
       if (phase(row['id']) == 'discarded') continue;
+      final retrying = row['phase'] == 'local' && row['tries'] > 0;
       final reply = await exchange({
         'op': 'submit',
         'v': 1,
         'entry': jsonDecode(row['payload']),
-        'retry': row['phase'] == 'local' && row['tries'] > 0
+        'retry': retrying,
+        if (retrying) 'retrySeq': row['tries'],
       });
-      if (phase(row['id']) == 'discarded') continue;
+      // The user might have requested a retry or deleted this job while
+      // an earlier status poll was in flight.
+      if (phase(row['id']) != row['phase']) continue;
       if (reply['id'] != row['id'] ||
           !['queued', 'ready', 'retry'].contains(reply['phase']))
         throw const FormatException('电脑未确认接收。');
@@ -213,7 +249,7 @@ extension Sync on Library {
       if (response.containsKey('read')) {
         if (get(id)?._syncRevision != revision || _discarded(id)) continue;
         if (write) {
-          create('${old.title}（本机冲突）', old.markdown, folder: '冲突备份');
+          create(_conflictTitle(old.title), old.markdown, folder: '冲突备份');
           conflicts++;
         }
         final next = _adopt(id, response['read'] as Json, get(id));

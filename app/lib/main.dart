@@ -27,6 +27,7 @@ Future<void> main(List<String> args) async {
       .map((a) => a.substring(flag.length))
       .firstOrNull;
   final check = option('--startup-check=');
+  final ticket = Platform.isWindows ? option('--update-ready=') : null;
   // Verification only: after the startup check, update from this package and
   // let the restarted app write a second report next to the first.
   final updateFrom = option('--update-from=');
@@ -46,6 +47,9 @@ Future<void> main(List<String> args) async {
         : Directory((await native.invokeMethod<String>('documents'))!);
     final lib = Library.open(root, desktop: desktop, documentParent: docs);
     final model = LibraryModel(lib);
+    if (Platform.isWindows && args.contains('--update-rolled-back')) {
+      model.updates.message = '新版未能正常启动，已恢复原版本。请重新下载完整安装包。';
+    }
     runApp(InboxApp(model: model));
     if (check != null) {
       final result = await model.startupCheck(File(check));
@@ -68,9 +72,13 @@ Future<void> main(List<String> args) async {
         ).writeAsStringSync(model.updates.message);
         exit(1);
       }
+      if (result['library']?['ok'] == true && result['worker']?['ok'] == true) {
+        await confirmWindowsUpdate(ticket);
+      }
       exit(result['ok'] == true ? 0 : 1);
     }
     await model.start();
+    await confirmWindowsUpdate(ticket);
   } catch (e) {
     if (check != null) {
       File(check)
@@ -78,6 +86,7 @@ Future<void> main(List<String> args) async {
         ..writeAsStringSync(jsonEncode({'ok': false, 'error': '$e'}));
       exit(1);
     }
+    if (ticket != null) exit(1);
     runApp(
       MaterialApp(
         debugShowCheckedModeBanner: false,

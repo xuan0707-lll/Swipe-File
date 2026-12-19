@@ -95,7 +95,7 @@ class LocalWorker {
     })));
     await proc.stdin.close();
     final result = await proc.exitCode.timeout(
-        Duration(minutes: Platform.isWindows ? 120 : 45), onTimeout: () {
+        Duration(minutes: Platform.isWindows ? 210 : 45), onTimeout: () {
       proc.kill();
       return -1;
     });
@@ -225,7 +225,7 @@ extension Processing on Library {
             List.filled(_processingKeys.length, '?').join(',') +
             ')';
     final jobs = _db.select(
-        "SELECT * FROM jobs WHERE phase IN ('queued','retry') AND coalesce(next,0)<=? AND coalesce(tries,0)<5 $exclude ORDER BY CASE WHEN phase='queued' THEN 0 ELSE 1 END,stamp,id LIMIT 1",
+        "SELECT * FROM jobs WHERE phase IN ('queued','retry') AND typeof(doc)='text' AND typeof(id)='text' AND coalesce(next,0)<=? AND coalesce(tries,0)<5 $exclude ORDER BY CASE WHEN phase='queued' THEN 0 ELSE 1 END,stamp,id LIMIT 1",
         [DateTime.now().millisecondsSinceEpoch, ..._processingKeys]);
     if (jobs.isEmpty) return false;
     final row = jobs.first;
@@ -234,7 +234,9 @@ extension Processing on Library {
     String reason = '本机转写未完成，请检查模型或稍后重试。';
     try {
       final item = Capture.fromJson(jsonDecode(row['payload']));
-      if (item.key != key) throw const FormatException('收藏内容与编号不匹配。');
+      if (item.id != row['id'] || item.key != key) {
+        throw const FormatException('收藏内容与编号不匹配。');
+      }
       var before = get(item.key);
       if (before == null) {
         Json? result;

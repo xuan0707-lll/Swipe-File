@@ -6,8 +6,14 @@ on:
       scope:
         description: 'Select Windows verification scope'
         type: choice
-        options: [all, app, native]
+        options: [all, app, native, candidate]
         default: all
+      companion_sha256:
+        description: 'Candidate only. SHA-256 of the unsigned companion kept on the Mac'
+        type: string
+      recipient_der:
+        description: 'Candidate only. Base64 public X.509 certificate for the encrypted build. Never submit a private key'
+        type: string
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.scope }}
@@ -88,6 +94,25 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Start building the candidate helper in parallel with tests
+        if: inputs.scope == 'candidate'
+        env:
+          PUBLIC_CERT: ${{ inputs.recipient_der }}
+          COMPANION_HASH: ${{ inputs.companion_sha256 }}
+        run: |
+          if ($env:COMPANION_HASH -cnotmatch '^[0-9a-f]{64}$' -or !$env:PUBLIC_CERT) { throw 'Missing recipient or digest' }
+          $cert = [Convert]::FromBase64String($env:PUBLIC_CERT)
+          [IO.File]::WriteAllBytes("$env:RUNNER_TEMP\recipient.der", $cert)
+          openssl x509 -inform DER -in "$env:RUNNER_TEMP\recipient.der" -out "$env:RUNNER_TEMP\recipient.pem"
+          if ($LASTEXITCODE) { throw 'Invalid certificate' }
+          $src = Join-Path $env:RUNNER_TEMP 'swipe-helper'
+          git -c core.autocrlf=false clone --depth 1 --branch v1.1.0 https://github.com/second-light/Sidelight.git $src
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python -B tool/signing/prepare.py $src
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $p = Start-Process cargo -WorkingDirectory $src -ArgumentList 'build --release --locked -p sidelight-cli' -RedirectStandardOutput "$env:RUNNER_TEMP\build.txt" -RedirectStandardError "$env:RUNNER_TEMP\cargo.txt" -PassThru
+          "BUILD_PID=$($p.Id)" >> $env:GITHUB_ENV
+          "IPHONE_IPA_SHA256=$env:COMPANION_HASH" >> $env:GITHUB_ENV
       - name: Portable Windows and Mac assembler fixtures
         run: python -B -m unittest discover -s tool/windows
       - name: Install Flutter ${{ env.FLUTTER_VERSION }}
@@ -121,22 +146,43 @@ jobs:
           PYTHONUTF8: '1'
         run: python -B -m unittest discover -s tests
       - name: Interrupted library recovery
-        run: dart run test/recovery.dart
+        run: |
+          dart run test/recovery.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dart run test/retry_sync.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dart run test/trash.dart
       - name: Flutter tests
         working-directory: app
         run: |
           flutter pub get
           flutter test
 
+      - name: Validate the candidate helper using synthetic credentials
+        if: inputs.scope == 'candidate'
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'swipe-helper'
+          if (Get-Process -Id $env:BUILD_PID -ErrorAction SilentlyContinue) { Wait-Process -Id $env:BUILD_PID -Timeout 1800 }
+          Get-Content "$env:RUNNER_TEMP\cargo.txt" -Tail 12
+          $exe = Join-Path $src 'target\release\sidelight-cli.exe'
+          $test = Start-Process -FilePath $exe -ArgumentList '--swipe-self-test' -Wait -PassThru
+          if ($test.ExitCode) { exit $test.ExitCode }
+          "IPHONE_SIGNER=$exe" >> $env:GITHUB_ENV
+          "IPHONE_SIGNER_SHA256=$((Get-FileHash $exe).Hash.ToLowerInvariant())" >> $env:GITHUB_ENV
       - name: Build Windows release
         working-directory: app
-        run: flutter build windows --release
+        run: |
+          $defines = @()
+          if ($env:IPHONE_SIGNER) { $defines = @("--dart-define=IPHONE_IPA_SHA256=$env:IPHONE_IPA_SHA256", "--dart-define=IPHONE_SIGNER_SHA256=$env:IPHONE_SIGNER_SHA256") }
+          flutter build windows --release @defines
 
       - name: Package portable zip
         shell: powershell
         run: |
           $embed = Join-Path $env:RUNNER_TEMP 'python-embed.zip'
           Invoke-WebRequest -Uri $env:PYTHON_EMBED_URL -OutFile $embed
+          # Desktop-only package for the update/rollback tests. No placeholder IPA.
+          $env:IPHONE_SIGNER = $null
           ./tool/windows/package.ps1 -Release app/build/windows/x64/runner/Release `
             -Python $embed -Output InspirationNext-win-x64.zip
 
@@ -149,3 +195,24 @@ jobs:
 
       - name: In-app update (two packages)
         run: ./tool/windows/update-check.ps1 -Zip InspirationNext-win-x64.zip
+
+      - name: Assemble and seal the staging ZIP for private local verification
+        if: inputs.scope == 'candidate'
+        shell: powershell
+        run: |
+          $embed = Join-Path $env:RUNNER_TEMP 'python-embed.zip'
+          ./tool/windows/package.ps1 -Release app/build/windows/x64/runner/Release `
+            -Python $embed -Output stage.zip -AttachIpaLocally
+          ./tool/windows/check-iphone.ps1 -Zip stage.zip -SignerSha256 $env:IPHONE_SIGNER_SHA256
+          Write-Host "stage_sha256=$((Get-FileHash stage.zip).Hash.ToLowerInvariant()) signer_sha256=$env:IPHONE_SIGNER_SHA256"
+          openssl cms -encrypt -binary -aes256 -in stage.zip -outform DER -out stage.cms "$env:RUNNER_TEMP\recipient.pem"
+          if ($LASTEXITCODE) { throw 'Failed to encrypt candidate' }
+      - name: Store only the encrypted staging ZIP for one day
+        if: inputs.scope == 'candidate'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: windows-verified-stage
+          path: stage.cms
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 1

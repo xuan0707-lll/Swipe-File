@@ -13,7 +13,7 @@ $env:SWIPE_TEST_SETTINGS = [guid]::NewGuid().ToString('N')
 $settings = "HKCU:\Software\InspirationInboxNext\Test-$env:SWIPE_TEST_SETTINGS"
 try {
 $work = Join-Path ([IO.Path]::GetTempPath()) ("inspiration-update-" + [guid]::NewGuid())
-$install = Join-Path $work 'install'
+$install = Join-Path $work '安装 目录'
 $program = Join-Path $install 'InspirationNext'
 $exe = Join-Path $program 'inspiration_next.exe'
 Expand-Archive -Path $Zip -DestinationPath $install
@@ -22,7 +22,12 @@ Expand-Archive -Path $Zip -DestinationPath $install
 $v2 = Join-Path $work 'v2'
 $serve = Join-Path $work 'serve'
 Expand-Archive -Path $Zip -DestinationPath $v2
-Set-Content -Encoding ascii -Path (Join-Path $v2 'InspirationNext\update-marker.txt') -Value 'v2'
+$marker = Join-Path $v2 'InspirationNext\update-marker.txt'
+Set-Content -Encoding ascii -LiteralPath $marker -Value 'v2'
+$inventory = Join-Path $v2 'InspirationNext\portable-files.json'
+$files = [IO.File]::ReadAllText($inventory) | ConvertFrom-Json
+$files | Add-Member -NotePropertyName 'update-marker.txt' -NotePropertyValue (Get-FileHash -LiteralPath $marker).Hash
+[IO.File]::WriteAllText($inventory, ($files | ConvertTo-Json -Compress))
 New-Item -ItemType Directory -Path $serve | Out-Null
 $package = Join-Path $serve 'InspirationNext-win-x64.zip'
 Compress-Archive -Path (Join-Path $v2 'InspirationNext') -DestinationPath $package
@@ -41,7 +46,7 @@ New-ItemProperty -Path $settings -Name 'captureHotKey' -PropertyType String -Val
 # version first, then add a note of the user's own.
 $env:INSPIRATION_HOME = Join-Path $work 'home'
 $setup = Join-Path $work 'report\setup.json'
-$created = Start-Process -FilePath $exe -PassThru -ArgumentList @("--startup-check=$setup")
+$created = Start-Process -FilePath $exe -PassThru -ArgumentList @("`"--startup-check=$setup`"")
 if (-not $created.WaitForExit($TimeoutSeconds * 1000)) { $created.Kill(); throw 'Old version did not finish its first start' }
 $setupReport = Get-Content -Raw -Encoding utf8 $setup | ConvertFrom-Json
 $documents = $setupReport.library.documents
@@ -53,13 +58,13 @@ $note = Join-Path $documents 'keep-me.md'
 Set-Content -Encoding utf8 -Path $note -Value '# 我的笔记'
 
 $port = 18000 + (Get-Random -Maximum 2000)
-$server = Start-Process -FilePath python -ArgumentList @('-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', $serve) -PassThru -WindowStyle Hidden
+$server = Start-Process -FilePath python -ArgumentList @('-m', 'http.server', $port, '--bind', '127.0.0.1', '--directory', "`"$serve`"") -PassThru -WindowStyle Hidden
 try {
     Start-Sleep -Seconds 2
     $report = Join-Path $work 'report\before.json'
     $after = "$report.after.json"
     $first = Start-Process -FilePath $exe -PassThru -ArgumentList @(
-        "--startup-check=$report",
+        "`"--startup-check=$report`"",
         "--update-from=http://127.0.0.1:$port/InspirationNext-win-x64.zip",
         "--update-sha256=$sha")
     if (-not $first.WaitForExit($TimeoutSeconds * 1000)) { $first.Kill(); throw 'Old version did not exit for the update' }
@@ -83,8 +88,14 @@ try {
     if (-not (Test-Path -LiteralPath (Join-Path $program 'BrowserExtension\manifest.json'))) { $failed += 'extension-after-update' }
     if ($json.worker.ok -ne $true) { $failed += 'worker-after-update' }
     if (-not (Test-Path $note) -or (Get-Content -Raw -Encoding utf8 $note).Trim() -ne '# 我的笔记') { $failed += 'user-data-kept' }
-    if (Test-Path "$program.old") { $failed += 'old-folder-removed' }
-    if (Test-Path "$program.new") { $failed += 'staging-removed' }
+    $deadline = (Get-Date).AddSeconds(45)
+    do {
+        $remaining = @(Get-ChildItem -LiteralPath $install -Force |
+            Where-Object { $_.Name -match '^InspirationNext\.(old\.|new-)' })
+        if (!$remaining.Count) { break }
+        Start-Sleep -Milliseconds 500
+    } while ((Get-Date) -lt $deadline)
+    if ($remaining.Count) { $failed += 'backup-or-staging-not-removed' }
     if ($failed.Count -gt 0) { throw "Update check failed: $($failed -join ', ')" }
     Write-Host 'Update check passed: downloaded, verified, replaced, restarted; user data kept'
 } finally {
