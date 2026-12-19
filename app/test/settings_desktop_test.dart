@@ -227,7 +227,7 @@ void main() {
       find.text('灵感库'),
       find.descendant(
         of: find.byKey(const ValueKey('文案列表')),
-        matching: find.text('全部文案'),
+        matching: find.text('使用指南'),
       ),
       find.byTooltip('添加'),
       find.byTooltip('上一篇'),

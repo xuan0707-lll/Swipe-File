@@ -102,6 +102,16 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(_loadFonts);
 
+  testWidgets('新库在手机上直达指南，侧栏标明当前位置', (tester) async {
+    await _open(tester, const Size(390, 844), desktop: false);
+    expect(find.text('使用指南'), findsOneWidget);
+    await _snapshot(tester, 'phone-guide');
+    await tester.tap(find.byTooltip('打开侧栏'));
+    await tester.pumpAndSettle();
+    expect(find.text('使用指南').hitTestable(), findsOneWidget);
+    await _snapshot(tester, 'phone-guide-drawer');
+  });
+
   testWidgets('从添加菜单收藏链接并在示例笔记中核对正文', (tester) async {
     await _open(tester, const Size(1230, 800));
     await tester.enterText(_search, '示例笔记｜视频文案');
@@ -256,7 +266,7 @@ void main() {
     model.installGuide(restore: true);
     await tester.pumpAndSettle();
     expect(model.items.map((e) => e.id).toSet(), ids);
-    expect(find.text('使用指南'), findsOneWidget);
+    expect(find.text('使用指南'), findsNWidgets(2));
     await tester.enterText(_search, '不存在的内容');
     await tester.pumpAndSettle();
     expect(find.text('恢复使用指南'), findsNothing);
@@ -267,9 +277,13 @@ void main() {
   testWidgets('桌面文案可检索、切换、加星并复制纯正文', (tester) async {
     final model = await _open(tester, const Size(1230, 800));
     final docs = model.items.where((e) => !e.pending).toList();
-    final first = docs.first;
-    final second = docs[1];
-    expect(find.text('全部文案'), findsAtLeastNWidgets(2));
+    final first = docs.singleWhere(
+      (e) => e.id == Library.guideId('guide-welcome'),
+    );
+    final second = docs.singleWhere(
+      (e) => e.id == Library.guideId('guide-${guidePages.keys.elementAt(1)}'),
+    );
+    expect(find.text('使用指南'), findsNWidgets(2));
     expect(find.text('复制文案'), findsOneWidget);
     await _snapshot(tester, 'mac');
     await tester.tap(find.byTooltip('下一篇'));
@@ -333,13 +347,20 @@ void main() {
 
   testWidgets('侧栏可点空白处收起，批量删除前能取消', (tester) async {
     final model = await _open(tester, const Size(390, 844), desktop: false);
+    for (final title in ['周末拍摄清单', '傍晚的光线', '用一张照片讲故事']) {
+      model.library.create(title, '拍摄练习');
+    }
+    model.refresh();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('文案库'));
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('打开侧栏'));
     await tester.pumpAndSettle();
     await _snapshot(tester, 'phone-drawer');
     await tester.tapAt(const Offset(373, 300));
     await tester.pumpAndSettle();
     expect(find.byType(Drawer), findsNothing);
-    await tester.longPress(find.text(model.items.first.title));
+    await tester.longPress(find.text('周末拍摄清单'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('多选'));
     await tester.pumpAndSettle();
@@ -348,11 +369,17 @@ void main() {
     await _snapshot(tester, 'phone-select');
     await tester.tap(find.text('删除'));
     await tester.pumpAndSettle();
-    expect(find.text('删除选中的 11 篇文案？'), findsOneWidget);
+    expect(find.text('删除选中的 3 篇文案？'), findsOneWidget);
     await _snapshot(tester, 'phone-delete');
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
+    expect(model.library.search(), hasLength(14));
+    await tester.tap(find.text('删除'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('移入回收站'));
+    await tester.pumpAndSettle();
     expect(model.library.search(), hasLength(11));
+    expect(model.items.every(isGuideCopy), isTrue);
   });
 
   testWidgets('手机文案列表和详情可以往返，保留检索条件', (tester) async {

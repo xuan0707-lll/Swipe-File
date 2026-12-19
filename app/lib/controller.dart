@@ -197,6 +197,8 @@ class Entry {
        favorite = false,
        pending = true,
        date = DateTime.parse(c.createdAt).toLocal();
+  bool get builtInGuide => id.startsWith('builtin-guide-');
+
   String get timeLabel {
     final now = DateTime.now();
     final delta = DateUtils.dateOnly(
@@ -695,10 +697,22 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     return fresh;
   }
 
-  bool get needsTour => !preview && !library.hasSetting('welcome.v2');
+  // Choose the folder once, after importing any captures waiting on disk.
+  bool _startInGuide = false;
+  bool takeGuideStart() {
+    if (!_startInGuide) return false;
+    _startInGuide = false;
+    return items.every(isGuideCopy);
+  }
+
   void seedExamples() => installGuide(restore: true);
 
   void installGuide({bool restore = false}) {
+    if (!library.hasSetting('guide.v2') &&
+        !library.hasSetting('welcome.v2') &&
+        items.isEmpty) {
+      _startInGuide = true;
+    }
     final upgrade = !restore && library.hasSetting('guide.v2');
     if (upgrade && library.hasSetting('guide.sidebar.v1')) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;

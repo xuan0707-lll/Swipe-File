@@ -1,5 +1,5 @@
 {
-  "_comment": "收藏提示音规则表。iPhone/Mac（apple/Tests）与安卓（OneTapTest）共用：链接已存进手机才响，没存下来不响。四端都播放 kenney-cc0/confirmation_002.wav 生成的 capture 文件。",
+  "_comment": "收藏提示音规则表。iPhone/Mac（apple/Tests）与安卓（OneTapTest）共用：链接已存进手机才响，没存下来不响。电脑使用试听第 02 项“木琴上扬”，手机沿用 Kenney confirmation_002。",
   "plays": [
     "已入库，正在转写",
     "已入库，正在排队",

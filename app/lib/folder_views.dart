@@ -14,6 +14,9 @@ String _leaf(String path) => path.split('/').last;
 extension _FolderViews on _LibraryScreenState {
   List<String> get _folders => [
     ...model.library.myFolders,
+    if (!model.library.myFolders.contains(guideFolder) &&
+        model.library.hasSetting('guide.v2'))
+      guideFolder,
     if (model.items.any((e) => e.folder == '冲突备份')) '冲突备份',
   ];
   Future<void> _manage(String folder, String action) async {
@@ -402,7 +405,10 @@ extension _FolderViews on _LibraryScreenState {
     final path = row.path,
         active = section == row.path,
         visual = path == _visualFolder;
-    final mutable = !visual && path != '冲突备份';
+    final mutable =
+        !visual &&
+        path != '冲突备份' &&
+        (path != guideFolder || model.library.myFolders.contains(path));
     final color = active ? _accent : _slate;
     final tint = _folderPalette[model.library.folderColors[path]]?.$2;
     return DragTarget<List<String>>(
@@ -587,6 +593,7 @@ extension _FolderViews on _LibraryScreenState {
   }
 
   Widget _rowActions(Entry item, bool mobile, Widget child) {
+    if (item.builtInGuide) return child;
     final tile = GestureDetector(
       onSecondaryTapDown: (d) => _entryMenu(item, d.globalPosition),
       onLongPressStart: mobile

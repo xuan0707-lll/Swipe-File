@@ -257,9 +257,7 @@ class _LibraryScreenState extends State<LibraryScreen>
     super.initState();
     if (Platform.isAndroid) WidgetsBinding.instance.addObserver(this);
     model.addListener(_followTask);
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted && model.needsTour) unawaited(model.tour(context));
-    });
+    if (model.takeGuideStart()) section = guideFolder;
   }
 
   @override
@@ -270,6 +268,9 @@ class _LibraryScreenState extends State<LibraryScreen>
       _marked.clear();
       _previousSections.clear();
       _openTask = null;
+      section = model.takeGuideStart() ? guideFolder : _main.first;
+      selected = null;
+      reading = false;
       model.addListener(_followTask);
     }
   }
@@ -340,7 +341,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   void _toggleSelected(Entry item) {
-    if (item.pending) return;
+    if (item.pending || item.builtInGuide) return;
     setState(() {
       if (!_marked.remove(item.id)) _marked.add(item.id);
     });
@@ -512,7 +513,11 @@ class _LibraryScreenState extends State<LibraryScreen>
       );
     } else {
       try {
-        final dest = model.library.folderPaths.contains(section) ? section : '';
+        final dest =
+            section != guideFolder &&
+                model.library.folderPaths.contains(section)
+            ? section
+            : '';
         id = model.library.create('未命名', '', folder: dest);
         _autofocus = id;
         model.changed();
@@ -529,7 +534,8 @@ class _LibraryScreenState extends State<LibraryScreen>
       _openTask = item?.pending == true ? item : null;
       section = item?.pending == true
           ? '待处理'
-          : model.library.folderPaths.contains(section)
+          : section != guideFolder &&
+                model.library.folderPaths.contains(section)
           ? section
           : '全部文案';
       query.clear();
@@ -738,7 +744,11 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   List<Entry> get entries {
     final words = query.text.trim().toLowerCase().split(RegExp(r'\s+'));
-    final rows = model.items.where((e) {
+    final candidates = section == guideFolder
+        ? guideEntries(model.items)
+        : model.items;
+    final rows = candidates.where((e) {
+      if (section == _main.first && isGuideCopy(e)) return false;
       if (section == '待处理') {
         if (!e.pending) return false;
       } else if (e.pending ||
@@ -765,20 +775,6 @@ class _LibraryScreenState extends State<LibraryScreen>
       ].join('\n').toLowerCase();
       return words.every(text.contains);
     }).toList();
-    if (section == _main.first && words.first.isEmpty) {
-      // A first upgrade shouldn't bury real work behind the help notes.
-      return [
-        ...rows.where(
-          (e) =>
-              !e.markdown.startsWith('---\n') ||
-              !e.markdown.contains('\n使用指南: '),
-        ),
-        ...rows.where(
-          (e) =>
-              e.markdown.startsWith('---\n') && e.markdown.contains('\n使用指南: '),
-        ),
-      ];
-    }
     return rows;
   }
 
@@ -1213,7 +1209,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         return;
       }
       if (choice == 'select') {
-        final first = entries.firstOrNull;
+        final first = entries.where((e) => !e.builtInGuide).firstOrNull;
         if (first != null) _toggleSelected(first);
         return;
       }
@@ -1225,7 +1221,7 @@ class _LibraryScreenState extends State<LibraryScreen>
         _option('browser', '导入历史收藏', CupertinoIcons.tray_arrow_down),
       _option('new', '新建文案', CupertinoIcons.square_pencil),
       _option('folder', '新建文件夹', CupertinoIcons.folder_badge_plus),
-      if (section != '待处理' && entries.isNotEmpty)
+      if (section != '待处理' && entries.any((e) => !e.builtInGuide))
         _option('select', '多选', CupertinoIcons.checkmark_circle),
     ],
   );
@@ -1348,8 +1344,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                   ),
                 ),
                 TextButton(
-                  onPressed: () =>
-                      setState(() => _marked.addAll(rows.map((e) => e.id))),
+                  onPressed: () => setState(
+                    () => _marked.addAll(
+                      rows.where((e) => !e.builtInGuide).map((e) => e.id),
+                    ),
+                  ),
                   child: const Text('全选'),
                 ),
                 TextButton(
@@ -1383,6 +1382,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                         : current?.id == e.id;
                     final heading =
                         mobile &&
+                        section != guideFolder &&
                         (i == 0 || rows[i - 1].timeLabel != e.timeLabel);
                     return Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1412,7 +1412,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                             borderRadius: BorderRadius.circular(9),
                             child: InkWell(
                               onTap: () => select(e),
-                              onLongPress: e.pending || mobile
+                              onLongPress: e.pending || e.builtInGuide || mobile
                                   ? null
                                   : () => _toggleSelected(e),
                               borderRadius: BorderRadius.circular(9),
@@ -1423,7 +1423,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                                 ),
                                 child: Row(
                                   children: [
-                                    if (_marked.isNotEmpty)
+                                    if (_marked.isNotEmpty && !e.builtInGuide)
                                       Padding(
                                         padding: const EdgeInsets.only(
                                           right: 8,
@@ -1473,7 +1473,9 @@ class _LibraryScreenState extends State<LibraryScreen>
   }
 
   bool get isNewLibrary =>
-      model.items.isEmpty && query.text.isEmpty && section == _main.first;
+      query.text.isEmpty &&
+      section == _main.first &&
+      model.items.every(isGuideCopy);
 
   Widget welcome() => Center(
     child: SingleChildScrollView(
@@ -1516,9 +1518,15 @@ class _LibraryScreenState extends State<LibraryScreen>
           const SizedBox(height: 13),
           TextButton(
             onPressed: () => run(() async {
-              model.installGuide(restore: true);
+              if (!model.library.hasSetting('guide.v2')) {
+                model.installGuide(restore: true);
+              }
+              if (mounted) filter(guideFolder);
             }),
-            child: Text('恢复使用指南', style: _type(14, color: _slate)),
+            child: Text(
+              model.library.hasSetting('guide.v2') ? '打开使用指南' : '恢复使用指南',
+              style: _type(14, color: _slate),
+            ),
           ),
         ],
       ),
@@ -1640,7 +1648,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                 ),
               ],
               // Left: previous, next, favorite, more. Right: copy only.
-              if (!item.pending)
+              if (!item.pending && !item.builtInGuide)
                 _button(
                   item.favorite
                       ? CupertinoIcons.star_fill
@@ -1650,7 +1658,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                   color: item.favorite ? _accent : _slate,
                   tool: true,
                 ),
-              _more(item, editor),
+              if (!item.builtInGuide) _more(item, editor),
               const Spacer(),
               if (!item.pending) ...[
                 FilledButton.icon(
@@ -1709,7 +1717,19 @@ class _LibraryScreenState extends State<LibraryScreen>
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        if (!item.pending)
+                        if (item.builtInGuide) ...[
+                          SelectableText(
+                            item.title,
+                            style: _type(_titleSize, weight: FontWeight.w700),
+                          ),
+                          const SizedBox(height: 12),
+                          Text('内置指南 · 只读', style: _type(13, color: _slate)),
+                          const SizedBox(height: 20),
+                          SelectableText(
+                            item.body,
+                            style: _type(16, height: 1.55),
+                          ),
+                        ] else if (!item.pending)
                           _ArticleEditor(
                             key: editor,
                             model: model,

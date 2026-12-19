@@ -101,7 +101,7 @@ Path(sys.argv[2]).write_bytes(chunk("icns", data))
 PY
 fi
 
-cp "$repo/app/ios/Runner/capture.caf" "$resources/capture.caf"
+cp "$repo/app/assets/capture.wav" "$resources/capture.wav"
 if [[ -n "$ipa" ]]; then cp "$ipa" "$resources/Inspiration-iPhone.ipa"; fi
 /usr/bin/python3 -IB "$repo/browser/package.py" --bundle-in "$resources"
 

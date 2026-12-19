@@ -89,7 +89,9 @@ void main() {
       expect(tester.getCenter(mark), tester.getCenter(row), reason: source);
       expect(tester.getSize(row), const Size(52, 38));
     }
-    await tester.tap(find.byTooltip('使用指南'));
+    await tester.tap(
+      find.descendant(of: find.byKey(_side), matching: find.byTooltip('使用指南')),
+    );
     await tester.pumpAndSettle();
     expect(find.text('使用指南'), findsWidgets);
     // Narrow stays narrow after a relaunch, and can be widened again.

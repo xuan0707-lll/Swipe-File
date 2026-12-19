@@ -231,25 +231,30 @@ private func pcm(_ relative: String) throws -> Data {
     return output
 }
 
-// 提示音四端一致：iPhone（Mac 预览包复制同一文件）、安卓、Windows
-// 解码后的 PCM 都与 design/sounds/kenney-cc0/confirmation_002.wav 完全相同。
+// The phone tone and desktop audition #02 have different sources.
 @Test(arguments: [
     "app/ios/Runner/capture.caf",
     "app/android/app/src/main/res/raw/capture.wav",
-    "app/assets/capture.wav",
 ])
-func earconAssetMatchesTheKenneySource(asset: String) throws {
+func mobileEarconMatchesTheKenneySource(asset: String) throws {
     let source = try pcm("design/sounds/kenney-cc0/confirmation_002.wav")
     #expect(source.count > 40_000)
     #expect(try pcm(asset) == source)
 }
+
+@Test func bothDesktopsUseOriginalMarimba() throws {
+    let source = try pcm("design/sounds/2-木琴上扬.wav")
+    #expect(source.count == 14_112 * 2)
+    #expect(try pcm("app/assets/capture.wav") == source)
+    #expect(try pcm("app/ios/Runner/capture.caf") != source)
+}
 #endif
 
-@Test func everyPlatformPlaysTheSharedEarconFile() throws {
+@Test func platformsPackageTheIntendedEarcons() throws {
     #expect(try repositoryText("tool/mac/build.sh")
-        .contains(#"cp "$repo/app/ios/Runner/capture.caf" "$resources/capture.caf""#))
+        .contains(#"cp "$repo/app/assets/capture.wav" "$resources/capture.wav""#))
     #expect(try repositoryText("tool/mac/CaptureHotKey.swift")
-        .contains(#"forResource: "capture", withExtension: "caf""#))
+        .contains(#"forResource: "capture", withExtension: "wav""#))
     #expect(try repositoryText("app/ios/Runner.xcodeproj/project.pbxproj")
         .contains("capture.caf in Resources"))
     #expect(try repositoryText(

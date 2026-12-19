@@ -12,8 +12,14 @@ final class CaptureHotKey {
     private var handler: EventHandlerRef?
     private var setting: HotKeySetting!
     private var sound: NSSound? = {
-        guard let url = Bundle.main.url(forResource: "capture", withExtension: "caf") else { return nil }
-        return NSSound(contentsOf: url, byReference: true)
+        guard let url = Bundle.main.url(forResource: "capture", withExtension: "wav"),
+              let clip = NSSound(contentsOf: url, byReference: true) else { return nil }
+        // Exercise playback silently in the isolated startup check. Never
+        // change the system volume or the sound preference of a live app.
+        if CommandLine.arguments.contains(where: { $0.hasPrefix("--startup-check=") }) {
+            clip.volume = 0
+        }
+        return clip
     }()
 
     init(channel: FlutterMethodChannel) {

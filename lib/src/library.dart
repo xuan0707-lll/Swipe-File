@@ -104,6 +104,8 @@ class Document {
 /// Single writer per local library. Queue data, indexes and preferences never
 /// leave the application support directory. Documents are independent .md files.
 class Library {
+  static String guideId(String seedKey) => _digest('guide-v1/$seedKey');
+
   final Directory root, documents;
   final Database _db;
   final bool desktop;
@@ -389,7 +391,7 @@ class Library {
 
   String create(String title, String body,
       {String folder = '', String? seedKey}) {
-    final id = _digest(seedKey == null ? _uuid() : 'guide-v1/$seedKey');
+    final id = seedKey == null ? _digest(_uuid()) : guideId(seedKey);
     if (seedKey != null && get(id) != null) return id;
     final doc = _store(id, title, folder, body, null);
     // On first pairing a guide may already have been edited on one side.
@@ -400,7 +402,7 @@ class Library {
 
   /// Never recreate a deleted guide or replace someone's customized copy.
   void refreshGuide(String seedKey, String title, String body) {
-    final id = _digest('guide-v1/$seedKey');
+    final id = guideId(seedKey);
     final old = get(id);
     if (old == null ||
         old.folder != '使用指南' ||

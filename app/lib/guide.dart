@@ -224,3 +224,37 @@ final guidePages = <String, (String, String)>{
     }),
   ),
 };
+
+// Match only the stable factory IDs. Someone's own notes may have the same
+// titles, folder name or Markdown fields as the supplied examples.
+const guideFolder = '使用指南';
+final _guideKeys = <String, String>{
+  for (final key in guidePages.keys) Library.guideId('guide-$key'): key,
+};
+final _fallbackPages = <String, Entry>{
+  for (final page in guidePages.entries)
+    page.key: Entry.doc(
+      Document(
+        'builtin-guide-${page.key}',
+        page.value.$1,
+        guideFolder,
+        page.value.$2.trim(),
+        '',
+        DateTime.utc(2000),
+        false,
+      ),
+    ),
+};
+
+bool isGuideCopy(Entry item) =>
+    item.folder == guideFolder && _guideKeys.containsKey(item.id);
+
+/// Fill gaps only in the view. Never recreate a deleted Markdown file or
+/// alter sync/deletion history just because the user opened Help.
+Iterable<Entry> guideEntries(List<Entry> items) sync* {
+  final copies = {for (final item in items.where(isGuideCopy)) item.id: item};
+  for (final page in _guideKeys.entries) {
+    yield copies[page.key] ?? _fallbackPages[page.value]!;
+  }
+  yield* items.where((item) => !isGuideCopy(item));
+}
