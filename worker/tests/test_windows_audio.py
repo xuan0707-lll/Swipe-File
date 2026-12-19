@@ -152,7 +152,13 @@ class WindowsAdapterTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, '本机转写失败'):
             windows_audio.transcribe([audio], str(cli), model)
         self.assertIs(run.call_args.kwargs['shell'], False)
-        self.assertIn(str(model), run.call_args.args[0])
+        arg = run.call_args.args[0][2]
+        if os.name == 'nt' and not str(model).isascii():
+            self.assertRegex(arg, r'^model-[0-9a-f]{32}\.bin$')
+            self.assertFalse((audio.parent / arg).exists())
+            self.assertEqual(model.read_bytes(), b'test')
+        else:
+            self.assertEqual(arg, str(model))
 
     def test_reject_english_model_or_invalid_output(self):
         path = self.root / 'transcript.json'

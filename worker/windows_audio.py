@@ -106,7 +106,7 @@ def transcribe(segments, cli, model):
             except OSError:
                 # Custom models can live on another volume. Never overwrite
                 # an existing file, even in our private audio directory.
-                with candidate.open('xb') as dest, Path(model).open('rb') as src:
+                with Path(model).open('rb') as src, candidate.open('xb') as dest:
                     alias = candidate
                     shutil.copyfileobj(src, dest, 1024 * 1024)
             command[2] = alias.name
