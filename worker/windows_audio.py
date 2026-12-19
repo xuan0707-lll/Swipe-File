@@ -8,6 +8,8 @@ import os
 from pathlib import Path
 import re
 import subprocess
+import shutil
+import uuid
 
 ROOT = Path(__file__).resolve().parent
 MODELS = ('ggml-large-v3-turbo.bin', 'ggml-large-v3-turbo-q5_0.bin')
@@ -92,7 +94,22 @@ def transcribe(segments, cli, model):
         prefix = f'transcript-{index:04d}'
         command += ['-f', audio.name, '-of', prefix]
         results.append(directory / (prefix + '.json'))
+    # This CLI parses -m via the system ANSI code page. A Unicode model
+    # path can fail even when Windows launched the executable successfully.
+    alias = None
     try:
+        if os.name == 'nt' and not str(model).isascii():
+            candidate = directory / ('model-' + uuid.uuid4().hex + '.bin')
+            try:
+                os.link(model, candidate)
+                alias = candidate
+            except OSError:
+                # Custom models can live on another volume. Never overwrite
+                # an existing file, even in our private audio directory.
+                with candidate.open('xb') as dest, Path(model).open('rb') as src:
+                    alias = candidate
+                    shutil.copyfileobj(src, dest, 1024 * 1024)
+            command[2] = alias.name
         completed = subprocess.run(command, cwd=directory, shell=False,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
                                    # ffmpeg splits into consecutive 5-minute WAVs.
@@ -102,6 +119,9 @@ def transcribe(segments, cli, model):
         raise ValueError('本机语音转写超时，请关闭高负载程序或分段转写。') from None
     except OSError:
         raise ValueError('无法运行 whisper-cli.exe，请检查架构、依赖库和执行权限。') from None
+    finally:
+        if alias is not None:
+            alias.unlink(missing_ok=True)
     if completed.returncode:
         # Never echo tool output: it may include the full path and transcript.
         tail = (completed.stderr or b'')[-4096:].lower()

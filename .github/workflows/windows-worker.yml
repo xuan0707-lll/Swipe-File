@@ -79,6 +79,7 @@ jobs:
           & "$llama\llama-completion.exe" --help | Select-String -Pattern 'no-cnv|display-prompt|jinja|single-turn|--file|reasoning'
 
       - name: Missing a single DLL must invalidate the installation
+        if: ${{ !cancelled() }}
         shell: pwsh
         run: |
           $dll = Get-ChildItem -LiteralPath "$env:INSPIRATION_RUNTIME\whisper" -Filter '*.dll' | Select-Object -First 1
