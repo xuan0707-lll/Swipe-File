@@ -28,6 +28,18 @@ function Launch([string] $folder, [string] $flag) {
     return [Diagnostics.Process]::Start($info)
 }
 
+# An app started from pwsh can pass its module path to Windows PowerShell
+# 5.1. Use the framework directly so the optional hash cmdlet is not needed.
+function Get-PortableDigest([string] $path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [IO.File]::OpenRead($path)
+        try {
+            return [BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-', '')
+        } finally { $stream.Dispose() }
+    } finally { $sha.Dispose() }
+}
+
 function CheckBundle([string] $folder, [switch] $Retire) {
     $inventory = 'portable-files.json'
     $file = Join-Path $folder $inventory
@@ -68,19 +80,19 @@ function CheckBundle([string] $folder, [switch] $Retire) {
             if ($item.Attributes -band $link) { throw 'Linked content' }
             $name = $item.FullName.Substring($folder.Length + 1).Replace('\','/')
             if ($item.PSIsContainer) {
-                if (!$dirs.ContainsKey($name)) { throw "Unexpected directory: $name" }
+                if (!$dirs.ContainsKey($name)) { throw 'Unexpected directory' }
                 $queue.Enqueue($item.FullName)
             } elseif ($name -ne $inventory) {
                 if (!$expected.ContainsKey($name) -or
-                    (Get-FileHash -Algorithm SHA256 -LiteralPath $item.FullName).Hash -ne $expected[$name]) {
-                    throw "Unexpected or modified file: $name"
+                    (Get-PortableDigest $item.FullName) -ne $expected[$name]) {
+                    throw 'Unexpected or modified file'
                 }
                 $owned.Enqueue($item.FullName)
                 $expected.Remove($name)
             }
         }
     }
-    if ($expected.Count) { throw "Incomplete portable installation: $($expected.Keys | Select-Object -First 1)" }
+    if ($expected.Count) { throw 'Incomplete portable installation' }
     if ($Retire) {
         # Never recursively delete a portable folder. A newly added file
         # will cause the non-recursive directory removal to stop safely.

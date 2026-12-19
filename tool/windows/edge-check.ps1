@@ -57,6 +57,12 @@ try {
     RefuseOrRollback 'UNSAFE'
     if ((Get-Content -Raw -LiteralPath $sentinel).Trim() -ne 'keep') { throw 'Lost private note' }
     Remove-Item -LiteralPath $sentinel
+    # A modified file still fails when the file name is present and valid.
+    $checkedAsset = Join-Path $src 'BrowserExtension\manifest.json'
+    $bytes = [IO.File]::ReadAllBytes($checkedAsset)
+    [IO.File]::AppendAllText($checkedAsset,' ')
+    RefuseOrRollback 'INVALID'
+    [IO.File]::WriteAllBytes($checkedAsset, $bytes)
     $env:INSPIRATION_HOME = "$old\library"
     RefuseOrRollback 'UNSAFE'
     $env:INSPIRATION_HOME = "$work\home"
