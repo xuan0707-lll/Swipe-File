@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Long-press the launcher icon (or drag the entry to the home screen): same capture as the tile. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="capture"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_capture"
+        android:shortcutShortLabel="@string/capture_title"
+        android:shortcutLongLabel="@string/capture_title">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.inspirationinbox.inspiration_next"
+            android:targetClass="com.inspirationinbox.inspiration_next.CollectActivity"/>
+    </shortcut>
+</shortcuts>

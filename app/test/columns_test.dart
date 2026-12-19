@@ -1,0 +1,120 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inspiration_core/inspiration_core.dart';
+import 'package:inspiration_next/controller.dart';
+import 'package:inspiration_next/main.dart';
+
+const _side = ValueKey('侧栏');
+const _list = ValueKey('文案列表');
+const _sideHandle = ValueKey('侧栏分隔线');
+const _listHandle = ValueKey('列表分隔线');
+Finder get _search => find.byWidgetPredicate(
+  (w) => w is TextField && w.decoration?.hintText == '搜索文案',
+);
+
+Future<Library> _library(WidgetTester tester) async {
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(1230, 800);
+  final root = Directory.systemTemp.createTempSync('inbox-columns-');
+  final library = Library.open(root, desktop: true);
+  addTearDown(() {
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    library.close();
+    root.deleteSync(recursive: true);
+  });
+  return library;
+}
+
+/// Opens the window like a fresh launch on the same library.
+Future<void> _launch(WidgetTester tester, Library library) async {
+  final model = LibraryModel(library, preview: true);
+  addTearDown(model.dispose);
+  model.seedExamples();
+  await tester.pumpWidget(const SizedBox());
+  await tester.pumpWidget(InboxApp(model: model));
+  await tester.pumpAndSettle();
+}
+
+double _width(WidgetTester tester, Key key) =>
+    tester.getSize(find.byKey(key)).width;
+
+Future<void> _drag(WidgetTester tester, Key handle, double dx) async {
+  await tester.drag(find.byKey(handle), Offset(dx, 0));
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('默认左栏比原来窄，拖动后宽度改变且重新打开后保留', (tester) async {
+    final library = await _library(tester);
+    await _launch(tester, library);
+    final side = _width(tester, _side), list = _width(tester, _list);
+    expect(side, lessThan(176));
+    await _drag(tester, _sideHandle, 40);
+    await _drag(tester, _listHandle, -30);
+    expect(_width(tester, _side), closeTo(side + 40, 1));
+    expect(_width(tester, _list), closeTo(list - 30, 1));
+    await _launch(tester, library);
+    expect(_width(tester, _side), closeTo(side + 40, 1));
+    expect(_width(tester, _list), closeTo(list - 30, 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('左栏拖窄到阈值以下只剩图标，图标带提示', (tester) async {
+    final library = await _library(tester);
+    await _launch(tester, library);
+    await _drag(tester, _sideHandle, -120);
+    expect(_width(tester, _side), closeTo(52, 1));
+    final inSide = find.descendant(
+      of: find.byKey(_side),
+      matching: find.text('全部文案'),
+    );
+    expect(inSide, findsNothing);
+    for (final label in ['全部文案', '待处理', '抖音', '小红书', '使用指南']) {
+      expect(
+        find.descendant(of: find.byKey(_side), matching: find.byTooltip(label)),
+        findsOneWidget,
+        reason: label,
+      );
+    }
+    for (final source in Library.sources) {
+      final mark = find.descendant(
+        of: find.byKey(_side),
+        matching: find.byKey(ValueKey('${source}图标')),
+      );
+      final row = find.byTooltip(source);
+      expect(tester.getSize(mark), const Size.square(17), reason: source);
+      expect(tester.getCenter(mark), tester.getCenter(row), reason: source);
+      expect(tester.getSize(row), const Size(52, 38));
+    }
+    await tester.tap(find.byTooltip('使用指南'));
+    await tester.pumpAndSettle();
+    expect(find.text('使用指南'), findsWidgets);
+    // Narrow stays narrow after a relaunch, and can be widened again.
+    await _launch(tester, library);
+    expect(_width(tester, _side), closeTo(52, 1));
+    await _drag(tester, _sideHandle, 120);
+    expect(_width(tester, _side), greaterThan(120));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('文案列表可收起，点全部文案恢复', (tester) async {
+    final library = await _library(tester);
+    await _launch(tester, library);
+    final list = _width(tester, _list);
+    await _drag(tester, _listHandle, -list);
+    expect(find.byKey(_list), findsNothing);
+    expect(_search, findsNothing);
+    await _launch(tester, library);
+    expect(find.byKey(_list), findsNothing);
+    await tester.tap(
+      find.descendant(of: find.byKey(_side), matching: find.text('全部文案')),
+    );
+    await tester.pumpAndSettle();
+    expect(_search, findsOneWidget);
+    expect(_width(tester, _list), closeTo(list, 1));
+    expect(tester.takeException(), isNull);
+  });
+}

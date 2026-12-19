@@ -1,0 +1,256 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inspiration_core/inspiration_core.dart';
+import 'package:inspiration_core/update.dart';
+import 'package:inspiration_next/controller.dart';
+import 'package:inspiration_next/main.dart';
+import 'package:path/path.dart' as p;
+
+/// Stands in for GitHub: a fixed answer, and a "download" that writes bytes.
+class FakeChecker extends UpdateChecker {
+  UpdateOffer? offer;
+  bool failCheck = false, failDownload = false;
+  int checks = 0;
+  FakeChecker(Directory root)
+    : super(
+        currentVersion: appVersion,
+        platform: 'test',
+        stateFile: File(p.join(root.path, 'update.json')),
+      );
+  @override
+  Future<UpdateOffer?> check() async {
+    checks++;
+    if (failCheck) throw const UpdateException('暂时无法检查更新，请稍后再试。');
+    return offer;
+  }
+
+  @override
+  Future<UpdateOffer?> checkAutomatically() => check();
+
+  @override
+  Future<File> download(
+    UpdateOffer offer,
+    File target, {
+    void Function(int received, int? total)? onProgress,
+    UpdateCancel? cancel,
+  }) async {
+    onProgress?.call(50, 100);
+    if (failDownload) throw const UpdateException('下载的文件未通过校验，未安装。');
+    onProgress?.call(100, 100);
+    target.parent.createSync(recursive: true);
+    return target..writeAsStringSync('package');
+  }
+}
+
+UpdateOffer offer({bool installable = true}) => UpdateOffer(
+  version: '0.5.0',
+  notes: '新增 Windows 版',
+  platform: 'test',
+  download: installable ? Uri.parse('https://example.org/app.apk') : null,
+  sha256: installable ? 'a' * 64 : null,
+  page: Uri.parse('https://github.com/OWNER/REPO/releases/tag/v0.5.0'),
+);
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  test('软件版本号与 pubspec.yaml 一致', () {
+    final pubspec = File('pubspec.yaml').readAsStringSync();
+    final version = RegExp(r'^version:\s*([^\s+]+)', multiLine: true)
+        .firstMatch(pubspec)![1];
+    expect(appVersion, version);
+  });
+
+  test('iOS 正常启动不访问 GitHub 更新仓库', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    final root = Directory.systemTemp.createTempSync('ios-update-');
+    final lib = Library.open(root, desktop: false);
+    final app = LibraryModel(lib);
+    addTearDown(() {
+      debugDefaultTargetPlatformOverride = null;
+      app.dispose();
+      lib.close();
+      root.deleteSync(recursive: true);
+    });
+    expect(app.updates.checker, isNull);
+  });
+
+  late Directory tmp;
+  late Library library;
+  late LibraryModel model;
+  late FakeChecker checker;
+  final calls = <MethodCall>[];
+
+  Future<void> open(
+    WidgetTester tester, {
+    required TargetPlatform platform,
+    bool desktop = false,
+  }) async {
+    debugDefaultTargetPlatformOverride = platform;
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = desktop
+        ? const Size(1230, 800)
+        : const Size(390, 844);
+    tmp = Directory.systemTemp.createTempSync('inspiration-update-ui-');
+    library = Library.open(Directory(p.join(tmp.path, 'lib')), desktop: desktop);
+    checker = FakeChecker(tmp);
+    model = LibraryModel(library, preview: true, updateChecker: checker);
+    calls.clear();
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(native, (call) async {
+      calls.add(call);
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(native, null);
+      debugDefaultTargetPlatformOverride = null;
+      tester.view.resetPhysicalSize();
+      tester.view.resetDevicePixelRatio();
+      model.dispose();
+      library.close();
+      tmp.deleteSync(recursive: true);
+    });
+    model.seedExamples();
+    await tester.pumpWidget(InboxApp(model: model));
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> settings(WidgetTester tester) async {
+    await tester.tap(find.text('设置').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('软件更新'));
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('设置页可检查更新：没有新版本时显示「已是最新版本」', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    await settings(tester);
+    expect(find.text('当前版本 $appVersion'), findsOneWidget);
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(checker.checks, 1);
+    expect(find.text('已是最新版本'), findsOneWidget);
+    expect(find.text('立即更新'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('检查失败时说明原因，不弹错误框', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    checker.failCheck = true;
+    await settings(tester);
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('暂时无法检查更新，请稍后再试。'), findsOneWidget);
+    expect(find.byType(AlertDialog), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('安卓有新版本时显示版本号；立即更新校验后交给系统安装器', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    checker.offer = offer();
+    await settings(tester);
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('有新版本 0.5.0'), findsOneWidget);
+    expect(find.text('新增 Windows 版'), findsOneWidget);
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    final install = calls.where((c) => c.method == 'installUpdate').toList();
+    expect(install, hasLength(1));
+    expect(File(install.single.arguments as String).readAsStringSync(), 'package');
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('校验失败不安装，原版本不受影响', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    checker.offer = offer();
+    checker.failDownload = true;
+    await settings(tester);
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('下载的文件未通过校验，未安装。'), findsOneWidget);
+    expect(calls.where((c) => c.method == 'installUpdate'), isEmpty);
+    expect(find.text('立即更新'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('iPhone 只提示新版本，点按打开更新说明', (tester) async {
+    await open(tester, platform: TargetPlatform.iOS);
+    checker.offer = offer(installable: false);
+    await settings(tester);
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    expect(find.text('有新版本 0.5.0'), findsOneWidget);
+    expect(find.text('立即更新'), findsNothing);
+    await tester.tap(find.text('查看更新方法'));
+    await tester.pumpAndSettle();
+    final openUrl = calls.where((c) => c.method == 'openUrl').toList();
+    expect(openUrl.single.arguments, offer().page.toString());
+    expect(calls.where((c) => c.method == 'installUpdate'), isEmpty);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  test('Mac 更新：等原程序退出后替换 .app 并重新打开', () async {
+    final dir = Directory.systemTemp.createTempSync('inspiration-mac-update-');
+    addTearDown(() => dir.deleteSync(recursive: true));
+    File marker(String app) => File(p.join(app, 'Contents', 'version.txt'));
+    final app = p.join(dir.path, '灵感库·预览版.app');
+    final staging = p.join(dir.path, 'staging');
+    final replacement = p.join(staging, '灵感库·预览版.app');
+    marker(app)
+      ..createSync(recursive: true)
+      ..writeAsStringSync('0.2.2');
+    marker(replacement)
+      ..createSync(recursive: true)
+      ..writeAsStringSync('0.3.0');
+    File(p.join(app, 'Contents', 'old-only.txt')).writeAsStringSync('');
+    final running = await Process.start('/bin/sleep', ['1']);
+    await startMacReplace(
+      waitPid: running.pid,
+      replacement: replacement,
+      app: app,
+      staging: staging,
+      open: ['/bin/sh', '-c', r'echo opened > "$0.opened"'],
+    );
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(marker(app).readAsStringSync(), '0.2.2', reason: '原程序退出前不替换');
+    await running.exitCode;
+    final opened = File('$app.opened');
+    for (var i = 0; i < 50 && !opened.existsSync(); i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
+    expect(opened.existsSync(), isTrue, reason: '替换后重新打开');
+    expect(marker(app).readAsStringSync(), '0.3.0');
+    expect(File(p.join(app, 'Contents', 'old-only.txt')).existsSync(), isFalse);
+    expect(Directory(staging).existsSync(), isFalse);
+    expect(
+      dir.listSync().map((e) => p.basename(e.path)).where((n) => n.contains('.old.')),
+      isEmpty,
+    );
+  }, skip: !Platform.isMacOS);
+
+  testWidgets('自动检查发现新版本时，电脑侧栏提示「有新版本」', (tester) async {
+    await open(tester, platform: TargetPlatform.windows, desktop: true);
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('有新版本 0.5.0'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('自动检查发现新版本时，手机底部设置标签提示「有新版本」', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+}

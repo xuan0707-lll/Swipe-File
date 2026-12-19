@@ -1,0 +1,169 @@
+import AppIntents
+import Foundation
+import InspirationCapture
+
+/// A failed write must never return an IntentResult. If the app cannot
+/// deliver its own explanation, preserve the actionable Shortcuts error.
+enum CaptureFailure {
+    static func finish(_ error: Error) async throws -> Never {
+        if error is CancellationError { throw error }
+        let reason = (error as? CaptureError) ?? .cannotSave
+        #if os(iOS)
+        try await dispatch(reason) { await CaptureFeedback.reportFailure($0) }
+        #else
+        throw reason
+        #endif
+    }
+    static func dispatch(_ reason: CaptureError,
+                         deliver: @Sendable (CaptureError) async -> Bool) async throws -> Never {
+        guard await deliver(reason) else { throw reason }
+        throw CancellationError()
+    }
+}
+
+/// Shortcuts supplies text from Get Clipboard. Never access UIPasteboard in
+/// the background, display an input prompt, or send the full clipboard.
+/// The identifier stays the same so shortcuts people already built keep working.
+struct SaveAndSendInspirationIntent: AppIntent {
+    static var title: LocalizedStringResource { "灵感库" }
+    static var description: IntentDescription {
+        IntentDescription("保存复制的作品链接，并发送到已配对的电脑")
+    }
+    static var openAppWhenRun: Bool { false }
+
+    // Optional by design. Missing text should yield a useful status instead of
+    // asking the person to type into Control Center.
+    @Parameter(title: "分享文本", inputConnectionBehavior: .connectToPreviousIntentResult)
+    var text: String?
+
+    static var parameterSummary: some ParameterSummary {
+        Summary("灵感库 \(\.$text)")
+    }
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let message: String
+        do { message = try await Self.save(text: text) }
+        catch { try await CaptureFailure.finish(error) }
+        #if os(iOS)
+        await CaptureFeedback.completed(message)
+        #endif
+        // Preserve the value for downstream actions. Do not ask Shortcuts
+        // to display a modal result or wait for the person to tap Done.
+        return .result(value: message)
+    }
+
+    static func save(text: String?) async throws -> String {
+        guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            throw CaptureError.emptyClipboard
+        }
+        guard let support = try? FileManager.default.url(for: .applicationSupportDirectory,
+            in: .userDomainMask, appropriateFor: nil, create: true) else { throw CaptureError.cannotSave }
+        return try await Self.captureAndSend(text: text, support: support, onSaved: {
+            #if os(iOS)
+            CaptureFeedback.didSave()
+            #endif
+        }) {
+            try DeviceKeychain().read()
+        }
+    }
+
+    static func captureAndSend(text: String, support: URL,
+                               onSaved: @MainActor @Sendable () -> Void = {},
+                               readCredential: @Sendable () throws -> String?) async throws -> String {
+        let entry = try Capture(text: text)
+        // Complete the atomic write even when the device is not paired or the
+        // Shortcut's execution time runs out while contacting the computer.
+        let saved = try entry.save(in: support.appendingPathComponent("Inbox", isDirectory: true))
+        await onSaved()
+        do {
+            try Task.checkCancellation()
+            guard let credential = try readCredential() else {
+                return "已保存，请先扫码配对"
+            }
+            let device = try PendingSync.Device(credential: credential)
+            let sync = PendingSync(device: device, support: support)
+            let status = try await sync.run(only: saved)
+            if status.hasPrefix("已入库") {
+                _ = try? await sync.retryPending(afterCapture: true)
+            }
+            return status
+        } catch is DeviceKeychain.Failure {
+            return "已保存，请解锁后同步"
+        } catch let error as PendingSync.Failure {
+            switch error {
+            case .invalidDevice, .changedIdentity, .rejected: return "已保存，请检查配对"
+            case .offline: return "已保存到手机，等待同步"
+            case .unconfirmed: return "已保存，电脑没有确认接收"
+            case .localStorage: return "已保存，请检查手机可用空间"
+            }
+        } catch {
+            return "已保存到手机，等待同步"
+        }
+    }
+}
+
+/// Lists the capture action in Shortcuts and Spotlight without the person
+/// building a shortcut first. Run this way there is no previous Get Clipboard
+/// step, so the action returns its "copy a link first" hint; the installable
+/// two-step shortcut in tool/ios/shortcut covers the clipboard case.
+struct InspirationShortcuts: AppShortcutsProvider {
+    static var shortTitle: LocalizedStringResource { "灵感库" }
+
+    static var appShortcuts: [AppShortcut] {
+        AppShortcut(
+            intent: SaveAndSendInspirationIntent(),
+            phrases: [
+                "用\(.applicationName)收藏",
+                "\(.applicationName)",
+                "收藏到\(.applicationName)",
+            ],
+            shortTitle: "灵感库",
+            systemImageName: "tray.and.arrow.down"
+        )
+    }
+}
+
+/// This intent works without a Flutter scene. It only submits small entries.
+struct SyncPendingIntent: AppIntent {
+    static var title: LocalizedStringResource { "同步待处理收藏" }
+    static var openAppWhenRun: Bool { false }
+
+    /// True means no additional background wake is needed. A missing or
+    /// revoked pairing must be fixed by the user, not retried on a timer.
+    static func retryPending(support: URL? = nil,
+                             readCredential: @Sendable () throws -> String? = { try DeviceKeychain().read() }) async -> Bool {
+        do {
+            guard let credential = try readCredential() else { return true }
+            let device = try PendingSync.Device(credential: credential)
+            let root = try support ?? FileManager.default.url(for: .applicationSupportDirectory,
+                in: .userDomainMask, appropriateFor: nil, create: false)
+            return try await PendingSync(device: device, support: root).retryPending()
+        } catch PendingSync.Failure.invalidDevice {
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func perform() async throws -> some IntentResult & ReturnsValue<String> {
+        let message: String
+        do {
+            let credential = try DeviceKeychain().read()
+            if let credential {
+                let device = try PendingSync.Device(credential: credential)
+                let root = try FileManager.default.url(for: .applicationSupportDirectory,
+                    in: .userDomainMask, appropriateFor: nil, create: true)
+                message = try await PendingSync(device: device, support: root).run()
+            } else {
+                message = "请先打开灵感库，扫描电脑上的二维码完成配对。"
+            }
+        } catch is DeviceKeychain.Failure {
+            message = "无法读取配对凭据，请先解锁手机后重试。"
+        } catch let error as PendingSync.Failure {
+            message = error.message
+        } catch {
+            message = "同步中断，已保存的收藏仍在本地，请稍后打开灵感库重试。"
+        }
+        return .result(value: message)
+    }
+}

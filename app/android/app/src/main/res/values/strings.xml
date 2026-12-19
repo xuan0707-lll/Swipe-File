@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same name and description as the iOS action (app/ios/Runner/SyncPendingIntent.swift). -->
+    <string name="capture_title">灵感库</string>
+    <string name="capture_description">保存复制的作品链接，并发送到已配对的电脑</string>
+</resources>

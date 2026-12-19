@@ -1,0 +1,4 @@
+.dart_tool/
+*.pem
+*.key
+*.p12

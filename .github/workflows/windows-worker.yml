@@ -1,0 +1,102 @@
+name: Windows 本机处理
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: windows-worker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  worker:
+    runs-on: windows-2025
+    timeout-minutes: 45
+    env:
+      PYTHONUTF8: '1'
+      INSPIRATION_MODEL_SET: ci
+    steps:
+      - name: 指定临时运行环境目录
+        run: Add-Content $env:GITHUB_ENV "INSPIRATION_RUNTIME=$env:RUNNER_TEMP\runtime"
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: 单元测试（假程序）
+        working-directory: worker
+        run: python -B -m unittest tests.test_windows_audio tests.test_windows_models tests.test_windows_llama tests.test_windows_ocr -v
+
+      - name: 核对清单中不在 CI 下载的正式模型
+        if: ${{ !cancelled() }}
+        run: python -B worker/tests/windows_ci.py remote
+
+      - name: 按清单下载并校验工具与小模型
+        if: ${{ !cancelled() }}
+        run: |
+          foreach ($kind in 'speech', 'text', 'vision') {
+            python -B worker/models.py --install $kind
+            if ($LASTEXITCODE) { exit 1 }
+          }
+          python -B worker/tests/windows_ci.py inventory
+
+      - name: 转写普通话样本（whisper.cpp）
+        if: ${{ !cancelled() }}
+        run: python -B worker/tests/windows_ci.py speech $env:RUNNER_TEMP
+
+      - name: 概要大纲（llama.cpp + Qwen3-0.6B）
+        if: ${{ !cancelled() }}
+        run: python -B worker/tests/windows_ci.py digest
+
+      - name: 描述两帧画面（llama-mtmd-cli + Qwen3-VL-2B）
+        if: ${{ !cancelled() }}
+        run: python -B worker/tests/windows_ci.py vision $env:RUNNER_TEMP
+
+      - name: 系统文字识别（Windows.Media.Ocr）
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $image = "$env:RUNNER_TEMP\ocr-中文.png"
+          $bitmap = New-Object System.Drawing.Bitmap 900, 360
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.Clear([System.Drawing.Color]::White)
+          $graphics.TextRenderingHint = 'AntiAlias'
+          $big = New-Object System.Drawing.Font 'Microsoft YaHei', 48
+          $small = New-Object System.Drawing.Font 'Microsoft YaHei', 22
+          $graphics.DrawString('灵感库识字测试', $big, [System.Drawing.Brushes]::Black, 40, 60)
+          $graphics.DrawString('第二行：窗边布光的三个办法', $small, [System.Drawing.Brushes]::Black, 40, 220)
+          $bitmap.Save($image, [System.Drawing.Imaging.ImageFormat]::Png)
+          $state = (Get-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0').State
+          "zh-CN OCR: $state"
+          if ($state -ne 'Installed') {
+            python -B worker/tests/windows_ci.py ocr-missing $image
+            if ($LASTEXITCODE) { exit 1 }
+            Add-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0' | Out-Null
+          }
+          python -B worker/tests/windows_ci.py ocr $image '灵感库'
+          if ($LASTEXITCODE) { exit 1 }
+
+      - name: 探查 llama.cpp 命令行输出
+        if: always()
+        shell: pwsh
+        run: |
+          $llama = "$env:INSPIRATION_RUNTIME\llama-portable"
+          $models = "$env:INSPIRATION_RUNTIME\models"
+          $prompt = "$env:RUNNER_TEMP\prompt.txt"
+          [IO.File]::WriteAllText($prompt, "<|im_start|>user`n用一句中文介绍杭州。<|im_end|>`n<|im_start|>assistant`n<think>`n`n</think>`n`n", [Text.UTF8Encoding]::new($false))
+          & "$llama\llama-completion.exe" -m "$models\Qwen3-0.6B-Q8_0.gguf" -f $prompt -n 64 --temp 0 -no-cnv --no-display-prompt 1> "$env:RUNNER_TEMP\out.txt" 2> "$env:RUNNER_TEMP\err.txt"
+          "exit $LASTEXITCODE"
+          "--- stdout"; Get-Content "$env:RUNNER_TEMP\out.txt" -Encoding utf8
+          "--- stderr tail"; Get-Content "$env:RUNNER_TEMP\err.txt" -Tail 25
+          & "$env:INSPIRATION_RUNTIME\media\ffmpeg.exe" -hide_banner -loglevel error -f lavfi -i "testsrc2=size=640x360:rate=1" -frames:v 2 "$env:RUNNER_TEMP\frame-%02d.jpg"
+          [IO.File]::WriteAllText($prompt, "Describe these images in one sentence.", [Text.UTF8Encoding]::new($false))
+          Push-Location $env:RUNNER_TEMP
+          & "$llama\llama-mtmd-cli.exe" -m "$models\Qwen3VL-2B-Instruct-Q4_K_M.gguf" --mmproj "$models\mmproj-Qwen3VL-2B-Instruct-Q8_0.gguf" -f $prompt --image frame-01.jpg,frame-02.jpg -n 80 --temp 0 1> out.txt 2> err.txt
+          "exit $LASTEXITCODE"
+          "--- stdout"; Get-Content out.txt -Encoding utf8
+          "--- stderr tail"; Get-Content err.txt -Tail 25
+          Pop-Location
+          & "$llama\llama-completion.exe" --help | Select-String -Pattern 'no-cnv|display-prompt|jinja|single-turn|--file|reasoning'

@@ -1,0 +1,5 @@
+// Use a stable Swift module name for MainMenu.xib. This is distinct from the local preview.
+PRODUCT_NAME = 灵感库
+PRODUCT_MODULE_NAME = Runner
+PRODUCT_BUNDLE_IDENTIFIER = com.inspirationinbox.next.mac
+PRODUCT_COPYRIGHT = Copyright © 2026 灵感库

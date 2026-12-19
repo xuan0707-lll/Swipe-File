@@ -1,0 +1,130 @@
+part of 'controller.dart';
+
+const _creatorPage =
+    'https://www.douyin.com/user/MS4wLjABAAAA23TlMPyrVj9oPPmlqw5irWyoseX6pUegCv_vCfFd1yVECqGPp4ZzrGcsfVZtdmKZ';
+const _projectPage = 'https://github.com/$updateRepository';
+
+/// These destinations are fixed, not taken from shared notes or a server.
+class _ProductInfo extends StatelessWidget {
+  final LibraryModel model;
+  const _ProductInfo(this.model);
+
+  Future<void> _open(BuildContext context, String url) async {
+    try {
+      if (model.library.desktop) {
+        final result = await Process.run(
+          Platform.isMacOS ? '/usr/bin/open' : 'explorer.exe',
+          [url],
+        );
+        if (result.exitCode != 0 && !Platform.isWindows)
+          throw const FormatException();
+      } else {
+        final opened = await native.invokeMethod<bool>('openUrl', url);
+        if (opened == false) throw const FormatException();
+      }
+    } catch (_) {
+      if (!context.mounted) return;
+      await showDialog<void>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('请在浏览器中打开'),
+          content: SelectableText(url),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context),
+              child: const Text('关闭'),
+            ),
+          ],
+        ),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final desktop = model.library.desktop;
+    Widget destination(String label, String title, String url, String help) =>
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              label,
+              style: const TextStyle(color: Color(0xff58595e), fontSize: 14),
+            ),
+            const SizedBox(width: 4),
+            Semantics(
+              link: true,
+              child: TextButton(
+                onPressed: () => _open(context, url),
+                style: TextButton.styleFrom(
+                  foregroundColor: InboxColors.accentText,
+                  minimumSize: Size(44, desktop ? 36 : 44),
+                  padding: const EdgeInsets.symmetric(horizontal: 5),
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      title,
+                      semanticsLabel: help,
+                      style: const TextStyle(
+                        color: InboxColors.accentText,
+                        fontSize: 14,
+                        decoration: TextDecoration.underline,
+                        decorationColor: InboxColors.accentText,
+                      ),
+                    ),
+                    const SizedBox(width: 4),
+                    const Icon(Icons.north_east, size: 14),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        );
+    return Padding(
+      padding: EdgeInsets.fromLTRB(desktop ? 0 : 16, 6, desktop ? 0 : 12, 5),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(11),
+                child: Image.asset('assets/icon.png', width: 44, height: 44),
+              ),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '灵感库',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    Text(
+                      'Swipe File',
+                      style: TextStyle(fontSize: 14, color: Color(0xff58595e)),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 6),
+          Wrap(
+            spacing: 20,
+            children: [
+              destination('制作者', '我萱布', _creatorPage, '我萱布的抖音主页'),
+              destination('GitHub', '项目仓库', _projectPage, '灵感库的 GitHub 项目仓库'),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}

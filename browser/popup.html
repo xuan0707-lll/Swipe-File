@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>灵感库</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <img src="icon.png" width="34" height="34" alt="">
+    <h1>灵感库</h1>
+    <button class="quiet" id="connect" hidden>更换连接</button>
+    <button class="quiet" id="back" hidden>返回</button>
+  </header>
+  <main>
+    <form id="pairing" hidden>
+      <h2>连接这台电脑</h2>
+      <p>在电脑端打开“设置 → 浏览器扩展”，点击“连接 Chrome”或“连接浏览器”即可。连接后再点一次扩展。</p>
+      <label for="code">其他浏览器可用连接码配对</label>
+      <input id="code" autocomplete="off" spellcheck="false" type="password" placeholder="粘贴连接码后自动连接" required>
+      <button class="primary" id="pair">手动连接</button>
+    </form>
+    <section id="home" hidden>
+      <button id="single" class="primary">收藏当前作品 <kbd id="shortcut"></kbd></button>
+      <button id="read" class="secondary">导入历史收藏 <span aria-hidden="true">›</span></button>
+      <p>打开抖音、小红书或 B 站的收藏夹，再点一次扩展就能选择作品。</p>
+    </section>
+    <section id="collection" hidden>
+      <div class="row"><h2>历史收藏 <span id="total"></span></h2><button id="more" class="link">读取更多</button></div>
+      <input type="search" id="filter" placeholder="按标题筛选收藏" aria-label="按标题筛选收藏" autocomplete="off" spellcheck="false">
+      <div class="row select">
+        <label><input type="checkbox" id="all"><span id="scope">全选</span></label>
+        <span id="count"></span>
+      </div>
+      <ul id="works" aria-label="可导入的作品"></ul>
+      <p id="progress" aria-live="polite"></p>
+      <button class="primary" id="submit" disabled>加入转写队列</button>
+    </section>
+    <div id="notice" role="status" hidden></div>
+  </main>
+  <script src="page.js"></script>
+  <script src="bridge.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

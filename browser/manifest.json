@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "灵感库",
+  "version": "0.4.6",
+  "minimum_chrome_version": "116",
+  "description": "在作品页按快捷键收藏，或在个人收藏页选取多条作品，送到这台电脑排队转写。",
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAxPihG5M+m1F+2MQsKUsRfGOSkz9KgedpSe6UoD4E9XPS0jMxWJmnpb4ASrdor3Z9A0L8uHje6/e01AL0OsNvnTqueeNCtmA+56lBMzMEO+ANxA9tIutsfiuhpmASVGLnqdrcuTH56yg3ZrKFZ3iuOwUVcIgubc3sWxsODqvf2JMY9wPC0DKJXcJ7xQ4pJlBMq1Qa1mn3Lw8JfDu9Cfp2NwAYVGUziR8mjjlw2D+RpFlev8FrR0GHkdlDVOFQAfjWLvsmz7o5qkTqWEMI61X7v8lyLapC3xe41ybvlHPvfaGh+nPOAgYhcGeUIr8Rm8PRlFK7dOJXdSSsbKBLjHAJ2wIDAQAB",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "host_permissions": ["http://127.0.0.1/*"],
+  "externally_connectable": {"matches":["http://127.0.0.1/connect"]},
+  "icons": {"128": "icon.png"},
+  "background": {"service_worker": "background.js"},
+  "action": {"default_title": "灵感库", "default_popup": "popup.html", "default_icon": "icon.png"},
+  "commands": {
+    "save-current": {
+      "suggested_key": {"default":"Ctrl+Shift+Y", "mac":"MacCtrl+Shift+Y"},
+      "description": "收藏当前作品并排队转写"
+    }
+  }
+}

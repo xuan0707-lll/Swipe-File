@@ -1,0 +1,114 @@
+name: windows-app
+
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: 3.50.3
+  FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+  PYTHON_EMBED_URL: https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip
+  CI: 'true'
+  FLUTTER_SUPPRESS_ANALYTICS: 'true'
+  DART_SUPPRESS_ANALYTICS: 'true'
+
+jobs:
+  signer:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: windows-2025
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Build pinned helper, then exercise user-scoped DPAPI without an Apple login
+        run: |
+          $src = Join-Path $env:RUNNER_TEMP 'signer'
+          git -c core.autocrlf=false clone --depth 1 --branch v1.1.0 https://github.com/second-light/Sidelight.git $src
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          python tool/signing/prepare.py $src
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Set-Location $src
+          cargo build --release --locked -p sidelight-cli
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $vault = Start-Process -FilePath .\target\release\sidelight-cli.exe -ArgumentList '--swipe-self-test' -Wait -PassThru
+          if ($vault.ExitCode) { exit $vault.ExitCode }
+          cargo test --release --locked -p sidelight-cli --bin sidelight-cli swipe_login
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          Write-Host "DPAPI encrypted account, private key, scope and corruption checks passed"
+  windows:
+    runs-on: windows-2025
+    timeout-minutes: 60
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: '3.13'
+
+      - name: Install Flutter ${{ env.FLUTTER_VERSION }}
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          $head = git -C $sdk rev-parse HEAD
+          if ($head -ne $env:FLUTTER_COMMIT) { throw "Unexpected Flutter commit $head" }
+          Add-Content $env:GITHUB_PATH (Join-Path $sdk 'bin')
+      - run: flutter --version
+
+      - name: Dart core checks (Windows paths)
+        run: |
+          dart pub get
+          dart run test/plain_markdown.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dart run test/flow.dart --https
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dart run test/update.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+      - name: Transport loopback (Dart certificate)
+        working-directory: transport
+        run: |
+          dart pub get
+          dart run test/loopback.dart
+      - name: Worker unit tests
+        working-directory: worker
+        # Child Pythons default to cp1252 stdout on Windows; the app passes
+        # PYTHONIOENCODING=utf-8 to the worker, so tests do the same.
+        env:
+          PYTHONUTF8: '1'
+        run: python -B -m unittest discover -s tests
+      - name: Flutter tests
+        working-directory: app
+        run: |
+          flutter pub get
+          flutter test
+
+      - name: Build Windows release
+        working-directory: app
+        run: flutter build windows --release
+
+      - name: Package portable zip
+        run: |
+          $embed = Join-Path $env:RUNNER_TEMP 'python-embed.zip'
+          Invoke-WebRequest -Uri $env:PYTHON_EMBED_URL -OutFile $embed
+          ./tool/windows/package.ps1 -Release app/build/windows/x64/runner/Release `
+            -Python $embed -Output InspirationNext-win-x64.zip
+
+      - name: Startup check
+        run: ./tool/windows/startup-check.ps1 -Zip InspirationNext-win-x64.zip
+
+      - name: In-app update (two packages)
+        run: ./tool/windows/update-check.ps1 -Zip InspirationNext-win-x64.zip

@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Card colour of the app icon (app/assets/icon.png). -->
+    <color name="ic_shortcut_background">#E7E9EC</color>
+</resources>

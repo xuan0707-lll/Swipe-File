@@ -1,0 +1,10 @@
+name: inbox_transport
+description: Certificate-pinned local pairing and JSON exchange for Inspiration Inbox.
+publish_to: none
+version: 0.1.0
+environment:
+  sdk: '>=3.3.0 <4.0.0'
+dependencies:
+  crypto: ^3.0.6
+  # Pure-Dart RSA key generation for the pairing certificate (Windows has no OpenSSL).
+  pointycastle: 4.0.0

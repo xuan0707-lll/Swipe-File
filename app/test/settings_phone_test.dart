@@ -1,0 +1,204 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inspiration_core/inspiration_core.dart';
+import 'package:inspiration_next/controller.dart';
+import 'package:inspiration_next/main.dart';
+
+// Obsidian mobile settings, measured from its stylesheet (see spec 9).
+const _item = 16.0, _description = 12.8, _group = 16.0, _secondary = 15.0;
+const _rowHeight = 44.0, _icon = 20.0;
+
+Future<List<MethodCall>> _open(
+  WidgetTester tester, {
+  TargetPlatform platform = TargetPlatform.iOS,
+  double textScale = 1,
+}) async {
+  debugDefaultTargetPlatformOverride = platform;
+  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(390, 844);
+  tester.platformDispatcher.textScaleFactorTestValue = textScale;
+  final calls = <MethodCall>[];
+  var sound = true;
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(native, (call) async {
+    calls.add(call);
+    switch (call.method) {
+      case 'enableCaptureFailureAlerts':
+        return true;
+      case 'captureSoundEnabled':
+        return sound;
+      case 'setCaptureSound':
+        sound = call.arguments as bool;
+        return sound;
+    }
+    return null;
+  });
+  final root = Directory.systemTemp.createTempSync('inbox-phone-settings-');
+  final library = Library.open(root, desktop: false);
+  final model = LibraryModel(library, preview: true);
+  addTearDown(() {
+    messenger.setMockMethodCallHandler(native, null);
+    debugDefaultTargetPlatformOverride = null;
+    tester.platformDispatcher.clearTextScaleFactorTestValue();
+    tester.view.resetPhysicalSize();
+    tester.view.resetDevicePixelRatio();
+    model.dispose();
+    library.close();
+    root.deleteSync(recursive: true);
+  });
+  await tester.pumpWidget(InboxApp(model: model));
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('设置'));
+  await tester.pumpAndSettle();
+  return calls;
+}
+
+TextStyle _style(WidgetTester tester, String text) {
+  final widget = tester.widget<Text>(find.text(text).last);
+  return DefaultTextStyle.of(
+    tester.element(find.text(text).last),
+  ).style.merge(widget.style);
+}
+
+Finder _row(String label) => find.byKey(ValueKey('设置项:$label'));
+
+void main() {
+  for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
+    testWidgets('手机关于页显示灵感库署名并打开真实公共地址 $platform', (tester) async {
+      final calls = await _open(tester, platform: platform);
+      final urls = {
+        '我萱布':
+            'https://www.douyin.com/user/MS4wLjABAAAA23TlMPyrVj9oPPmlqw5irWyoseX6pUegCv_vCfFd1yVECqGPp4ZzrGcsfVZtdmKZ',
+        '项目仓库': 'https://github.com/xuan0707-lll/inspiration-next',
+      };
+      expect(find.text('Swipe File'), findsOneWidget);
+      for (final item in urls.entries) {
+        final label = find.text(item.key);
+        await tester.ensureVisible(label);
+        await tester.pumpAndSettle();
+        expect(_style(tester, item.key).decoration, TextDecoration.underline);
+        await tester.tap(label);
+        await tester.pumpAndSettle();
+        expect(calls.last.method, 'openUrl');
+        expect(calls.last.arguments, item.value);
+      }
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+  testWidgets('手机设置字号与行高对标 Obsidian 手机版', (tester) async {
+    await _open(tester);
+    final title = find.byKey(const ValueKey('设置标题'));
+    expect(tester.widget<Text>(title).data, '设置');
+    expect(_style(tester, '设置').fontSize, isNot(isNull));
+    final titleStyle = tester.widget<Text>(title).style!;
+    expect(titleStyle.fontSize, _item);
+    expect(tester.getCenter(title).dx, closeTo(195, 1));
+
+    final group = _style(tester, '设备');
+    expect(group.fontSize, _group);
+    expect(group.fontWeight, FontWeight.w600);
+    expect(group.color!.computeLuminance(), greaterThan(0.1));
+
+    expect(_style(tester, '连接电脑').fontSize, _item);
+    expect(_style(tester, '未配对').fontSize, _secondary);
+    expect(tester.getSize(_row('连接电脑')).height, _rowHeight);
+    final icon = tester.widget<Icon>(
+      find.descendant(of: _row('连接电脑'), matching: find.byType(Icon)).first,
+    );
+    expect(icon.size, _icon);
+    expect(_style(tester, '链接存进手机时播放提示音').fontSize, _description);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('跟随系统文字缩放，行高随之增加', (tester) async {
+    await _open(tester, textScale: 1.4);
+    expect(tester.getSize(_row('连接电脑')).height, greaterThan(_rowHeight));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('设置从左边缘右滑只返回一层', (tester) async {
+    await _open(tester);
+    await tester.tap(_row('连接电脑'));
+    await tester.pumpAndSettle();
+    Future<void> back() async {
+      await tester.dragFrom(const Offset(5, 300), const Offset(180, 1));
+      await tester.pumpAndSettle();
+    }
+
+    await back();
+    expect(find.text('设备'), findsOneWidget);
+    await back();
+    expect(find.byKey(const ValueKey('设置标题')), findsNothing);
+    expect(find.byTooltip('打开侧栏'), findsOneWidget);
+  });
+
+  testWidgets('二级页可进入与返回', (tester) async {
+    await _open(tester);
+    await tester.tap(_row('连接电脑'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(find.byKey(const ValueKey('设置标题'))).data,
+      '连接电脑',
+    );
+    expect(find.text('扫码配对'), findsOneWidget);
+    expect(find.text('设备'), findsNothing);
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    expect(find.text('设备'), findsOneWidget);
+    await tester.tap(_row('软件更新'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('当前版本'), findsOneWidget);
+    expect(find.textContaining('设备连接”里管理续签'), findsOneWidget);
+    expect(find.textContaining('TestFlight'), findsNothing);
+    expect(find.text('检查更新'), findsNothing);
+    // The system back gesture also returns to the list, not out of settings.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.text('设备'), findsOneWidget);
+    await tester.tap(find.text('完成'));
+    await tester.pumpAndSettle();
+    expect(find.text('设备'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('iPhone 打开收藏说明后才可主动授权失败通知', (tester) async {
+    final calls = await _open(tester);
+    await tester.tap(_row('从控制中心收藏'));
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((c) => c.method == 'enableCaptureFailureAlerts'),
+      isEmpty,
+    );
+    final button = find.text('开启保存失败通知');
+    await tester.ensureVisible(button);
+    await tester.tap(button);
+    await tester.pumpAndSettle();
+    expect(
+      calls.where((c) => c.method == 'enableCaptureFailureAlerts'),
+      hasLength(1),
+    );
+    expect(find.textContaining('已允许灵感库'), findsOneWidget);
+  });
+  testWidgets('提示音开关接原生通道', (tester) async {
+    final calls = await _open(tester, platform: TargetPlatform.android);
+    expect(calls.map((c) => c.method), contains('captureSoundEnabled'));
+    final toggle = find.descendant(
+      of: _row('提示音'),
+      matching: find.byType(Switch),
+    );
+    expect(tester.widget<Switch>(toggle).value, isTrue);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    final set = calls.where((c) => c.method == 'setCaptureSound').single;
+    expect(set.arguments, false);
+    expect(tester.widget<Switch>(toggle).value, isFalse);
+    // Control Center shortcuts only exist on iPhone.
+    expect(_row('从控制中心收藏'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+}

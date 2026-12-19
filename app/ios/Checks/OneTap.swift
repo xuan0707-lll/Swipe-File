@@ -1,0 +1,84 @@
+import Foundation
+import AppIntents
+import InspirationCapture
+import os
+
+/// CLI harness for the actual action. No real Keychain, device, or clipboard access.
+@main enum OneTapCheck {
+    static func main() async throws {
+        let input = String(decoding: FileHandle.standardInput.readDataToEndOfFile(), as: UTF8.self)
+        let support = URL(fileURLWithPath: CommandLine.arguments[1], isDirectory: true)
+        let inbox = support.appendingPathComponent("Inbox", isDirectory: true)
+        let previous = try Set(FileManager.default.contentsOfDirectory(atPath: inbox.path))
+        let text = CommandLine.arguments[2]
+        if text == "--metadata" {
+            do {
+                try await CaptureFailure.dispatch(.noSupportedLink) { _ in true }
+            } catch is CancellationError {} // no successful result after an app notification
+            do {
+                try await CaptureFailure.dispatch(.cannotSave) { _ in false }
+            } catch CaptureError.cannotSave {} // no silent loss when alerts are disabled
+            let description = String(localized: SaveAndSendInspirationIntent.description.descriptionText)
+            print(String(localized: SaveAndSendInspirationIntent.title))
+            print(description)
+            print(SaveAndSendInspirationIntent.openAppWhenRun)
+            return
+        }
+        if text == "--retry" {
+            let finished = await SyncPendingIntent.retryPending(support: support) {
+                input.isEmpty ? nil : input
+            }
+            print(finished ? "done" : "retry")
+            return
+        }
+        if text == "--blocked" {
+            let blocked = support.appendingPathComponent("blocked")
+            try Data("existing".utf8).write(to: blocked)
+            do {
+                _ = try await SaveAndSendInspirationIntent.captureAndSend(
+                    text: "https://b23.tv/blocked", support: blocked,
+                    onSaved: { preconditionFailure("Do not notify Flutter when saving fails") }
+                ) { preconditionFailure("Do not submit an unsaved capture") }
+                print("unexpected-success")
+            } catch CaptureError.cannotSave {
+                print("cannot-save")
+            }
+            return
+        }
+        if text.isEmpty || text == "任意文字" {
+            let action = SaveAndSendInspirationIntent()
+            action.text = text.isEmpty ? nil : text
+            do {
+                _ = try await action.perform()
+                print("unexpected-success")
+            } catch {
+                print("failure: \(error.localizedDescription)")
+            }
+            return
+        }
+        do {
+            let notified = OSAllocatedUnfairLock(initialState: false)
+            let result = try await SaveAndSendInspirationIntent.captureAndSend(text: text, support: support, onSaved: {
+                let names = (try? FileManager.default.contentsOfDirectory(atPath: inbox.path)) ?? []
+                let fresh = Set(names).subtracting(previous)
+                guard fresh.count == 1, let name = fresh.first,
+                      let bytes = try? Data(contentsOf: inbox.appendingPathComponent(name)),
+                      let item = try? JSONSerialization.jsonObject(with: bytes) as? [String: Any],
+                      let id = item["id"] as? String, name == id + ".json",
+                      let url = item["url"] as? String, url.hasPrefix("https://")
+                else { preconditionFailure("The importer must see the complete entry before notification") }
+                notified.withLock { flag in
+                    precondition(!flag, "A capture can refresh Flutter only once")
+                    flag = true
+                }
+            }) {
+                precondition(notified.withLock { $0 }, "Notify the phone before looking up the computer")
+                if input == "locked" { throw DeviceKeychain.Failure(status: -25308) }
+                return input.isEmpty ? nil : input
+            }
+            print(result)
+        } catch CaptureError.noSupportedLink {
+            print("invalid")
+        }
+    }
+}

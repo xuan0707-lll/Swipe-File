@@ -1,0 +1,791 @@
+part of 'controller.dart';
+
+extension DeviceLink on LibraryModel {
+  File _local(String name) => File(p.join(library.root.path, name));
+
+  // Called by the authenticated transport. Acknowledge a durable insert
+  // immediately; never make Control Center wait for a transcription.
+  Future<Map<String, dynamic>> receiveFromDevice(
+    Map<String, dynamic> data,
+  ) async {
+    final reply = await library.serve(data);
+    final wasConnected = connected;
+    _recordConnection();
+    if (data['op'] == 'analysis') unawaited(_analyze());
+    if (data['op'] == 'submit') {
+      unawaited(_process());
+      final stage = _progress[reply['id']];
+      if (stage != null && reply['discarded'] != true) {
+        reply['progress'] = stage;
+        reply['phase'] = 'queued';
+        reply['error'] = '';
+      }
+    }
+    if (data['op'] == 'image'
+        ? reply['stored'] == true
+        : data['op'] != 'page' || data['write'] != null) {
+      _load();
+    } else if (!wasConnected) {
+      _notify();
+    }
+    return reply;
+  }
+
+  // A launch or wake while Wi-Fi is absent must not permanently turn off
+  // reception. Never re-enable the listener if the user turned it off.
+  Future<void> _restoreListener() async {
+    if (_checkingNetwork ||
+        _closed ||
+        preview ||
+        !library.desktop ||
+        !_local('receiver.enabled').existsSync())
+      return;
+    _checkingNetwork = true;
+    try {
+      final current = _server;
+      if (current != null) {
+        final networks = await NetworkInterface.list(
+          type: InternetAddressType.IPv4,
+        );
+        if (networks
+                .expand((e) => e.addresses)
+                .any((a) => a.address == current.address.address) ||
+            !identical(_server, current))
+          return;
+        _server = null;
+        await current.close();
+        _connection?.cancel();
+        _load();
+      }
+      if (!_closed && _local('receiver.enabled').existsSync()) await _listen();
+    } catch (_) {
+      // Offline. Only a previously enabled receiver will be retried.
+    } finally {
+      _checkingNetwork = false;
+    }
+  }
+
+  Future<void> _listen() =>
+      _opening ??= _openReceiver().whenComplete(() => _opening = null);
+
+  Future<void> _openReceiver() async {
+    if (_server != null || _closed) return;
+    final addresses = await NetworkInterface.list(
+      type: InternetAddressType.IPv4,
+    );
+    // Prefer the physical Mac interfaces to private VPN/virtual addresses.
+    if (Platform.isMacOS) {
+      int rank(String name) => name == 'en0'
+          ? 0
+          : name.startsWith('en')
+          ? 1
+          : 2;
+      addresses.sort((a, b) => rank(a.name).compareTo(rank(b.name)));
+    }
+    final choices = addresses.expand((e) => e.addresses).where((a) {
+      final b = a.rawAddress;
+      return b[0] == 10 ||
+          b[0] == 192 && b[1] == 168 ||
+          b[0] == 172 && b[1] >= 16 && b[1] <= 31;
+    });
+    if (choices.isEmpty) throw StateError('请先连接家庭局域网。');
+    final cert = _local('receiver.pem'), key = _local('receiver.key');
+    if ((!cert.existsSync() || !key.existsSync()) && !Platform.isMacOS) {
+      // Windows ships no OpenSSL; generate the same RSA-2048 certificate in Dart.
+      if (!Platform.isWindows)
+        await Process.run('/bin/chmod', ['700', library.root.path]);
+      try {
+        await writeSelfSignedCertificate(certificate: cert, privateKey: key);
+      } catch (_) {
+        throw StateError('未能创建本地配对证书。');
+      }
+    }
+    if (!cert.existsSync() || !key.existsSync()) {
+      if (!Platform.isWindows)
+        await Process.run('/bin/chmod', ['700', library.root.path]);
+      final r =
+          await Process.run(Platform.isMacOS ? '/usr/bin/openssl' : 'openssl', [
+            'req',
+            '-x509',
+            '-newkey',
+            'rsa:2048',
+            '-nodes',
+            '-days',
+            '365',
+            '-subj',
+            '/CN=InspirationInbox',
+            '-keyout',
+            key.path,
+            '-out',
+            cert.path,
+          ]);
+      if (r.exitCode != 0) throw StateError('未能创建本地配对证书。');
+    }
+    final devices = _local('paired.json');
+    final hashes = devices.existsSync()
+        ? Map<String, String>.from(jsonDecode(devices.readAsStringSync()))
+        : <String, String>{};
+    final receiver = await InboxServer.start(
+      certificatePem: cert,
+      privateKeyPem: key,
+      bindAddress: choices.first,
+      port: 19867,
+      deviceHashes: hashes,
+      onDevicesChanged: _savePairs,
+      onSync: receiveFromDevice,
+    );
+    if (_closed) {
+      await receiver.close();
+      return;
+    }
+    _server = receiver;
+    if (Platform.isMacOS || Platform.isWindows) {
+      try {
+        await native.invokeMethod('advertise', {
+          'fingerprint': _server!.fingerprint,
+          'port': _server!.port,
+        });
+      } on MissingPluginException {
+      } on PlatformException {}
+    }
+    _local('receiver.enabled').writeAsStringSync('enabled', flush: true);
+    _load();
+  }
+
+  void _savePairs(Map<String, String> hashes) {
+    final f = _local('paired.json');
+    final next = File('${f.path}.new');
+    next.writeAsStringSync(jsonEncode(hashes), flush: true);
+    next.renameSync(f.path);
+    final previousCount = _server?.deviceHashes.length ?? 0;
+    if (hashes.isEmpty) {
+      _connection?.cancel();
+    } else if (hashes.length > previousCount) {
+      _recordConnection();
+    }
+    scheduleMicrotask(_notify);
+  }
+
+  Future<void> _stop() async {
+    await _server?.close();
+    _server = null;
+    if (Platform.isMacOS || Platform.isWindows) {
+      try {
+        await native.invokeMethod('stopAdvertise');
+      } on MissingPluginException {
+      } on PlatformException {}
+    }
+    final flag = _local('receiver.enabled');
+    if (flag.existsSync()) flag.deleteSync();
+    _connection?.cancel();
+    _load();
+  }
+
+  Future<bool> syncNow() async {
+    final client = _client;
+    if (preview || client == null || _closed) return false;
+    if (_syncing) {
+      _syncAgain = true;
+      return false;
+    }
+    bool active() => !_closed && identical(_client, client);
+    Future<Map<String, dynamic>> request(
+      InboxClient target,
+      Map<String, dynamic> data,
+    ) async {
+      if (!active()) throw StateError('已断开配对。');
+      final response = await target.sync(data);
+      if (!active()) throw StateError('已断开配对。');
+      return response;
+    }
+
+    _syncing = true;
+    try {
+      try {
+        await library.sync((data) => request(client, data), onDocuments: _load);
+      } catch (e) {
+        if (!active() ||
+            !(Platform.isIOS || Platform.isAndroid) ||
+            (e is! SocketException && e is! TimeoutException))
+          rethrow;
+        final route = await native.invokeMapMethod<String, dynamic>(
+          'discover',
+          client.fingerprint,
+        );
+        if (route == null || !active()) return false;
+        final moved = client.at(InternetAddress(route['host']), route['port']);
+        await library.sync((data) => request(moved, data), onDocuments: _load);
+        if (!active()) return false;
+        await native.invokeMethod('saveKey', moved.exportCredential());
+        if (!active()) return false;
+        _client = moved;
+      }
+      _recordConnection();
+      return true;
+    } catch (_) {
+      _connection?.cancel();
+      return false;
+    } finally {
+      _syncing = false;
+      _load();
+      if (_syncAgain) {
+        _syncAgain = false;
+        unawaited(syncNow());
+      }
+    }
+  }
+}
+
+class _Settings extends StatefulWidget {
+  final LibraryModel model;
+  const _Settings(this.model);
+  @override
+  State<_Settings> createState() => _SettingsState();
+}
+
+class _SettingsState extends State<_Settings> {
+  LibraryModel get m => widget.model;
+  bool busy = false;
+  String hint = '';
+
+  Future<void> run(Future<void> Function() action) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      hint = '';
+    });
+    try {
+      await action();
+    } on PlatformException catch (e) {
+      hint = e.message ?? '未完成授权，请重试。';
+    } on StateError catch (e) {
+      hint = e.message;
+    } catch (_) {
+      hint = '操作失败，请检查局域网权限与设备连接。';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  Future<void> pair() async {
+    final text = await native.invokeMethod<String>('scan');
+    if (text == null) return;
+    await acceptPair(text);
+  }
+
+  Future<void> acceptPair(String text) async {
+    final client = await InboxClient.pair(text);
+    await native.invokeMethod('saveKey', client.exportCredential());
+    m._client = client;
+    hint = await m.syncNow() ? '已配对并完成同步。' : '已配对，待下次同步。';
+  }
+
+  Future<void> manualPair() async {
+    String value = '';
+    final entry = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('输入一次性配对码'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text('请在自己的电脑上生成配对码，点“复制配对码”后粘贴到这里。配对会同步两端的整个文案库。'),
+              TextField(
+                maxLength: 1024,
+                autocorrect: false,
+                enableSuggestions: false,
+                obscureText: true,
+                decoration: const InputDecoration(
+                  hintText: '粘贴配对码',
+                  counterText: '',
+                ),
+                onChanged: (input) => value = input.trim(),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('取消'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, value),
+            child: const Text('连接'),
+          ),
+        ],
+      ),
+    );
+    if (entry == null || entry.isEmpty) return;
+    if (mounted) await run(() => acceptPair(entry));
+  }
+
+  Future<void> openShortcutEditor() async {
+    if (await native.invokeMethod<bool>('createShortcut') != true) {
+      throw StateError('请在 iPhone 上打开“快捷指令”，点右上角的加号新建。');
+    }
+  }
+
+  // Phone settings follow Obsidian mobile: a grouped list, then one level of
+  // detail pages. Sizes are logical and follow the system text size.
+  static const _itemSize = 16.0, _descriptionSize = 12.8, _secondarySize = 15.0;
+  static const _rowHeight = 44.0, _iconSize = 20.0;
+  static const _paper = Color(0xfffbfbfa), _ink = Color(0xff232429);
+  static const _slate = Color(0xff58595e), _gray = Color(0xff8b8b90);
+  static const _line = Color(0xffe0e2e6);
+  String? page;
+  bool? sound;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_readSound());
+  }
+
+  Future<void> _readSound() async {
+    try {
+      final on = await native.invokeMethod<bool>('captureSoundEnabled');
+      if (mounted && on != null) setState(() => sound = on);
+    } on MissingPluginException {
+      // Older native hosts have no sound setting.
+    } on PlatformException {
+      // Leave the row out.
+    }
+  }
+
+  Future<void> _setSound(bool on) async {
+    setState(() => sound = on);
+    try {
+      final saved = await native.invokeMethod<bool>('setCaptureSound', on);
+      if (mounted) setState(() => sound = saved ?? on);
+    } on PlatformException catch (e) {
+      if (mounted) {
+        setState(() {
+          sound = !on;
+          hint = e.message ?? '未能修改提示音设置。';
+        });
+      }
+    }
+  }
+
+  void _open(String name) => setState(() {
+    page = name;
+    hint = '';
+  });
+
+  Widget _group(String title, List<Widget> rows, {String? description}) =>
+      Padding(
+        padding: const EdgeInsets.only(bottom: 22),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+              child: Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w600,
+                  color: _gray,
+                ),
+              ),
+            ),
+            for (final (i, row) in rows.indexed) ...[
+              if (i > 0) const Divider(height: 1, indent: 48, color: _line),
+              row,
+            ],
+            if (description != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 6, 16, 0),
+                child: Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: _descriptionSize,
+                    color: _gray,
+                    height: 1.4,
+                  ),
+                ),
+              ),
+          ],
+        ),
+      );
+
+  Widget _row(
+    IconData icon,
+    String label, {
+    String? secondary,
+    VoidCallback? onTap,
+    Widget? trailing,
+  }) => Material(
+    key: ValueKey('设置项:$label'),
+    color: Colors.transparent,
+    child: InkWell(
+      onTap: onTap,
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minHeight: MediaQuery.textScalerOf(context).scale(_rowHeight),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            children: [
+              Icon(icon, size: _iconSize, color: _slate),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  label,
+                  style: const TextStyle(fontSize: _itemSize, color: _ink),
+                ),
+              ),
+              if (secondary != null)
+                Padding(
+                  padding: const EdgeInsets.only(left: 8),
+                  child: Text(
+                    secondary,
+                    style: const TextStyle(
+                      fontSize: _secondarySize,
+                      color: _gray,
+                    ),
+                  ),
+                ),
+              if (trailing != null)
+                trailing
+              else if (onTap != null)
+                const Padding(
+                  padding: EdgeInsets.only(left: 6),
+                  child: Icon(
+                    CupertinoIcons.chevron_forward,
+                    size: 15,
+                    color: _gray,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+
+  Widget _list(bool ios) => ListView(
+    padding: const EdgeInsets.only(top: 18, bottom: 24),
+    children: [
+      _group('设备', [
+        _row(
+          CupertinoIcons.desktopcomputer,
+          '连接电脑',
+          secondary: m._client == null ? '未配对' : '已配对',
+          onTap: () => _open('连接电脑'),
+        ),
+      ]),
+      _group('收藏', [
+        if (ios)
+          _row(
+            CupertinoIcons.square_grid_2x2,
+            '从控制中心收藏',
+            onTap: () => _open('从控制中心收藏'),
+          ),
+        if (sound != null)
+          _row(
+            CupertinoIcons.speaker_2,
+            '提示音',
+            trailing: Switch(
+              value: sound!,
+              onChanged: (on) => unawaited(_setSound(on)),
+            ),
+          ),
+      ], description: sound != null ? '链接存进手机时播放提示音' : null),
+      _group('文案', [
+        _row(CupertinoIcons.doc_text, '文案管理', onTap: () => _open('文案管理')),
+      ]),
+      _group('关于', [
+        _ProductInfo(m),
+        _row(
+          CupertinoIcons.arrow_down_circle,
+          '软件更新',
+          secondary: appVersion,
+          onTap: () => _open('软件更新'),
+        ),
+        _row(CupertinoIcons.book, '使用引导', onTap: () => m.tour(context)),
+        _row(
+          CupertinoIcons.lock,
+          '隐私说明',
+          onTap: () => showDialog<void>(
+            context: context,
+            builder: (context) => const _PrivacyNotice(),
+          ),
+        ),
+      ]),
+    ],
+  );
+
+  List<Widget> _pairing() => [
+    if (m._client == null) ...[
+      const Text('在同一局域网内，打开自己电脑上的灵感库，点左下角的齿轮，在“设备连接”中生成配对码。配对后会同步两端的整个文案库。'),
+      const SizedBox(height: 12),
+      Wrap(
+        spacing: 8,
+        children: [
+          FilledButton(
+            onPressed: busy ? null : () => run(pair),
+            child: const Text('扫码配对'),
+          ),
+          TextButton(
+            onPressed: busy ? null : manualPair,
+            child: const Text('输入配对码'),
+          ),
+        ],
+      ),
+    ] else ...[
+      const Text('已配对。收藏的链接会交给电脑处理，打开手机 App 后会取回文案。'),
+      TextButton(
+        onPressed: busy
+            ? null
+            : () => run(() async {
+                m.refresh();
+                hint = await m.syncNow() ? '已同步。' : '暂时连不上电脑，稍后再试。';
+              }),
+        child: const Text('立即同步'),
+      ),
+      TextButton(
+        style: TextButton.styleFrom(foregroundColor: InboxColors.alertText),
+        onPressed: busy
+            ? null
+            : () => run(() async {
+                final previous = m._client;
+                m._client = null;
+                m._connection?.cancel();
+                try {
+                  await native.invokeMethod('forgetKey');
+                } catch (_) {
+                  m._client = previous;
+                  rethrow;
+                }
+                m._load();
+              }),
+        child: const Text('忘记这台电脑'),
+      ),
+    ],
+  ];
+
+  List<Widget> _controlCenter() => [
+    const Text('在新快捷指令里添加“获取剪贴板”，接着添加本应用提供的“灵感库”动作。确认分享文本选中了上一步的剪贴板。'),
+    const SizedBox(height: 8),
+    const Text(
+      '命名为“灵感库”，在控制中心添加“快捷指令”并选中它。原来的快捷指令也能继续使用。直接添加带魔法棒的“灵感库”原生控件会打开 App 读取链接。',
+    ),
+    TextButton(
+      onPressed: busy ? null : () => run(openShortcutEditor),
+      child: const Text('去新建快捷指令'),
+    ),
+    const Text('允许通知后，保存失败时会由灵感库用原来的应用图标提醒你。未授权时由快捷指令显示错误。'),
+    TextButton(
+      onPressed: busy
+          ? null
+          : () => run(() async {
+              final enabled = await native.invokeMethod<bool>(
+                'enableCaptureFailureAlerts',
+              );
+              hint = enabled == true
+                  ? '已允许灵感库发送保存失败通知。'
+                  : '请在系统设置中为灵感库允许通知并打开横幅。';
+            }),
+      child: const Text('开启保存失败通知'),
+    ),
+    const Text(
+      '灵动岛或屏幕顶部会显示系统运行进度。快捷指令成功结束表示链接已存到手机。电脑离线时，点首页的“待处理”就能看到，重新连接后会自动补传。',
+    ),
+  ];
+
+  List<Widget> _documents() => [
+    const Text('文案会保存在此设备上。删除应用前请务必另存或同步。'),
+    const SizedBox(height: 8),
+    TextButton(onPressed: () => m.rules(context), child: const Text('按平台自动归档')),
+    TextButton(
+      onPressed: busy
+          ? null
+          : () => run(() async {
+              m.installGuide(restore: true);
+              m.changed();
+              hint = '已补回缺少的指南。已编辑的笔记保持原样。';
+            }),
+      child: const Text('恢复缺少的使用指南'),
+    ),
+    TextButton(
+      onPressed: () {
+        m.refresh();
+        setState(() => hint = '已重新读取本地文案。');
+      },
+      child: const Text('重新读取本地文案'),
+    ),
+  ];
+
+  Widget _detail(String name) => SingleChildScrollView(
+    padding: const EdgeInsets.fromLTRB(16, 18, 16, 24),
+    child: DefaultTextStyle.merge(
+      style: const TextStyle(
+        fontSize: _secondarySize,
+        height: 1.5,
+        color: Color(0xff32343b),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ...switch (name) {
+            '连接电脑' => _pairing(),
+            '从控制中心收藏' => _controlCenter(),
+            '文案管理' => _documents(),
+            _ => [
+              ListenableBuilder(
+                listenable: m,
+                builder: (context, _) => _UpdateSection(m.updates),
+              ),
+            ],
+          },
+          if (busy) const LinearProgressIndicator(),
+          if (hint.isNotEmpty)
+            Padding(padding: const EdgeInsets.only(top: 8), child: Text(hint)),
+        ],
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final current = page;
+    return PopScope(
+      canPop: current == null,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && current != null) setState(() => page = null);
+      },
+      child: Dialog.fullscreen(
+        backgroundColor: _paper,
+        child: SafeArea(
+          child: Column(
+            children: [
+              SizedBox(
+                height: MediaQuery.textScalerOf(context).scale(_rowHeight),
+                child: Stack(
+                  alignment: Alignment.center,
+                  children: [
+                    Text(
+                      current ?? '设置',
+                      key: const ValueKey('设置标题'),
+                      textAlign: TextAlign.center,
+                      style: const TextStyle(
+                        fontSize: _itemSize,
+                        fontWeight: FontWeight.w600,
+                        color: _ink,
+                      ),
+                    ),
+                    if (current != null)
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: IconButton(
+                          tooltip: '返回',
+                          onPressed: () => setState(() => page = null),
+                          icon: const Icon(
+                            CupertinoIcons.chevron_back,
+                            size: 22,
+                            color: _slate,
+                          ),
+                        ),
+                      ),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: busy ? null : () => Navigator.pop(context),
+                        child: const Text(
+                          '完成',
+                          style: TextStyle(fontSize: _itemSize),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1, color: _line),
+              Expanded(child: current == null ? _list(ios) : _detail(current)),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PrivacyNotice extends StatelessWidget {
+  const _PrivacyNotice();
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('隐私说明'),
+    content: const SizedBox(
+      width: 390,
+      child: SingleChildScrollView(
+        child: Text(
+          '灵感库把文案和待处理链接保存在设备上。应用没有自建云端账号，也不向开发者发送文案或使用记录。设备自己的备份设置可能包含本机文件。\n\n'
+          '只有你主动粘贴或运行收藏快捷指令时，才会处理你提供的分享文字。快捷收藏只保留识别出的链接和你填写的批注。链接有时带有平台生成的访问参数，请勿随意转发。\n\n'
+          '相机用于识别配对码，扫码画面不会保存。允许局域网权限并完成配对后，设备通过加密连接同步整个文案库和待处理链接。请只与自己的电脑配对。\n\n'
+          '电脑处理链接时会向原平台和它的媒体服务请求资源，平台可能收到链接和网络地址。语音转写在电脑本地完成。\n\n'
+          '可以在电脑端解除配对或关闭局域网接收。断开连接不会清除已同步的副本。清理文件时请分别检查各设备和备份。',
+          style: TextStyle(fontSize: 15, height: 1.5),
+        ),
+      ),
+    ),
+    actions: [
+      TextButton(
+        onPressed: () => Navigator.pop(context),
+        child: const Text('我知道了'),
+      ),
+    ],
+  );
+}
+
+class _UpdateSection extends StatelessWidget {
+  final AppUpdates u;
+  const _UpdateSection(this.u);
+  @override
+  Widget build(BuildContext context) {
+    final offer = u.offer;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Text('软件更新', style: TextStyle(fontWeight: FontWeight.w600)),
+        const SizedBox(height: 4),
+        Text('当前版本 $appVersion'),
+        if (_updatePlatform == 'ios' && u.checker == null) ...[
+          const SizedBox(height: 8),
+          const Text(
+            '用电脑端安装的个人测试版，请在原电脑的“设置 → 设备连接”里管理续签。通过其他渠道安装的版本，请沿用原渠道更新。',
+            style: TextStyle(fontSize: 14, height: 1.5),
+          ),
+        ],
+        if (offer != null) ...[
+          const SizedBox(height: 6),
+          Text('有新版本 ${offer.version}'),
+          if (offer.notes.isNotEmpty)
+            Text(
+              offer.notes,
+              style: const TextStyle(fontSize: 13, color: Color(0xff5b5d63)),
+            ),
+          if (u.downloading) ...[
+            const SizedBox(height: 6),
+            LinearProgressIndicator(value: u.progress),
+            TextButton(onPressed: u.cancel, child: const Text('取消')),
+          ] else if (u.canInstall)
+            FilledButton(onPressed: u.install, child: const Text('立即更新'))
+          else
+            TextButton(onPressed: u.openNotes, child: const Text('查看更新方法')),
+        ] else if (u.upToDate)
+          const Text('已是最新版本'),
+        if (u.message.isNotEmpty) Text(u.message),
+        if (u.checker != null)
+          TextButton(
+            onPressed: u.checking || u.downloading ? null : u.checkNow,
+            child: Text(u.checking ? '正在检查…' : '检查更新'),
+          ),
+      ],
+    );
+  }
+}

@@ -1,0 +1,400 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show listEquals;
+import 'package:path/path.dart' as p;
+
+import 'iphone_device.dart';
+import 'iphone_install.dart';
+
+// Keep the subprocess and its pipes outside the isolate closure.
+Future<DateTime> _readResult(String path, String serial) =>
+    Isolate.run(() => installedExpiry(File(path).readAsBytesSync(), serial));
+
+// Only the bundled vault-enabled helper is allowed. Never download a CLI
+// that writes Apple accounts or developer private keys as plain files.
+class SidelightSigning implements PersonalSigning {
+  static const _url = String.fromEnvironment('IPHONE_IPA_URL');
+  final Directory directory;
+  SidelightSigning(this.directory);
+  @override
+  String get packageKey => const String.fromEnvironment('IPHONE_IPA_SHA256');
+  bool get _win => Platform.isWindows;
+  String get _digest => const String.fromEnvironment('IPHONE_SIGNER_SHA256');
+  File get _tool {
+    final bin = File(Platform.resolvedExecutable).parent;
+    return File(
+      _win
+          ? p.join(bin.path, 'SwipeFileSigner.exe')
+          : p.join(bin.parent.path, 'Helpers', 'SwipeFileSigner'),
+    );
+  }
+
+  Directory get _home => Directory(p.join(directory.path, 'Sidelight'));
+  File get _account => File(p.join(_home.path, 'accounts.vault'));
+
+  Future<void> checkStorage() async {
+    if (!await _home.exists()) return;
+    if (await FileSystemEntity.type(_home.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const InstallIssue('签名资料目录无效，已停止操作。');
+    }
+    await for (final f in _home.list(recursive: true, followLinks: false)) {
+      if ([
+        'accounts.json',
+        'key.pem',
+      ].contains(p.basename(f.path).toLowerCase())) {
+        throw const InstallIssue('发现旧版未加密的登录资料。请先清除本机登录记录，再用原账户验证。');
+      }
+    }
+    if (await _account.exists()) {
+      final header = [...ascii.encode('SWIPE-VAULT'), 1];
+      if (await FileSystemEntity.type(_account.path, followLinks: false) !=
+              FileSystemEntityType.file ||
+          await _account.length() <= header.length ||
+          !listEquals(
+            await _account.openRead(0, header.length).expand((b) => b).toList(),
+            header,
+          )) {
+        throw const InstallIssue('登录资料格式无效，已停止操作。');
+      }
+    }
+  }
+
+  File get _ipa {
+    final bin = File(Platform.resolvedExecutable).parent;
+    final local = File(
+      p.join(
+        _win ? bin.path : p.join(bin.parent.path, 'Resources'),
+        'Inspiration-iPhone.ipa',
+      ),
+    );
+    return local.existsSync()
+        ? local
+        : File(p.join(directory.path, '$packageKey.ipa'));
+  }
+
+  @override
+  Future<List<PhoneTarget>> discover() async {
+    try {
+      return await connectedPhones();
+    } catch (_) {
+      throw InstallIssue(
+        _win
+            ? '无法连接 Apple 设备服务。请检查 Windows 的“Apple 设备”，再用数据线连接。'
+            : '无法连接 iPhone，请在访达中确认信任并重新连接。',
+        retry: true,
+      );
+    }
+  }
+
+  static Future<bool> matches(File file, String expected) async =>
+      await FileSystemEntity.type(file.path, followLinks: false) ==
+          FileSystemEntityType.file &&
+      (await sha256.bind(file.openRead()).first).toString() == expected;
+
+  Future<void> _prepare(
+    File file,
+    String expected,
+    String url,
+    bool automatic,
+  ) async {
+    if (await matches(file, expected)) return;
+    if (automatic ||
+        url.isEmpty ||
+        !p.equals(file.parent.path, directory.path)) {
+      throw const InstallIssue('安装文件缺失或校验失败。请通过完整的电脑预览版手动重试。');
+    }
+    final uri = Uri.parse(url);
+    if (uri.scheme != 'https' ||
+        uri.host != 'github.com' ||
+        uri.userInfo.isNotEmpty ||
+        !uri.path.contains('/releases/download/'))
+      throw const InstallIssue('未配置可信的下载地址。');
+    final tmp = await directory.createTemp('download-');
+    final client = HttpClient()
+      ..connectionTimeout = const Duration(seconds: 15);
+    try {
+      var next = uri;
+      for (var i = 0; i < 4; i++) {
+        final request = await client.getUrl(next);
+        request.followRedirects = false;
+        final response = await request.close().timeout(
+          const Duration(seconds: 30),
+        );
+        if (response.isRedirect) {
+          next = next.resolve(
+            response.headers.value(HttpHeaders.locationHeader)!,
+          );
+          if (next.scheme != 'https' ||
+              next.userInfo.isNotEmpty ||
+              !{
+                'github.com',
+                'release-assets.githubusercontent.com',
+                'objects.githubusercontent.com',
+              }.contains(next.host))
+            break;
+          continue;
+        }
+        if (response.statusCode != 200) break;
+        final partial = File(p.join(tmp.path, 'file'));
+        var size = 0;
+        final sink = partial.openWrite();
+        try {
+          await for (final part in response.timeout(
+            const Duration(seconds: 25),
+          )) {
+            size += part.length;
+            if (size > 80 * 1024 * 1024) throw const FormatException();
+            sink.add(part);
+          }
+        } finally {
+          await sink.close();
+        }
+        if (!await matches(partial, expected))
+          throw const InstallIssue('下载文件校验失败，已停止安装。');
+        await partial.rename(file.path);
+        return;
+      }
+      throw const InstallIssue('GitHub 下载未完成，请检查网络并重试。');
+    } on InstallIssue {
+      rethrow;
+    } catch (_) {
+      throw const InstallIssue('下载未完成，请检查网络和磁盘空间后重试。');
+    } finally {
+      client.close(force: true);
+      await tmp.delete(recursive: true);
+    }
+  }
+
+  // Sidelight owns the secure fields, 2FA and the encrypted session.
+  // The desktop only receives a bounded result code, never prompt text.
+  Future<void> loginWithWindow(File tool, String digest) async {
+    await checkStorage();
+    if (await _account.exists() || !await matches(tool, digest)) {
+      throw const InstallIssue('验证组件或账户发生变化，已停止。请重新检查安装包。');
+    }
+    final Process child;
+    try {
+      child = await Process.start(
+        tool.path,
+        const ['--swipe-login'],
+        workingDirectory: directory.path,
+        environment: {_win ? 'APPDATA' : 'XDG_CONFIG_HOME': directory.path},
+      );
+    } on ProcessException {
+      throw const InstallIssue('无法打开 Sidelight 验证窗口，请检查电脑安装包。');
+    }
+    final drained = Future.wait([
+      child.stdout.drain<void>(),
+      child.stderr.drain<void>(),
+    ]);
+    await child.stdin.close();
+    final code = await child.exitCode.timeout(
+      const Duration(minutes: 8),
+      onTimeout: () {
+        child.kill();
+        return -1;
+      },
+    );
+    await drained.timeout(const Duration(seconds: 5));
+    if (code != 0) {
+      throw InstallIssue(switch (code) {
+        2 => '已取消验证，没有开始安装。',
+        10 => 'Apple 未接受账户或密码。请先核对登录信息，避免反复尝试。',
+        11 => 'Apple 账户已锁定。请先在 Apple 官方渠道恢复账户。',
+        12 => '暂时无法连接验证服务，请检查网络后再试。',
+        13 => '验证码未通过或已过期，请稍后重新验证。',
+        14 => '无法加密保存签名资料，请检查系统账户和存储权限。',
+        15 => 'Apple 要求额外验证，请先在受信任的设备上检查账户。',
+        -1 => '验证超时，已停止安装。',
+        _ => '未完成 Apple 账户验证，安装已停止。',
+      });
+    }
+    await checkStorage();
+    if (!await _account.exists()) {
+      throw const InstallIssue('未确认登录资料保存成功，安装已停止。');
+    }
+  }
+
+  Future<void> _chmod(String path) async {
+    if ((await Process.run('/bin/chmod', ['700', path])).exitCode != 0) {
+      throw const InstallIssue('无法保护本机签名目录，操作已停止。');
+    }
+  }
+
+  @override
+  Future<DateTime> install(
+    PhoneTarget target, {
+    required bool automatic,
+    required void Function(String) report,
+  }) async {
+    await directory.create(recursive: true);
+    if (await FileSystemEntity.type(directory.path, followLinks: false) !=
+        FileSystemEntityType.directory) {
+      throw const InstallIssue('安装目录无效。');
+    }
+    if (!_win) await _chmod(directory.path);
+    await checkStorage();
+    final ipa = _ipa;
+    report('正在核对 iPhone 安装包和签名组件…');
+    await _prepare(ipa, packageKey, _url, automatic);
+    if (_digest.isEmpty || !await matches(_tool, _digest)) {
+      throw const InstallIssue('安全签名组件缺失或校验失败，未启动登录。');
+    }
+    if (!await _account.exists()) {
+      if (automatic) throw const InstallIssue('登录已失效，请手动验证。');
+      report('请在 Sidelight 验证窗口中登录。完成后会自动继续安装。');
+      await loginWithWindow(_tool, _digest);
+      await checkStorage();
+    }
+    report('正在为尾号 ${target.suffix} 的设备签名并安装…');
+    return runVerified(target, _tool, _digest, ipa, packageKey);
+  }
+
+  Future<DateTime> runVerified(
+    PhoneTarget target,
+    File tool,
+    String toolDigest,
+    File ipa,
+    String ipaDigest,
+  ) async {
+    if (!await matches(tool, toolDigest) || !await matches(ipa, ipaDigest)) {
+      throw const InstallIssue('安装文件发生变化，请重试。');
+    }
+    final temp = await directory.createTemp('signed-');
+    try {
+      final output = File(p.join(temp.path, 'phone.ipa'));
+      final child = await Process.start(
+        tool.path,
+        [
+          'sign',
+          '--apple-id',
+          '--package',
+          ipa.path,
+          '--udid',
+          target.serial,
+          '--register-and-install',
+          '--output',
+          output.path,
+        ],
+        workingDirectory: directory.path,
+        environment: {
+          'RUST_LOG': 'info',
+          if (_win)
+            'APPDATA': directory.path
+          else
+            'XDG_CONFIG_HOME': directory.path,
+        },
+      );
+      await child.stdin.close();
+      // Never store or forward raw tool output or account identifiers.
+      var installed = false;
+      var expired = false;
+      var transient = false;
+      var installing = false;
+      var refused = false;
+      var deviceGone = false;
+      var certificateLimit = false;
+      // Sidelight 1.1 reports failures on stderr. Only retry affirmative
+      // transport errors before installation. A lost receipt is ambiguous.
+      final connectionError = RegExp(
+        r'connection ?refused|network is unreachable|network is down|no route to host|'
+        r'connection reset by peer|connection timed out|connect timeout|'
+        r'temporary failure in name resolution|failed to lookup address information|'
+        r'anisette error: request error error sending request for url|'
+        r'dns error|could not resolve host|nodename nor servname provided|'
+        r'os error (?:50|51|54|60|61|101|110|111|10051|10054|10060|10061)\b',
+        caseSensitive: false,
+      );
+      final permanentError = RegExp(
+        r'account locked|too many requests|unauthorized|forbidden|'
+        r'authentication failed|certificate has been revoked|'
+        r'limit on certificates|\b(?:401|403|429)\b',
+        caseSensitive: false,
+      );
+      Future<void> observe(Stream<List<int>> stream) async {
+        await for (final line
+            in stream
+                .transform(const Utf8Decoder(allowMalformed: true))
+                .transform(const LineSplitter())) {
+          if (line.contains('Installing to device:')) installing = true;
+          if (line.contains('Installation complete!')) installed = true;
+          if (connectionError.hasMatch(line)) transient = true;
+          if (permanentError.hasMatch(line)) refused = true;
+          if (line.contains('Device ID ') && line.contains(' not found')) {
+            deviceGone = true;
+          }
+          if (line.toLowerCase().contains('limit on certificates')) {
+            certificateLimit = true;
+          }
+          if (line.contains('No account selected') ||
+              line.toLowerCase().contains('session has expired')) {
+            expired = true;
+          }
+        }
+      }
+
+      final drain = Future.wait([observe(child.stdout), observe(child.stderr)]);
+      final rc = await child.exitCode.timeout(
+        const Duration(minutes: 5),
+        onTimeout: () {
+          child.kill();
+          return -1;
+        },
+      );
+      await drain.timeout(const Duration(seconds: 8));
+      if (expired)
+        throw const InstallIssue('登录已失效。请清除本机登录记录后，用原 Apple 账户重新验证。');
+      if (rc > 0 && certificateLimit && !installing && !installed) {
+        throw const InstallIssue('Apple 开发证书额度已满。为保护已安装的应用，本次没有撤销已有证书。');
+      }
+      if (rc > 0 &&
+          (transient || deviceGone) &&
+          !refused &&
+          !installing &&
+          !installed &&
+          !await output.exists()) {
+        if (deviceGone) {
+          throw const InstallIssue('未连接到原 iPhone，请重新插线并解锁。', retry: true);
+        }
+        throw const InstallIssue('暂时连不上签名服务。', retry: true);
+      }
+      if (rc != 0 || !installed || !await output.exists()) {
+        throw const InstallIssue('未能确认安装。请检查手机信任、网络、个人团队和签名额度。多团队账户暂不支持自动选择。');
+      }
+      try {
+        return await _readResult(output.path, target.serial);
+      } catch (_) {
+        throw const InstallIssue('安装服务已返回，但无法核对主程序和控制中心扩展的有效期。请查看手机，自动续签未启用。');
+      }
+    } finally {
+      await temp.delete(recursive: true);
+    }
+  }
+
+  @override
+  Future<void> forget() async {
+    if (!await directory.exists()) return;
+    if (Platform.isMacOS &&
+        await _home.exists() &&
+        await _home
+            .list(recursive: true, followLinks: false)
+            .any((f) => f.path.endsWith('.vault'))) {
+      if (_digest.isEmpty ||
+          !await matches(_tool, _digest) ||
+          (await Process.run(
+                _tool.path,
+                ['--swipe-forget'],
+                environment: {'XDG_CONFIG_HOME': directory.path},
+              )).exitCode !=
+              0) {
+        throw const InstallIssue('未能清除钥匙串中的密钥，请使用完整的安全签名版本重试。');
+      }
+    }
+    await directory.delete(recursive: true);
+  }
+}

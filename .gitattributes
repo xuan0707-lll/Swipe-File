@@ -1,0 +1,21 @@
+# Keep every text file byte-identical on all platforms. Tests compare the shared
+# note-format definition with its embedded Dart copy byte for byte, and Markdown
+# fixtures assert exact bytes; Windows' core.autocrlf would otherwise rewrite them.
+* text=auto eol=lf
+
+# Windows-native scripts keep CRLF.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary assets.
+*.png binary
+*.jpg binary
+*.ico binary
+*.wav binary
+*.caf binary
+*.jar binary
+*.ttf binary
+*.ttc binary
+*.zip binary
+*.jks binary
+*.safetensors binary
