@@ -70,7 +70,11 @@ try {
     if (-not $first.WaitForExit($TimeoutSeconds * 1000)) { $first.Kill(); throw 'Old version did not exit for the update' }
     Write-Host "Old version exited with $($first.ExitCode)"
     if (Test-Path $report) { Write-Host "Report before update:"; Write-Host (Get-Content -Raw -Encoding utf8 $report) }
-    if (Test-Path "$report.update-error.txt") { throw "Update did not start: $(Get-Content -Raw "$report.update-error.txt")" }
+    if (Test-Path "$report.update-error.txt") {
+        $trace = Join-Path ([IO.Path]::GetTempPath()) 'inspiration-update.log'
+        if (Test-Path -LiteralPath $trace) { Get-Content -LiteralPath $trace -Encoding utf8 -Tail 6 }
+        throw "Update did not start: $(Get-Content -Raw "$report.update-error.txt")"
+    }
     $deadline = (Get-Date).AddSeconds($TimeoutSeconds)
     while (-not (Test-Path $after) -and (Get-Date) -lt $deadline) { Start-Sleep -Seconds 1 }
     $log = Join-Path ([IO.Path]::GetTempPath()) 'inspiration-update.log'

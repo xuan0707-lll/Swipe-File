@@ -68,19 +68,19 @@ function CheckBundle([string] $folder, [switch] $Retire) {
             if ($item.Attributes -band $link) { throw 'Linked content' }
             $name = $item.FullName.Substring($folder.Length + 1).Replace('\','/')
             if ($item.PSIsContainer) {
-                if (!$dirs.ContainsKey($name)) { throw 'Unexpected directory' }
+                if (!$dirs.ContainsKey($name)) { throw "Unexpected directory: $name" }
                 $queue.Enqueue($item.FullName)
             } elseif ($name -ne $inventory) {
                 if (!$expected.ContainsKey($name) -or
                     (Get-FileHash -Algorithm SHA256 -LiteralPath $item.FullName).Hash -ne $expected[$name]) {
-                    throw 'Unexpected or modified file'
+                    throw "Unexpected or modified file: $name"
                 }
                 $owned.Enqueue($item.FullName)
                 $expected.Remove($name)
             }
         }
     }
-    if ($expected.Count) { throw 'Incomplete portable installation' }
+    if ($expected.Count) { throw "Incomplete portable installation: $($expected.Keys | Select-Object -First 1)" }
     if ($Retire) {
         # Never recursively delete a portable folder. A newly added file
         # will cause the non-recursive directory removal to stop safely.
@@ -116,7 +116,7 @@ function RenameFolder([string] $from, [string] $to) {
 Log "update $Target <- $Source (waiting for $WaitPid)"
 if ($Handshake) {
     try { CheckTarget }
-    catch { Log "unsafe target: $_"; [Console]::Out.WriteLine('UNSAFE'); exit 1 }
+    catch { Log "unsafe target at $($_.InvocationInfo.ScriptLineNumber): $_"; [Console]::Out.WriteLine('UNSAFE'); exit 1 }
     try { CheckBundle $Source }
     catch { Log "bad replacement: $_"; [Console]::Out.WriteLine('INVALID'); exit 1 }
     [Console]::Out.WriteLine('READY')
