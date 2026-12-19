@@ -2,6 +2,15 @@ name: Windows 本机处理
 
 on:
   workflow_dispatch:
+    inputs:
+      install_chinese_ocr:
+        type: boolean
+        description: 'Ask Windows Update for missing zh-CN OCR (can time out on hosted runners)'
+        default: false
+      production_models:
+        type: boolean
+        description: 'Additionally download the pinned production speech and text models'
+        default: false
 
 concurrency:
   group: windows-worker-${{ github.ref }}
@@ -87,6 +96,33 @@ jobs:
           Remove-Item -LiteralPath $dll.FullName
           python -B -c "import sys; sys.path.insert(0,'worker'); import models; assert not models.windows_inventory()['models']['speech']['ready']"
 
+  production:
+    if: inputs.production_models
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: Production models in a Chinese folder
+        run: Add-Content $env:GITHUB_ENV "INSPIRATION_RUNTIME=$env:RUNNER_TEMP\本机 测试\runtime"
+      - name: Production speech and multi-segment audio
+        run: |
+          python -B worker/models.py --install speech
+          if ($LASTEXITCODE) { exit 1 }
+          python -B worker/tests/windows_ci.py long_speech $env:RUNNER_TEMP
+      - name: Production summary
+        if: ${{ !cancelled() }}
+        run: |
+          python -B worker/models.py --install text
+          if ($LASTEXITCODE) { exit 1 }
+          python -B worker/tests/windows_ci.py digest
+
   ocr:
     runs-on: windows-2025
     timeout-minutes: 10
@@ -118,17 +154,38 @@ jobs:
           $bitmap.Dispose()
           $state = (Get-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0').State
           "zh-CN OCR: $state"
+          Add-Content $env:GITHUB_ENV "OCR_LANGUAGE=$state"
           if ($state -ne 'Installed') {
             python -B worker/tests/windows_ci.py ocr-missing $image
             if ($LASTEXITCODE) { exit 1 }
           }
+      - name: Check transparent PNG decoding and recognition independently of zh-CN
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $sample = "$env:RUNNER_TEMP\ocr-test.png"
+          $bitmap = New-Object System.Drawing.Bitmap 900, 360
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.Clear([System.Drawing.Color]::FromArgb(210, 255, 255, 255))
+          $font = New-Object System.Drawing.Font 'Arial', 48
+          $graphics.DrawString('HELLO WORLD', $font, [System.Drawing.Brushes]::Black, 40, 60)
+          $bitmap.Save($sample, [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          $font.Dispose()
+          $script = "$env:RUNNER_TEMP\ocr-en.ps1"
+          (Get-Content -Raw worker/windows_ocr.ps1).Replace("'zh-Hans-CN'", "'en-US'") | Set-Content $script -Encoding utf8NoBOM
+          $pages = & powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File $script $sample
+          Write-Output $pages
+          if ($LASTEXITCODE -or ($pages -notmatch 'HELLO')) { throw 'Transparent PNG read failed' }
       - name: Install missing Chinese OCR language only on CI
+        if: inputs.install_chinese_ocr
         timeout-minutes: 4
         run: |
           if ((Get-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0').State -ne 'Installed') {
             Add-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0' | Out-Null
           }
       - name: Verify transparent PNG text with the installed language
+        if: inputs.install_chinese_ocr || env.OCR_LANGUAGE == 'Installed'
         run: |
           $image = "$env:RUNNER_TEMP\ocr-中文.png"
           python -B worker/tests/windows_ci.py ocr $image '灵感库'

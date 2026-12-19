@@ -91,6 +91,19 @@ TRANSCRIPT = ('今天分享三个整理房间的办法。第一，先把桌面�
               '坚持一个月之后，房间会明显变得清爽，找东西的时间也会少很多。')
 
 
+def long_speech(folder):
+    import time
+    import engine
+    import windows_audio
+    audio = Path(folder) / 'long.wav'
+    subprocess.run([windows_audio.executable('ffmpeg'), '-v', 'error', '-stream_loop', '-1',
+                    '-i', str(sample(folder)), '-t', '312', '-ar', '16000', '-ac', '1', str(audio)], check=True)
+    start = time.monotonic()
+    cues, source = engine.audio_transcription({'duration': 312}, audio)
+    print(source, 'elapsed seconds', round(time.monotonic() - start), 'characters', len(''.join(cues)))
+    check(len(re.findall(r'[一-鿿]', ''.join(cues))) >= 50, '多段输入转写过短')
+
+
 def digest():
     request = json.dumps({'url': 'https://www.bilibili.com/video/BV1xx411c7mD', 'transcript': TRANSCRIPT},
                          ensure_ascii=False)
@@ -145,7 +158,7 @@ def ocr_missing(image):
     sys.exit('检查失败：缺少中文识别语言时没有报错')
 
 
-COMMANDS = {'remote': remote, 'ocr': ocr, 'ocr-missing': ocr_missing, 'inventory': inventory, 'speech': speech, 'digest': digest, 'vision': vision}
+COMMANDS = {'remote': remote, 'ocr': ocr, 'ocr-missing': ocr_missing, 'inventory': inventory, 'speech': speech, 'long_speech': long_speech, 'digest': digest, 'vision': vision}
 
 if __name__ == '__main__':
     name, *rest = sys.argv[1:]
