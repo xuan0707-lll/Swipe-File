@@ -152,6 +152,8 @@ jobs:
           dart run test/retry_sync.dart
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           dart run test/trash.dart
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          dart run test/native_replay.dart
       - name: Flutter tests
         working-directory: app
         run: |

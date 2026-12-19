@@ -287,6 +287,7 @@ class _SettingsState extends State<_Settings> {
   }
 
   Future<void> acceptPair(String text) async {
+    if (Platform.isIOS) m.library.archiveCompletedInbox(beforePairing: true);
     final client = await InboxClient.pair(text);
     await native.invokeMethod('saveKey', client.exportCredential());
     m._client = client;

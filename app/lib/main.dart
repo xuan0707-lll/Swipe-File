@@ -28,6 +28,9 @@ Future<void> main(List<String> args) async {
       .firstOrNull;
   final check = option('--startup-check=');
   final ticket = Platform.isWindows ? option('--update-ready=') : null;
+  final macTicket = Platform.isMacOS
+      ? Platform.environment['SWIPE_MAC_UPDATE']
+      : null;
   // Verification only: after the startup check, update from this package and
   // let the restarted app write a second report next to the first.
   final updateFrom = option('--update-from=');
@@ -47,7 +50,9 @@ Future<void> main(List<String> args) async {
         : Directory((await native.invokeMethod<String>('documents'))!);
     final lib = Library.open(root, desktop: desktop, documentParent: docs);
     final model = LibraryModel(lib);
-    if (Platform.isWindows && args.contains('--update-rolled-back')) {
+    if ((Platform.isWindows && args.contains('--update-rolled-back')) ||
+        (Platform.isMacOS &&
+            Platform.environment['SWIPE_MAC_ROLLBACK'] == '1')) {
       model.updates.message = '新版未能正常启动，已恢复原版本。请重新下载完整安装包。';
     }
     runApp(InboxApp(model: model));
@@ -79,6 +84,7 @@ Future<void> main(List<String> args) async {
     }
     await model.start();
     await confirmWindowsUpdate(ticket);
+    if (macTicket != null) await confirmMacUpdate(macTicket);
   } catch (e) {
     if (check != null) {
       File(check)
@@ -86,7 +92,7 @@ Future<void> main(List<String> args) async {
         ..writeAsStringSync(jsonEncode({'ok': false, 'error': '$e'}));
       exit(1);
     }
-    if (ticket != null) exit(1);
+    if (ticket != null || macTicket != null) exit(1);
     runApp(
       MaterialApp(
         debugShowCheckedModeBanner: false,

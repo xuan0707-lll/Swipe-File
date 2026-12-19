@@ -18,6 +18,7 @@ Future<_EditorModel> _open(
   WidgetTester tester, {
   double width = 1100,
   bool gallery = false,
+  bool brokenDraft = false,
   bool long = false,
   String transcript = '视频口播全文',
   String folder = '哔哩哔哩',
@@ -76,6 +77,11 @@ ${long ? '很长的文案。' * 500 : '第一句口播。第二句口播。'}
 ![网络图](https://example.invalid/image.png)
 ''', folder: folder);
   final model = _EditorModel(library, image);
+  if (brokenDraft) {
+    File(
+      '${root.path}/.draft-${model.items.single.id}.json',
+    ).writeAsStringSync('{"body":"未完整写入的内容');
+  }
   addTearDown(() {
     tester.view.resetPhysicalSize();
     tester.view.resetDevicePixelRatio();
@@ -298,6 +304,19 @@ void main() {
     expect(model.items.single.markdown, contains('同步改动'));
     expect(_field(tester, _body).text, contains('同步改动'));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('无法读取的旧草稿在再次编辑后保留原始字节', (tester) async {
+    final model = await _open(tester, brokenDraft: true);
+    expect(find.text('重新读取草稿'), findsOneWidget);
+    await tester.enterText(_body, '更新后的正文');
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(model.items.single.markdown, contains('更新后的正文'));
+    final copies = model.library.root.listSync().whereType<File>().where(
+      (file) => file.path.contains('.json.unreadable-'),
+    );
+    expect(copies.single.readAsStringSync(), '{"body":"未完整写入的内容');
   });
 
   testWidgets('同一段笔记出现两份修改时保存本机草稿，允许保留两份', (tester) async {

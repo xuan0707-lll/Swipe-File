@@ -16,6 +16,10 @@ val releaseKey: Pair<Properties, File>? = System.getenv("INSPIRATION_KEY_PROPERT
         Properties().apply { source.inputStream().use { load(it) } } to source.absoluteFile.parentFile
     }
 
+if (System.getenv("SWIPE_DISTRIBUTION_BUILD") == "1") {
+    require(releaseKey != null) { "Distribution APKs require an explicit release signing key." }
+}
+
 android {
     namespace = "com.inspirationinbox.inspiration_next"
     compileSdk = flutter.compileSdkVersion

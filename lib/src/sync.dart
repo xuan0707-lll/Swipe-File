@@ -202,7 +202,9 @@ extension Sync on Library {
     final images = listing['images'] == 1;
     final references = <String, String>{};
     final remoteMissing = <String>{};
+    final confirmed = <String>{};
     void remember(Document d) {
+      confirmed.add(d.id);
       if (images) {
         for (final name in _imageNames(d.markdown)) {
           references[name] = d.id;
@@ -266,14 +268,23 @@ extension Sync on Library {
         throw const FormatException('保存结果未确认。');
       }
     }
-    _db.execute(
-        "UPDATE jobs SET phase='ready' WHERE phase='receiving' AND doc IN (SELECT id FROM pages)");
     // Resolve the body first so a request always uses its own annotation.
     if (folders && (listing['requests'] == true || _hasRequests)) {
       await _syncRequests(exchange);
     }
     if (images)
       await _syncImages(exchange, references, remoteMissing, onDocuments);
+    // A ready receipt without a confirmed body (e.g. an interrupted page
+    // transfer) must never make the original disappear from the native queue.
+    for (final row
+        in _db.select("SELECT id,doc FROM jobs WHERE phase='receiving'")) {
+      if (confirmed.contains(row['doc'])) {
+        _db.execute(
+            "UPDATE jobs SET phase='ready' WHERE id=? AND phase='receiving' AND doc IN (SELECT id FROM pages)",
+            [row['id']]);
+      }
+    }
+    archiveCompletedInbox();
     return (sent: sent, pulled: pulled, conflicts: conflicts);
   }
 }

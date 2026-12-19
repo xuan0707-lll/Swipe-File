@@ -8,6 +8,22 @@ final class PreviewHost: FlutterAppDelegate {
     private var discovery: DiscoveryBridge?
 
     static func main() {
+        // LaunchServices passes --args to this host, not necessarily to Dart.
+        unsetenv("SWIPE_MAC_UPDATE")
+        unsetenv("SWIPE_MAC_ROLLBACK")
+        let prefix = "--swipe-update="
+        if let flag = CommandLine.arguments.first(where: { $0.hasPrefix(prefix) }) {
+            let token = String(flag.dropFirst(prefix.count))
+            if token.range(of: #"^\.swipe-update-[a-zA-Z0-9_-]+$"#, options: .regularExpression) != nil {
+                let folder = Bundle.main.bundleURL.deletingLastPathComponent().appendingPathComponent(token)
+                try? String(getpid()).write(to: folder.appendingPathComponent("started"),
+                                           atomically: true, encoding: .utf8)
+                setenv("SWIPE_MAC_UPDATE", token, 1)
+            }
+        }
+        if CommandLine.arguments.contains("--update-rolled-back") {
+            setenv("SWIPE_MAC_ROLLBACK", "1", 1)
+        }
         let app = NSApplication.shared
         let delegate = PreviewHost()
         app.setActivationPolicy(.regular)

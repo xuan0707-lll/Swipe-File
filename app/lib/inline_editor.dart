@@ -137,6 +137,25 @@ class _ArticleEditorState extends State<_ArticleEditor>
     }
   }
 
+  // A truncated draft can still contain the user's only copy of some text.
+  // Keep the bytes outside the synced library before replacing the draft.
+  void _preserveUnreadableDraft() {
+    if (!_unreadableDraft) return;
+    final path = _draft.path;
+    final type = FileSystemEntity.typeSync(path, followLinks: false);
+    if (type == FileSystemEntityType.file) {
+      final dest = '$path.unreadable-${DateTime.now().microsecondsSinceEpoch}';
+      if (FileSystemEntity.typeSync(dest, followLinks: false) !=
+          FileSystemEntityType.notFound) {
+        throw const FileSystemException('备份路径已占用');
+      }
+      _draft.renameSync(dest);
+    } else if (type != FileSystemEntityType.notFound) {
+      throw const FileSystemException('草稿路径已变更');
+    }
+    _unreadableDraft = false;
+  }
+
   void _keepDraft() {
     try {
       final path = _draft.path;
@@ -155,6 +174,7 @@ class _ArticleEditorState extends State<_ArticleEditor>
         }),
         flush: true,
       );
+      _preserveUnreadableDraft();
       tmp.renameSync(path);
     } on Object {
       _error = '本机草稿未能写入，请先复制你的修改并检查存储空间。';
@@ -163,6 +183,7 @@ class _ArticleEditorState extends State<_ArticleEditor>
 
   void _clearDraft() {
     try {
+      _preserveUnreadableDraft();
       if (FileSystemEntity.typeSync(_draft.path, followLinks: false) ==
           FileSystemEntityType.file) {
         _draft.deleteSync();

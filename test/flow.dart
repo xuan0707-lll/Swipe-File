@@ -163,8 +163,7 @@ Future<void> main(List<String> args) async {
             !mac.myFolders.any(Library.sources.contains) &&
             mac.folderPaths.toSet().containsAll(Library.sources),
         '旧库升级后平台文件夹归入来源，不在我的文件夹重复，也不丢失');
-    final douyin = mac.create(
-        '抖音样例', '---\n平台: "douyin"\n作者: "某人"\n---\n\n正文。',
+    final douyin = mac.create('抖音样例', '---\n平台: "douyin"\n作者: "某人"\n---\n\n正文。',
         folder: '抖音');
     final tools = mac.createFolder('AI 工具');
     mac.moveDocuments([douyin], tools);
@@ -201,11 +200,11 @@ Future<void> main(List<String> args) async {
       badColor = true;
     }
     check(badColor && Library.folderColorNames.length == 8, '只接受 8 个预设颜色');
-    final legacyServe = await mac.serve({'v': 1, 'op': 'list', 'catalog': <String, dynamic>{}});
+    final legacyServe =
+        await mac.serve({'v': 1, 'op': 'list', 'catalog': <String, dynamic>{}});
     check(
-        !(legacyServe['catalog'] as Json).keys.any((k) => !k.startsWith('f/') &&
-            !k.startsWith('d/') &&
-            !k.startsWith('a/')),
+        !(legacyServe['catalog'] as Json).keys.any((k) =>
+            !k.startsWith('f/') && !k.startsWith('d/') && !k.startsWith('a/')),
         '旧版设备收到的目录信息不含新字段');
     final cover = mac.storeImage(
         base64Decode('R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=='));
@@ -351,7 +350,16 @@ Future<void> main(List<String> args) async {
       ..writeAsStringSync(jsonEncode(again.toJson()));
     final changedInbox = File(p.join(inbox.path, '${staleInbox.id}.json'))
       ..writeAsStringSync(jsonEncode(staleInbox.toJson()));
+    final originalReceipt = base64Encode(firstInbox.readAsBytesSync());
     phone.importInbox(inbox);
+    final completed = Directory(p.join(root.path, 'InboxCompleted'))
+        .listSync(recursive: true, followLinks: false)
+        .whereType<File>()
+        .singleWhere((f) => p.basename(f.path) == p.basename(firstInbox.path));
+    bool archived() =>
+        !firstInbox.existsSync() &&
+        base64Encode(completed.readAsBytesSync()) == originalReceipt &&
+        phone.phase(again.id) == 'ready';
     changedInbox.writeAsStringSync(jsonEncode(cancelled.toJson()));
     var refused = false;
     try {
@@ -361,11 +369,11 @@ Future<void> main(List<String> args) async {
     }
     check(
         refused &&
-            firstInbox.existsSync() &&
+            archived() &&
             changedInbox.existsSync() &&
             phone.get(again.key) != null &&
             phone.pending.single['id'] == staleInbox.id,
-        '批量移出旧收件箱时若遇到变动，文案和其他任务仍保留在原位');
+        '批量移出遇到变动，文案与待发任务仍在原位，已完成的原件完整归档');
     final finishing = Capture.fromShare('https://v.douyin.com/finishing');
     final queued = Capture.fromShare('https://v.douyin.com/queued');
     mac.enqueue(finishing);
@@ -402,7 +410,7 @@ Future<void> main(List<String> args) async {
         phone.clearPending(confirmed).length == 2 &&
             !otherFile.existsSync() &&
             !changedInbox.existsSync() &&
-            firstInbox.existsSync() &&
+            archived() &&
             phone.get(again.key) != null &&
             phone.pending.isEmpty,
         '手机批量清空移出对应的原生待发文件，已完成的文案和回执均保留');

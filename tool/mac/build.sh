@@ -7,6 +7,11 @@ repo=$(cd "$here/../.." && pwd -P)
 src=${PREVIEW_SOURCE:-"$repo"}
 dest=${PREVIEW_DEST:-"$repo/dist"}
 mode=${BUILD_MODE:-release}
+if [[ "${SWIPE_DISTRIBUTION_BUILD:-0}" == 1 ]]; then
+    [[ "$mode" == release && -n "${INSPIRATION_MEDIA_ROOT:-}" ]] || {
+        echo 'Distribution requires release mode and bundled media tools' >&2; exit 2;
+    }
+fi
 case "$mode" in debug|release) ;; *) echo 'Use BUILD_MODE=debug or release' >&2; exit 2;; esac
 : "${FLUTTER_ROOT:?Set FLUTTER_ROOT to the verified Flutter SDK path}"
 test -x "$FLUTTER_ROOT/bin/flutter"
@@ -120,6 +125,14 @@ swiftc -target arm64-apple-macos13.0 -O "$worker/read_frames.swift" -o "$content
 codesign --force --sign - --timestamp=none "$contents/Helpers/read-frames"
 if [ -n "${INSPIRATION_MEDIA_ROOT:-}" ]; then
     bash "$here/media.sh" "$INSPIRATION_MEDIA_ROOT" "$contents"
+    # Model status and fixture transcription must work with only the packaged
+    # interpreter, a fresh home and system tools, including on an offline Mac.
+    packaged="$resources/python/bin/python3.13"
+    env -i HOME="$HOME" PATH=/usr/bin:/bin "$packaged" -IB "$worker/models.py" |
+        "$packaged" -IB -c 'import json,sys; assert json.load(sys.stdin)["media"]'
+    printf '%s' '{"url":"https://www.bilibili.com/video/BV1xx411c7mD"}' |
+        env -i HOME="$HOME" PATH=/usr/bin:/bin "$packaged" -B "$worker/process.py" --fixture |
+        "$packaged" -IB -c 'import json,sys; assert json.load(sys.stdin)["status"] == "ready"'
 fi
 # The packaged worker resolves models only on the user's computer.
 test ! -e "$worker/local-runtime.txt"

@@ -180,8 +180,19 @@ void main() {
     await tester.pumpAndSettle();
     final install = calls.where((c) => c.method == 'installUpdate').toList();
     expect(install, hasLength(1));
+    expect(install.single.arguments, p.join(tmp.path, 'updates', 'update.apk'));
     expect(File(install.single.arguments as String).readAsStringSync(), 'package');
     debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('安卓缺少安装许可时，说明开启后如何继续', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      native, (call) async => call.method == 'installUpdate' ? 'settings' : null,
+    );
+    await model.updates.installOffer(offer());
+    expect(model.updates.message, contains('允许来自此来源'));
+    expect(model.updates.message, contains('立即更新'));
   });
 
   testWidgets('校验失败不安装，原版本不受影响', (tester) async {
@@ -220,7 +231,7 @@ void main() {
     addTearDown(() => dir.deleteSync(recursive: true));
     File marker(String app) => File(p.join(app, 'Contents', 'version.txt'));
     final app = p.join(dir.path, '灵感库·预览版.app');
-    final staging = p.join(dir.path, 'staging');
+    final staging = dir.createTempSync('.swipe-update-').path;
     final replacement = p.join(staging, '灵感库·预览版.app');
     marker(app)
       ..createSync(recursive: true)
@@ -235,13 +246,22 @@ void main() {
       replacement: replacement,
       app: app,
       staging: staging,
-      open: ['/bin/sh', '-c', r'echo opened > "$0.opened"'],
+      open: [
+        '/bin/sh',
+        '-c',
+        r'''
+folder="${0%/*}/${2#--swipe-update=}"
+echo $$ > "$folder/started"
+echo opened > "$0.opened"
+echo $$ > "$folder/ready"
+''',
+      ],
     );
     await Future<void>.delayed(const Duration(milliseconds: 300));
     expect(marker(app).readAsStringSync(), '0.2.2', reason: '原程序退出前不替换');
     await running.exitCode;
     final opened = File('$app.opened');
-    for (var i = 0; i < 50 && !opened.existsSync(); i++) {
+    for (var i = 0; i < 50 && Directory(staging).existsSync(); i++) {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     }
     expect(opened.existsSync(), isTrue, reason: '替换后重新打开');
@@ -253,6 +273,45 @@ void main() {
       isEmpty,
     );
   }, skip: !Platform.isMacOS);
+
+  for (final scenario in ['启动失败', '未收到回执', '旧程序尚未退出']) {
+    test('Mac 更新遇到${scenario}时保留原程序和旁边的用户文件', () async {
+      final dir = Directory.systemTemp.createTempSync('mac-guard-');
+      addTearDown(() => dir.deleteSync(recursive: true));
+      final app = p.join(dir.path, '灵感库 测试.app');
+      final stage = dir.createTempSync('.swipe-update-').path;
+      final replacement = p.join(stage, '新版.app');
+      File marker(String path) => File(p.join(path, 'version'));
+      for (final path in [app, replacement, '$app.new']) {
+        marker(path)..createSync(recursive: true)..writeAsStringSync(path);
+      }
+      final busy = scenario == '旧程序尚未退出';
+      await startMacReplace(
+        waitPid: busy ? pid : 2147483646,
+        replacement: replacement,
+        app: app,
+        staging: stage,
+        attempts: 3,
+        open: [
+          '/bin/sh', '-c',
+          r'if [ "$2" = "--update-rolled-back" ]; then touch "$0.recovered"; exit 0; fi; ' +
+              (scenario == '未收到回执' ? '/bin/sleep 0.6' : 'exit 1'),
+        ],
+      );
+      final recovered = File('$app.recovered');
+      if (busy) {
+        await Future<void>.delayed(const Duration(milliseconds: 700));
+        expect(recovered.existsSync(), isFalse);
+      } else {
+        for (var i = 0; i < 50 && !recovered.existsSync(); i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+        }
+        expect(recovered.existsSync(), isTrue);
+      }
+      expect(marker(app).readAsStringSync(), app);
+      expect(marker('$app.new').readAsStringSync(), '$app.new');
+    }, skip: !Platform.isMacOS);
+  }
 
   testWidgets('自动检查发现新版本时，电脑侧栏提示「有新版本」', (tester) async {
     await open(tester, platform: TargetPlatform.windows, desktop: true);

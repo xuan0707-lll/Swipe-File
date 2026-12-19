@@ -127,12 +127,21 @@ class AppUpdates {
     progress = 0;
     _m._notify();
     try {
-      final name = target.download!.pathSegments.lastWhere(
-        (s) => s.isNotEmpty,
-        orElse: () => 'update',
-      );
-      final folder = Directory.systemTemp.createTempSync('inspiration-update-');
-      downloadFolder = folder;
+      // Android's FileProvider exposes only files/updates and cache/updates.
+      // Never let the remote URL pick a local path or extension.
+      final android = _updatePlatform == 'android';
+      final name = android ? 'update.apk' : 'update.zip';
+      final folder = android
+          ? Directory(p.join(_m.library.root.parent.path, 'updates'))
+          : Directory.systemTemp.createTempSync('inspiration-update-');
+      if (android) {
+        if (FileSystemEntity.isLinkSync(folder.path)) {
+          throw const UpdateException('更新目录不可用，请检查本机存储后重试。');
+        }
+        folder.createSync(recursive: true);
+      } else {
+        downloadFolder = folder;
+      }
       final file = await c.download(
         target,
         File(p.join(folder.path, name)),
@@ -144,7 +153,13 @@ class AppUpdates {
       );
       switch (_updatePlatform) {
         case 'android':
-          await native.invokeMethod('installUpdate', file.path);
+          final action = await native.invokeMethod<String>(
+            'installUpdate',
+            file.path,
+          );
+          if (action == 'settings') {
+            message = '请在系统设置中开启“允许来自此来源”，然后返回灵感库再点“立即更新”。';
+          }
         case 'windows':
           await _replaceWindows(file, relaunch: relaunch);
           handedOff = true;
@@ -158,7 +173,7 @@ class AppUpdates {
     } catch (_) {
       message = '未能完成更新，原版本不受影响。';
     } finally {
-      if (!handedOff && _updatePlatform == 'windows') {
+      if (!handedOff && const {'windows', 'macos'}.contains(_updatePlatform)) {
         try {
           downloadFolder?.deleteSync(recursive: true);
         } on FileSystemException {}
@@ -295,71 +310,157 @@ class AppUpdates {
     if (!app.path.endsWith('.app')) {
       throw const UpdateException('请从应用程序包运行后再更新。');
     }
-    final staging = Directory('${app.path}.new');
-    if (staging.existsSync()) staging.deleteSync(recursive: true);
-    staging.createSync();
-    final unpacked = await Process.run('/usr/bin/ditto', [
-      '-x',
-      '-k',
-      zip.path,
-      staging.path,
-    ]);
-    final bundles = staging.listSync().whereType<Directory>().where(
-      (d) => d.path.endsWith('.app'),
-    );
-    String id(String bundle) =>
-        (Process.runSync('/usr/bin/plutil', [
-                  '-extract',
-                  'CFBundleIdentifier',
-                  'raw',
-                  p.join(bundle, 'Contents', 'Info.plist'),
-                ]).stdout
-                as String)
-            .trim();
-    if (unpacked.exitCode != 0 ||
-        bundles.length != 1 ||
-        id(bundles.single.path) != id(app.path)) {
-      staging.deleteSync(recursive: true);
-      throw const UpdateException('更新包内容不完整，未安装。');
+    final data = _m.library.root.resolveSymbolicLinksSync();
+    final bundle = app.resolveSymbolicLinksSync();
+    if (p.equals(bundle, data) || p.isWithin(bundle, data)) {
+      throw const UpdateException('文案库在程序包内，请保留原程序，另行解压新版。');
     }
-    await startMacReplace(
-      waitPid: pid,
-      replacement: bundles.single.path,
-      app: app.path,
-      staging: staging.path,
-    );
+    final Directory staging;
+    try {
+      staging = app.parent.createTempSync('.swipe-update-');
+    } on FileSystemException {
+      throw const UpdateException('应用目录无法写入，请将灵感库移到可写入的位置再更新。');
+    }
+    try {
+      final unpacked = await Process.run('/usr/bin/ditto', [
+        '-x',
+        '-k',
+        zip.path,
+        staging.path,
+      ]);
+      final bundles = staging
+          .listSync(followLinks: false)
+          .whereType<Directory>()
+          .where((d) => d.path.endsWith('.app'))
+          .toList();
+      const invalid = UpdateException('更新包内容或签名不正确，未安装。');
+      if (unpacked.exitCode != 0 || bundles.length != 1) throw invalid;
+      final replacement = bundles.single;
+      Future<String> value(Directory dir, String key) async {
+        final result = await Process.run('/usr/bin/plutil', [
+          '-extract',
+          key,
+          'raw',
+          p.join(dir.path, 'Contents', 'Info.plist'),
+        ]);
+        final text = (result.stdout as String).trim();
+        if (result.exitCode != 0 || text.isEmpty) throw invalid;
+        return text;
+      }
+
+      final binary = p.basename(Platform.resolvedExecutable);
+      if (await value(replacement, 'CFBundleIdentifier') !=
+              await value(app, 'CFBundleIdentifier') ||
+          await value(replacement, 'CFBundleExecutable') != binary ||
+          (await Process.run('/bin/test', [
+                '-x',
+                p.join(replacement.path, 'Contents', 'MacOS', binary),
+              ])).exitCode !=
+              0 ||
+          (await Process.run('/usr/bin/codesign', [
+                '--verify',
+                '--deep',
+                '--strict',
+                replacement.path,
+              ])).exitCode !=
+              0) {
+        throw invalid;
+      }
+      await startMacReplace(
+        waitPid: pid,
+        replacement: replacement.path,
+        app: app.path,
+        staging: staging.path,
+      );
+    } catch (_) {
+      try {
+        staging.deleteSync(recursive: true);
+      } on FileSystemException {}
+      rethrow;
+    }
+    try {
+      zip.deleteSync();
+      zip.parent.deleteSync();
+    } on FileSystemException {}
     _m._quitForUpdate();
   }
 }
 
-/// Detached: wait for [waitPid] to exit, move [app] aside, move
-/// [replacement] into place, reopen it. Restores the old bundle on failure.
+Future<void> confirmMacUpdate(String token) async {
+  if (!RegExp(r'^\.swipe-update-[a-zA-Z0-9_-]+$').hasMatch(token)) return;
+  final app = File(Platform.resolvedExecutable).parent.parent.parent;
+  final folder = p.join(app.parent.path, token);
+  if (File(p.join(folder, 'started')).readAsStringSync() != '$pid') return;
+  await WidgetsBinding.instance.waitUntilFirstFrameRasterized;
+  final pending = File(p.join(folder, 'ready.new'))
+    ..createSync(exclusive: true);
+  pending.writeAsStringSync('$pid', flush: true);
+  pending.renameSync(p.join(folder, 'ready'));
+}
+
+/// The staging directory is private and on the same volume as the bundle.
+/// Keep the old app until the native host and the Flutter frame agree on a PID.
 Future<Process> startMacReplace({
   required int waitPid,
   required String replacement,
   required String app,
   required String staging,
-  List<String> open = const ['/usr/bin/open'],
+  List<String> open = const ['/usr/bin/open', '-n', '-W'],
+  int attempts = 600,
 }) => Process.start('/bin/sh', [
   '-c',
   r'''
-pid=$1; new=$2; app=$3; staging=$4; shift 4
+pid=$1; new=$2; app=$3; staging=$4; limit=$5; shift 5
+token=${staging##*/}
+old="$staging/previous.app"
+[ ! -e "$old" ] && [ ! -L "$old" ] || exit 1
 i=0
-while kill -0 "$pid" 2>/dev/null && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done
-old="$app.old.$$"
-mv "$app" "$old" || exit 1
-if mv "$new" "$app"; then
-  rm -rf "$old" "$staging"
-  "$@" "$app"
-else
-  mv "$old" "$app"
-  exit 1
+while kill -0 "$pid" 2>/dev/null; do
+  [ "$i" -lt "$limit" ] || exit 1
+  /bin/sleep 0.1; i=$((i+1))
+done
+/bin/mv "$app" "$old" || { "$@" "$app" --args --update-rolled-back; exit 1; }
+if /bin/mv "$new" "$app"; then
+  "$@" "$app" --args "--swipe-update=$token" &
+  launcher=$!
+  i=0
+  while [ "$i" -lt "$limit" ]; do
+    if [ -s "$staging/ready" ] && /usr/bin/cmp -s "$staging/started" "$staging/ready"; then
+      /bin/rm -rf "$old"
+      /bin/rm -f "$staging/started" "$staging/ready"
+      /bin/rmdir "$staging"
+      exit 0
+    fi
+    kill -0 "$launcher" 2>/dev/null || break
+    /bin/sleep 0.1; i=$((i+1))
+  done
+  # Only stop the process launched with our unique token, never a later
+  # process which happened to reuse its PID.
+  if [ -s "$staging/started" ]; then
+    child=$(/bin/cat "$staging/started")
+    case "$child" in ''|*[!0-9]*) exit 1;; esac
+    case "$(/bin/ps -ww -p "$child" -o command=)" in
+      *"--swipe-update=$token"*)
+        kill "$child" 2>/dev/null || :
+        i=0
+        while kill -0 "$child" 2>/dev/null; do
+          [ "$i" -lt 50 ] || exit 1
+          /bin/sleep 0.1; i=$((i+1))
+        done;;
+    esac
+  fi
+  /bin/mv "$app" "$new" || exit 1
 fi
+[ ! -e "$app" ] && [ ! -L "$app" ] || exit 1
+/bin/mv "$old" "$app" || exit 1
+"$@" "$app" --args --update-rolled-back
+exit 1
 ''',
   'replace',
   '$waitPid',
   replacement,
   app,
   staging,
+  '$attempts',
   ...open,
 ], mode: ProcessStartMode.detached);

@@ -7,6 +7,8 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 import java.util.UUID
+import java.util.concurrent.Executor
+import java.util.concurrent.RejectedExecutionException
 
 /**
  * One tap on the tile: save the link, then report a short status (no full stop).
@@ -29,23 +31,44 @@ internal object OneTap {
         send: (credential: String, saved: File) -> String = { _, _ -> "已保存，等待同步" },
         readCredential: () -> String?,
     ): String {
-        if (text.isNullOrBlank()) return noText
-        if (text.toByteArray(Charsets.UTF_8).size > 32768) return tooLong
-        val url = ShareLink.from(text) ?: return noLink
+        var result: String? = null
+        dispatch(text, support, Executor { it.run() }, send, readCredential) { result = it }
+        return checkNotNull(result)
+    }
+
+    /** Save in tap order. A slow network request must never block the next write. */
+    fun dispatch(
+        text: String?,
+        support: File,
+        delivery: Executor,
+        send: (String, File) -> String,
+        readCredential: () -> String?,
+        done: (String) -> Unit,
+    ) {
+        if (text.isNullOrBlank()) return done(noText)
+        if (text.toByteArray(Charsets.UTF_8).size > 32768) return done(tooLong)
+        val url = ShareLink.from(text) ?: return done(noLink)
         val saved = try {
             save(url, File(support, "Inbox"))
         } catch (_: Exception) {
-            return cannotSave
+            return done(cannotSave)
         }
         val credential = try {
-            readCredential() ?: return "已保存，请先扫码配对"
+            readCredential()
         } catch (_: Exception) {
-            return "已保存，请解锁后同步"
-        }
-        return try {
-            send(credential, saved)
-        } catch (_: Exception) {
-            "已保存，等待同步"
+            return done("已保存，请解锁后同步")
+        } ?: return done("已保存，请先扫码配对")
+        try {
+            delivery.execute {
+                val message = try {
+                    send(credential, saved)
+                } catch (_: Exception) {
+                    "已保存，等待同步"
+                }
+                done(message)
+            }
+        } catch (_: RejectedExecutionException) {
+            done("已保存，等待同步")
         }
     }
 
@@ -53,7 +76,8 @@ internal object OneTap {
     fun save(url: String, inbox: File, note: String = ""): File {
         check(inbox.isDirectory || inbox.mkdirs())
         // Refuse a symlinked inbox, as Capture.save does.
-        check(inbox.canonicalPath == File(inbox.absoluteFile.parentFile.canonicalFile, inbox.name).path)
+        val parent = requireNotNull(inbox.absoluteFile.parentFile).canonicalFile
+        check(inbox.canonicalPath == File(parent, inbox.name).path)
         val id = UUID.randomUUID().toString()
         val stamp = SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", Locale.US)
             .apply { timeZone = TimeZone.getTimeZone("UTC") }.format(Date())

@@ -665,7 +665,81 @@ class Library {
     return item.key;
   }
 
-  /// Swift creates immutable files. Delete nothing in the caller's directory.
+  Directory get _nativeInbox => Directory(p.join(root.parent.path, 'Inbox'));
+
+  // Shortcut receipts are scoped to the paired computer. Once the body is
+  // confirmed locally, retain the exact native bytes outside its retry scan.
+  // A fresh private directory prevents replacing even an older identical copy.
+  void _archiveReady(File file, Row row) {
+    final id = row['id'];
+    if (desktop ||
+        row['phase'] != 'ready' ||
+        id is! String ||
+        !_idPattern.hasMatch(id) ||
+        !p.equals(file.absolute.path,
+            p.join(_nativeInbox.absolute.path, '$id.json')) ||
+        FileSystemEntity.isLinkSync(root.parent.path) ||
+        FileSystemEntity.isLinkSync(_nativeInbox.path)) return;
+    final raw = _text(file);
+    final json = jsonDecode(raw);
+    if (json is! Json) throw const FormatException();
+    final item = Capture.fromJson(json);
+    if (item.id != id ||
+        item.key != row['doc'] ||
+        json.length != item.toJson().length ||
+        jsonEncode(item.toJson()) != row['payload']) {
+      throw const FormatException('原始收藏与本机记录不符。');
+    }
+    final archive = _sub(root.parent, 'InboxCompleted');
+    final slot = archive.createTempSync('entry-');
+    try {
+      final target = p.join(slot.path, '$id.json');
+      if (FileSystemEntity.isLinkSync(archive.path) ||
+          FileSystemEntity.isLinkSync(slot.path) ||
+          FileSystemEntity.isLinkSync(_nativeInbox.path) ||
+          FileSystemEntity.typeSync(target, followLinks: false) !=
+              FileSystemEntityType.notFound ||
+          _text(file) != raw) {
+        throw const FileSystemException('收藏文件已变化。');
+      }
+      file.renameSync(target);
+    } on FileSystemException {
+      try {
+        slot.deleteSync();
+      } on FileSystemException {}
+      rethrow;
+    }
+  }
+
+  /// Retry interrupted archive moves before enabling a different native peer.
+  /// Ignore unrelated malformed entries, but never switch peers while a valid
+  /// completed entry is still in the sender's queue due to a storage failure.
+  void archiveCompletedInbox({bool beforePairing = false}) {
+    final inbox = _nativeInbox;
+    if (desktop ||
+        !inbox.existsSync() ||
+        FileSystemEntity.isLinkSync(inbox.path)) return;
+    try {
+      for (final file in inbox.listSync(followLinks: false).whereType<File>()) {
+        final id = p.basenameWithoutExtension(file.path);
+        if (!_idPattern.hasMatch(id) || !file.path.endsWith('.json')) continue;
+        final row = _job(id);
+        if (row == null || row['phase'] != 'ready') continue;
+        try {
+          _archiveReady(file, row);
+        } on FormatException {
+          continue;
+        } on FileSystemException {
+          if (beforePairing && file.existsSync()) rethrow;
+        }
+      }
+    } on FileSystemException {
+      if (beforePairing) throw StateError('已完成的收藏暂时无法归档，请检查手机存储空间后重新配对。');
+    }
+  }
+
+  /// Only this phone's own outbox is eligible for archival. External
+  /// directories passed in for import are always read-only.
   ({int added, List<String> skipped}) importInbox(Directory inbox) {
     int count = 0;
     final skipped = <String>[];
@@ -678,9 +752,13 @@ class Library {
           final item = Capture.fromJson(json);
           if (p.basename(file.path) != '${item.id}.json')
             throw const FormatException();
-          final newItem = _job(item.id) == null;
+          final prior = _job(item.id);
           enqueue(item);
-          if (newItem) count++;
+          if (prior == null) {
+            count++;
+          } else if (prior['phase'] == 'ready') {
+            _archiveReady(file, prior);
+          }
         } on FormatException {
           skipped.add(file.path);
         } on FileSystemException {

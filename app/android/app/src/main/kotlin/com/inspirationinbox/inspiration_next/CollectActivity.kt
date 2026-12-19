@@ -14,6 +14,9 @@ import android.os.Looper
 import android.view.WindowManager
 import android.widget.Toast
 import java.util.concurrent.Executors
+import java.util.concurrent.SynchronousQueue
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 
 /**
  * Transparent, UI-less trampoline launched by the tile. Android only grants
@@ -24,51 +27,101 @@ import java.util.concurrent.Executors
  * permission, so the Toast must be shown while this activity is in front.
  */
 class CollectActivity : Activity() {
-    private var pending = true
+    private val requests = CaptureRequests()
+    private var status: Toast? = null
+    private var resumed = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
-        pending = state == null
+        if (state == null || state.getBoolean("awaitingFocus")) begin(intent) else finish()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putBoolean("awaitingFocus", requests.awaitingFocus)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        begin(intent)
+    }
+
+    private fun begin(request: Intent) {
+        val shared = request.action == Intent.ACTION_SEND
+        val ticket = requests.begin(shared)
+        status?.cancel()
+        status = null
+        if (shared) {
+            // Never substitute clipboard contents for missing shared text.
+            val text = runCatching { request.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
+            submit(ticket, text)
+        } else {
+            // The previous submission hid this same window. Restore its
+            // ability to gain focus before requesting the next clipboard.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
+            window.attributes = window.attributes.apply { alpha = 1f }
+            readClipboard(hasWindowFocus())
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        resumed = true
+        readClipboard(hasWindowFocus())
+    }
+
+    override fun onPause() {
+        resumed = false
+        super.onPause()
     }
 
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
-        if (!hasFocus || !pending) return
-        pending = false
-        // Share sheet (alias .ShareCapture): only the shared text, never the clipboard.
-        // Tile and launcher shortcut: the clipboard.
-        val text = if (intent?.action == Intent.ACTION_SEND) {
-            runCatching { intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
-        } else runCatching {
+        readClipboard(hasFocus)
+    }
+
+    private fun readClipboard(focused: Boolean) {
+        val ticket = requests.takeClipboard(resumed && focused) ?: return
+        val text = runCatching {
             val clip = getSystemService(ClipboardManager::class.java)?.primaryClip
             if (clip == null || clip.itemCount == 0) null
             else clip.getItemAt(0).coerceToText(this)?.toString()
         }.getOrNull()
+        submit(ticket, text)
+    }
+
+    private fun submit(ticket: Long, text: String?) {
         // Fully transparent + untouchable: taps reach the app underneath
         // (Android 12+ lets touches pass only through alpha-0 windows).
         // A zero-alpha window never gains focus, so apply it only after reading.
         window.attributes = window.attributes.apply { alpha = 0f }
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
         Capture.run(applicationContext, text) { message ->
+            if (!active(ticket)) return@run
+            CaptureSound.playFor(applicationContext, message)
             val toast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT)
+            status = toast
             // Android 13+ suppresses toasts enqueued from the background without
             // notification permission, and the system's own "pasted from your
             // clipboard" toast can be queued ahead of ours. Stay (invisible,
             // untouchable) until ours is on screen, at most 4 s.
             if (Build.VERSION.SDK_INT >= 30) {
                 toast.addCallback(object : Toast.Callback() {
-                    override fun onToastShown() = close()
+                    override fun onToastShown() = close(ticket)
                 })
-                window.decorView.postDelayed(::close, 4_000)
+                window.decorView.postDelayed({ close(ticket) }, 4_000)
             } else {
-                window.decorView.post(::close)
+                window.decorView.post { close(ticket) }
             }
             toast.show()
         }
     }
 
-    private fun close() {
-        if (isFinishing) return
+    private fun active(ticket: Long) = !isFinishing && !isDestroyed && requests.current(ticket)
+
+    private fun close(ticket: Long) {
+        if (!active(ticket)) return
         finish()
         @Suppress("DEPRECATION")
         overridePendingTransition(0, 0)
@@ -78,18 +131,17 @@ class CollectActivity : Activity() {
 /** Never holds on to the clipboard text after extracting the link. */
 internal object Capture {
     private val worker = Executors.newSingleThreadExecutor()
+    // Above two concurrent sends, the app will sync the saved file on resume.
+    private val delivery = ThreadPoolExecutor(0, 2, 15, TimeUnit.SECONDS, SynchronousQueue())
     private val main = Handler(Looper.getMainLooper())
 
     fun run(context: Context, text: String?, done: (String) -> Unit) {
         worker.execute {
             val support = context.filesDir
-            val message = OneTap.capture(text, support,
-                send = { credential, saved -> PendingSync.send(credential, saved, support) }) {
-                DeviceCredential(context.noBackupFilesDir).read()
-            }
-            main.post {
-                CaptureSound.playFor(context, message)
-                done(message)
+            OneTap.dispatch(text, support, delivery,
+                send = { credential, saved -> PendingSync.send(credential, saved, support) },
+                readCredential = { DeviceCredential(context.noBackupFilesDir).read() }) { message ->
+                main.post { done(message) }
             }
         }
     }
