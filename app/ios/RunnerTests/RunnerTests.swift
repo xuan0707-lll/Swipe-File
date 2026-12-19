@@ -6,6 +6,32 @@ import XCTest
 /// These tests use a new, private directory on every invocation. No real
 /// clipboard, credentials, camera permissions or local network are needed.
 final class RunnerTests: XCTestCase {
+    func testShortcutIdentityUsesInstalledBundleBeforeBuildTeam() {
+        let base = "com.inspirationinbox.inspirationNext"
+        let personal = base + ".TEST123456"
+        XCTAssertEqual(CaptureShortcut.identity(bundle: personal, buildTeam: "XCODE12345"),
+                       ["bundle": personal, "team": "TEST123456"])
+        XCTAssertEqual(CaptureShortcut.identity(bundle: base, buildTeam: "XCODE12345"),
+                       ["bundle": base, "team": "XCODE12345"])
+        XCTAssertNil(CaptureShortcut.identity(bundle: base, buildTeam: nil))
+        XCTAssertNil(CaptureShortcut.identity(bundle: "com.example.test", buildTeam: "XCODE12345"))
+        for suffix in ["", "Control", "TEST123456.extra", "test123456", "TEST123456\n", "TEST12345-"] {
+            XCTAssertNil(CaptureShortcut.identity(bundle: base + "." + suffix, buildTeam: "XCODE12345"))
+            XCTAssertNil(CaptureShortcut.identity(bundle: base, buildTeam: suffix))
+        }
+    }
+
+    func testShortcutHandoffChecksFileEnvelopeBeforeOpening() {
+        XCTAssertFalse(CaptureShortcut.isArchive(Data()))
+        XCTAssertFalse(CaptureShortcut.isArchive(Data("bplist00".utf8)))
+        var data = Data("AEA1".utf8)
+        XCTAssertFalse(CaptureShortcut.isArchive(data))
+        data.append(Data(repeating: 0, count: 128 * 1024 - data.count))
+        XCTAssertTrue(CaptureShortcut.isArchive(data))
+        data.append(0)
+        XCTAssertFalse(CaptureShortcut.isArchive(data))
+    }
+
     func testOneTapFeedbackMatchesReceiverState() throws {
         func feedback(_ state: String) throws -> String {
             let payload = Data("{\"id\":\"job\",\(state)}".utf8)
@@ -26,6 +52,9 @@ final class RunnerTests: XCTestCase {
         XCTAssertFalse(description.contains("\u{300C}"))
         XCTAssertLessThanOrEqual(description.count, 30)
         XCTAssertFalse(SaveAndSendInspirationIntent.openAppWhenRun)
+        if #available(iOS 26.0, *) {
+            XCTAssertEqual(SaveAndSendInspirationIntent.supportedModes, .background)
+        }
     }
 
     func testAppShortcutOffersTheCaptureAction() {

@@ -107,9 +107,9 @@ class _WelcomeState extends State<_Welcome> {
       if (Platform.isIOS)
         (
           '从控制中心收藏',
-          '复制链接后，点“灵感库”控件即可打开应用收藏。想留在当前页面，可以用快捷指令依次添加“获取剪贴板”和“灵感库”动作，再放到控制中心。运行时由系统显示提示。',
+          '在系统页面确认添加后，前往控制中心，选择“添加控制 → 快捷指令”，指定“灵感库”。复制作品链接后运行这条指令，即可留在原视频页面完成收藏。',
           Icons.control_point_duplicate_rounded,
-          null,
+          _ShortcutSetup(m),
         ),
       (
         '让文案自动归档',

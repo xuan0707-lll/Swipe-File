@@ -184,13 +184,19 @@ void main() {
     expect(find.text('项目仓库'), findsOneWidget);
   });
 
-  testWidgets('iPhone 可查看首次配对说明，取消后不读取剪贴板，可打开快捷指令编辑器', (tester) async {
+  testWidgets('iPhone 可查看首次配对说明，取消后不读取剪贴板，后台收藏不再要求手动拼接动作', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     final actions = <String>[];
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(native, (call) async {
       actions.add(call.method);
-      return call.method == 'createShortcut';
+      if (call.method == 'shortcutIdentity') {
+        return {
+          'team': 'TEST000001',
+          'bundle': 'com.inspirationinbox.inspirationNext.TEST000001',
+        };
+      }
+      return null;
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(native, null);
@@ -213,15 +219,21 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('从控制中心收藏'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('本应用提供的“灵感库”动作'), findsOneWidget);
+    expect(find.textContaining('原视频页面会保留'), findsOneWidget);
+    expect(find.text('去新建快捷指令'), findsNothing);
     expect(find.text('开启入库提示'), findsNothing);
     expect(find.textContaining('灵动岛'), findsOneWidget);
     await _snapshot(tester, 'iphone-shortcut');
-    await tester.tap(find.text('去新建快捷指令'));
+    expect(actions.where((a) => a != 'captureSoundEnabled'), isEmpty);
+    await tester.runAsync(() async {
+      await tester.tap(find.text('添加后台收藏快捷指令'));
+      await Future<void>.delayed(const Duration(milliseconds: 80));
+    });
     await tester.pumpAndSettle();
     expect(actions.where((a) => a != 'captureSoundEnabled'), [
-      'createShortcut',
+      'shortcutIdentity',
     ]);
+    expect(find.textContaining('请先在“设置 → 连接电脑”中完成配对'), findsOneWidget);
     await tester.tap(find.byTooltip('返回'));
     await tester.pumpAndSettle();
     await tester.ensureVisible(find.text('隐私说明'));

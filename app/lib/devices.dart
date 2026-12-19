@@ -8,6 +8,16 @@ extension DeviceLink on LibraryModel {
   Future<Map<String, dynamic>> receiveFromDevice(
     Map<String, dynamic> data,
   ) async {
+    // Use the existing authenticated, certificate-pinned /sync transport.
+    // A setup request is never a capture and must not drain the queue.
+    if (data['op'] == 'shortcut') {
+      if (_closed || !library.desktop) throw const InboxTransportException(403);
+      final reply = await _shortcutSigner.respond(data);
+      final wasConnected = connected;
+      _recordConnection();
+      if (!wasConnected) _notify();
+      return reply;
+    }
     final reply = await library.serve(data);
     final wasConnected = connected;
     _recordConnection();
@@ -194,6 +204,41 @@ extension DeviceLink on LibraryModel {
     _load();
   }
 
+  Future<Map<String, dynamic>> _requestShortcut(
+    Map<String, dynamic> request,
+  ) async {
+    await _restorePairing();
+    final client = _client;
+    if (_closed || client == null) {
+      throw StateError('首次添加需要连接 Mac。请先在“设置 → 连接电脑”中完成配对。');
+    }
+    void verifyPair() {
+      if (_closed ||
+          _client?.deviceId != client.deviceId ||
+          _client?.fingerprint != client.fingerprint)
+        throw StateError('设备配对已变更，请重试。');
+    }
+
+    try {
+      final result = await client.sync(request);
+      verifyPair();
+      return result;
+    } on SocketException {
+      // Resolve a changed address without initiating a whole library sync.
+      verifyPair();
+      final route = await native.invokeMapMethod<String, dynamic>(
+        'discover',
+        client.fingerprint,
+      );
+      verifyPair();
+      if (route == null) throw StateError('未找到配对的 Mac，请检查局域网连接。');
+      final moved = client.at(InternetAddress(route['host']), route['port']);
+      final result = await moved.sync(request);
+      verifyPair();
+      return result;
+    }
+  }
+
   Future<bool> syncNow() async {
     final client = _client;
     if (preview || client == null || _closed) return false;
@@ -247,6 +292,98 @@ extension DeviceLink on LibraryModel {
       }
     }
   }
+}
+
+/// Shared by onboarding and settings. Leaving the page before signing finishes
+/// must never take the user into Shortcuts later.
+class _ShortcutSetup extends StatefulWidget {
+  const _ShortcutSetup(this.model, {this.connect});
+  final LibraryModel model;
+  final VoidCallback? connect;
+
+  @override
+  State<_ShortcutSetup> createState() => _ShortcutSetupState();
+}
+
+class _ShortcutSetupState extends State<_ShortcutSetup> {
+  bool busy = false, canExport = false;
+  String hint = '';
+
+  Future<void> _add({bool export = false}) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      hint = '';
+    });
+    try {
+      final setup = widget.model.captureShortcut;
+      final bytes = await setup.prepare();
+      if (!mounted || ModalRoute.of(context)?.isCurrent != true) return;
+      canExport = true;
+      if (WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+        hint = '指令已准备好，返回后请再次点按添加。';
+        return;
+      }
+      hint = await setup.present(bytes, export: export);
+    } on StateError catch (e) {
+      hint = e.message;
+    } on PlatformException catch (e) {
+      hint = e.message ?? '未能打开快捷指令，请重试。';
+    } on MissingPluginException {
+      hint = '请更新 iPhone 端的灵感库后重试。';
+    } on TimeoutException {
+      hint = '准备指令超时，请确认 Mac 已联网并运行灵感库后重试。';
+    } catch (_) {
+      hint = '无法连接配对的 Mac。请确认电脑端正在运行，两台设备已接入同一局域网。';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      FilledButton.icon(
+        onPressed: busy ? null : () => _add(),
+        icon: busy
+            ? const SizedBox.square(
+                dimension: 16,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.auto_fix_high_rounded, size: 19),
+        label: Text(busy ? '正在准备快捷指令…' : '添加后台收藏快捷指令'),
+      ),
+      const SizedBox(height: 8),
+      const Text(
+        '首次添加需连接已配对的 Mac。Apple 会验证含应用标识的指令模板，模板不含剪贴板内容或文案。',
+        style: TextStyle(
+          fontSize: 13,
+          height: 1.45,
+          color: _SettingsState._slate,
+        ),
+      ),
+      if (hint.isNotEmpty)
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: Text(hint, style: const TextStyle(fontSize: 14)),
+        ),
+      if (!busy &&
+          hint.isNotEmpty &&
+          widget.model._client == null &&
+          !canExport)
+        TextButton(
+          onPressed: widget.connect ?? () => widget.model.settings(context),
+          child: const Text('连接电脑'),
+        ),
+      if (canExport)
+        TextButton(
+          onPressed: busy ? null : () => _add(export: true),
+          child: const Text('未显示添加页面？存到“文件”后打开'),
+        ),
+    ],
+  );
 }
 
 class _Settings extends StatefulWidget {
@@ -333,12 +470,6 @@ class _SettingsState extends State<_Settings> {
     );
     if (entry == null || entry.isEmpty) return;
     if (mounted) await run(() => acceptPair(entry));
-  }
-
-  Future<void> openShortcutEditor() async {
-    if (await native.invokeMethod<bool>('createShortcut') != true) {
-      throw StateError('请在 iPhone 上打开“快捷指令”，点右上角的加号新建。');
-    }
   }
 
   // Phone settings follow Obsidian mobile: a grouped list, then one level of
@@ -588,16 +719,19 @@ class _SettingsState extends State<_Settings> {
   ];
 
   List<Widget> _controlCenter() => [
-    const Text('在新快捷指令里添加“获取剪贴板”，接着添加本应用提供的“灵感库”动作。确认分享文本选中了上一步的剪贴板。'),
-    const SizedBox(height: 8),
+    const Text('复制链接后，从控制中心运行指令即可保存，原视频页面会保留。已有指令可继续使用。'),
+    const SizedBox(height: 14),
+    _ShortcutSetup(m, connect: () => _open('连接电脑')),
+    const Divider(height: 32, color: _line),
+    const Text('添加到控制中心', style: TextStyle(fontWeight: FontWeight.w600)),
+    const SizedBox(height: 6),
     const Text(
-      '命名为“灵感库”，在控制中心添加“快捷指令”并选中它。原来的快捷指令也能继续使用。直接添加带魔法棒的“灵感库”原生控件会打开 App 读取链接。',
+      '在 iOS 18 及以上版本，打开控制中心，轻点“＋ → 添加控制 → 快捷指令 → 选取”，选择刚添加的“灵感库”。直接添加灵感库的原生控件会打开应用。',
     ),
-    TextButton(
-      onPressed: busy ? null : () => run(openShortcutEditor),
-      child: const Text('去新建快捷指令'),
-    ),
-    const Text('允许通知后，保存失败时会由灵感库用原来的应用图标提醒你。未授权时由快捷指令显示错误。'),
+    const Divider(height: 32, color: _line),
+    const Text('保存提示', style: TextStyle(fontWeight: FontWeight.w600)),
+    const SizedBox(height: 6),
+    const Text('开启通知后，保存失败时由灵感库提示原因。未授权时由快捷指令显示错误。'),
     TextButton(
       onPressed: busy
           ? null

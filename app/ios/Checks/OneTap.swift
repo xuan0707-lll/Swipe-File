@@ -25,6 +25,9 @@ import os
             let description = String(localized: SaveAndSendInspirationIntent.description.descriptionText)
             print(String(localized: SaveAndSendInspirationIntent.title))
             print(description)
+            if #available(macOS 26.0, *) {
+                precondition(SaveAndSendInspirationIntent.supportedModes == .background)
+            }
             print(SaveAndSendInspirationIntent.openAppWhenRun)
             return
         }

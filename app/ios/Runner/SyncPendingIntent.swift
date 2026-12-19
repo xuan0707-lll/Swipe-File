@@ -30,6 +30,8 @@ struct SaveAndSendInspirationIntent: AppIntent {
         IntentDescription("保存复制的作品链接，并发送到已配对的电脑")
     }
     static var openAppWhenRun: Bool { false }
+    @available(iOS 26.0, macOS 26.0, *)
+    static var supportedModes: IntentModes { .background }
 
     // Optional by design. Missing text should yield a useful status instead of
     // asking the person to type into Control Center.

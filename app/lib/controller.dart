@@ -11,6 +11,8 @@ import 'package:inspiration_core/update.dart';
 import 'package:path/path.dart' as p;
 import 'package:qr_flutter/qr_flutter.dart';
 import 'browser_bridge.dart';
+import 'capture_shortcut.dart';
+import 'shortcut_signer.dart';
 import 'iphone_install.dart';
 import 'iphone_panel.dart';
 import 'iphone_signing.dart';
@@ -241,6 +243,12 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   bool _checkingNetwork = false;
   InboxServer? _server;
   InboxClient? _client;
+  late final _shortcutSigner = ShortcutSigner();
+  late final captureShortcut = CaptureShortcut(
+    library.root,
+    native,
+    _requestShortcut,
+  );
   Timer? _connection;
   List<Entry> items = [];
   late final AppUpdates updates;
@@ -741,7 +749,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       _startInGuide = true;
     }
     final upgrade = !restore && library.hasSetting('guide.v2');
-    if (upgrade && library.hasSetting('guide.sidebar.v1')) return;
+    if (upgrade && library.hasSetting('guide.shortcut.v1')) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;
     if (!library.folderPaths.contains('使用指南')) library.createFolder('使用指南');
     var migrated = true;
@@ -760,7 +768,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       library.create(title, body, folder: '使用指南', seedKey: 'guide-${page.key}');
     }
     library.setSetting('guide.v2', '1');
-    if (migrated) library.setSetting('guide.sidebar.v1', '1');
+    if (migrated) library.setSetting('guide.shortcut.v1', '1');
     _load();
   }
 

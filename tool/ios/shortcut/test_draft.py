@@ -38,17 +38,20 @@ def main():
         first, last = template["WFWorkflowActions"]
         params = last["WFWorkflowActionParameters"]
         ref = params["text"]["Value"]["attachmentsByRange"]["{0, 1}"]
+        bundle = plistlib.loads((app / "Info.plist").read_bytes())["CFBundleIdentifier"]
+        descriptor = params["AppIntentDescriptor"]
         check(first["WFWorkflowActionIdentifier"] == "is.workflow.actions.getclipboard"
-              and last["WFWorkflowActionIdentifier"].endswith(".SaveAndSendInspirationIntent")
+              and last["WFWorkflowActionIdentifier"] == bundle + ".SaveAndSendInspirationIntent"
               and ref["OutputUUID"] == first["WFWorkflowActionParameters"]["UUID"],
               "两步：获取剪贴板 → 灵感库，且参数接上一步输出")
-        check(params["AppIntentDescriptor"]["Name"] == "灵感库", "动作归属灵感库")
+        check(descriptor["Name"] == "灵感库" and descriptor["BundleIdentifier"] == bundle,
+              "动作绑定指定的灵感库应用")
         again = run(app, out)
         check(again.returncode != 0 and "已存在" in again.stderr, "目标已存在时停止，不覆盖")
         if sign:
             signed = (out / "灵感库.shortcut").read_bytes()
             # Signed shortcuts are Apple Encrypted Archives.
-            check(signed[:4] == b"AEA1", "已签名，可在 iPhone 一键导入")
+            check(signed[:4] == b"AEA1", "签名输出包含 AEA1 文件头，尚未验证真机导入")
 
 
 if __name__ == "__main__":

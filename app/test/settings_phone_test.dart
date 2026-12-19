@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:async';
 
 import 'package:flutter/foundation.dart'
     show debugDefaultTargetPlatformOverride;
@@ -7,16 +8,37 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inspiration_core/inspiration_core.dart';
 import 'package:inspiration_next/controller.dart';
+import 'package:inspiration_next/capture_shortcut.dart';
 import 'package:inspiration_next/main.dart';
 
 // Obsidian mobile settings, measured from its stylesheet (see spec 9).
 const _item = 16.0, _description = 12.8, _group = 16.0, _secondary = 15.0;
 const _rowHeight = 44.0, _icon = 20.0;
 
+class _DelayedShortcut extends CaptureShortcut {
+  _DelayedShortcut(Directory root, this.ready)
+    : super(
+        root,
+        native,
+        (_) async => throw StateError('No network in a widget test'),
+      );
+  final Completer<Uint8List> ready;
+  @override
+  Future<Uint8List> prepare() => ready.future;
+}
+
+class _SetupModel extends LibraryModel {
+  _SetupModel(Library store, this.captureShortcut)
+    : super(store, preview: true);
+  @override
+  final CaptureShortcut captureShortcut;
+}
+
 Future<List<MethodCall>> _open(
   WidgetTester tester, {
   TargetPlatform platform = TargetPlatform.iOS,
   double textScale = 1,
+  Completer<Uint8List>? shortcut,
 }) async {
   debugDefaultTargetPlatformOverride = platform;
   tester.view.devicePixelRatio = 1;
@@ -28,6 +50,10 @@ Future<List<MethodCall>> _open(
   messenger.setMockMethodCallHandler(native, (call) async {
     calls.add(call);
     switch (call.method) {
+      case 'openCaptureShortcut':
+        return 'opened';
+      case 'exportCaptureShortcut':
+        return 'export';
       case 'enableCaptureFailureAlerts':
         return true;
       case 'captureSoundEnabled':
@@ -40,7 +66,9 @@ Future<List<MethodCall>> _open(
   });
   final root = Directory.systemTemp.createTempSync('inbox-phone-settings-');
   final library = Library.open(root, desktop: false);
-  final model = LibraryModel(library, preview: true);
+  final model = shortcut == null
+      ? LibraryModel(library, preview: true)
+      : _SetupModel(library, _DelayedShortcut(root, shortcut));
   addTearDown(() {
     messenger.setMockMethodCallHandler(native, null);
     debugDefaultTargetPlatformOverride = null;
@@ -204,6 +232,47 @@ void main() {
       hasLength(1),
     );
     expect(find.textContaining('已允许灵感库'), findsOneWidget);
+  });
+  testWidgets('后台收藏只请求一次系统导入，不运行指令或虚报安装成功，可导出备用文件', (tester) async {
+    final ready = Completer<Uint8List>();
+    final calls = await _open(tester, shortcut: ready);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.tap(_row('从控制中心收藏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加后台收藏快捷指令'));
+    await tester.pump();
+    await tester.tap(find.text('正在准备快捷指令…'));
+    final bytes = Uint8List.fromList([65, 69, 65, 49, ...List.filled(64, 0)]);
+    ready.complete(bytes);
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), [
+      'captureSoundEnabled',
+      'openCaptureShortcut',
+    ]);
+    expect(calls.last.arguments, bytes);
+    expect(find.textContaining('系统页面确认'), findsOneWidget);
+    expect(find.textContaining('已安装'), findsNothing);
+    await tester.tap(find.textContaining('存到“文件”后打开'));
+    await tester.pumpAndSettle();
+    expect(calls.last.method, 'exportCaptureShortcut');
+    expect(calls.last.arguments, bytes);
+    expect(find.textContaining('灵感库.shortcut'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('准备时返回上一级，不延迟打开系统快捷指令', (tester) async {
+    final ready = Completer<Uint8List>();
+    final calls = await _open(tester, shortcut: ready);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.tap(_row('从控制中心收藏'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('添加后台收藏快捷指令'));
+    await tester.pump();
+    await tester.tap(find.byTooltip('返回'));
+    await tester.pumpAndSettle();
+    ready.complete(Uint8List(64));
+    await tester.pumpAndSettle();
+    expect(calls.map((c) => c.method), ['captureSoundEnabled']);
   });
   testWidgets('提示音开关接原生通道', (tester) async {
     final calls = await _open(tester, platform: TargetPlatform.android);

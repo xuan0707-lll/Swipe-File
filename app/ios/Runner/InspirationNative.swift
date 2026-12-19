@@ -12,6 +12,7 @@ final class InspirationNative {
     private let channel: FlutterMethodChannel
     private let scanner = PairingScanner()
     private let picker = ImagePicker()
+    private let shortcut = ShortcutHandoff()
     private let browser = InboxBrowser()
     private let keyQueue = DispatchQueue(label: "inspiration.native.keychain")
 
@@ -92,13 +93,22 @@ final class InspirationNative {
             } catch DiscoveryError.alreadyActive {
                 reply(FlutterError(code: "busy", message: "正在查找电脑。", details: nil))
             } catch { reply(invalid) }
-        case "createShortcut":
-            // Launch only the system's editor. Never install or run a workflow silently.
-            guard let url = URL(string: "shortcuts://create-shortcut") else {
-                reply(false)
+        case "shortcutIdentity":
+            guard let identity = CaptureShortcut.identity(
+                bundle: Bundle.main.bundleIdentifier,
+                buildTeam: Bundle.main.object(forInfoDictionaryKey: "InspirationShortcutTeam") as? String
+            ) else {
+                reply(FlutterError(code: "shortcutIdentity", message: "无法确认当前安装版本的签名信息。", details: nil))
                 return
             }
-            UIApplication.shared.open(url, options: [:]) { opened in reply(opened) }
+            reply(identity)
+        case "openCaptureShortcut", "exportCaptureShortcut":
+            guard let bytes = call.arguments as? FlutterStandardTypedData, bytes.elementSize == 1,
+                  CaptureShortcut.isArchive(bytes.data) else {
+                reply(FlutterError(code: "shortcutData", message: "快捷指令文件无效，请重新获取。", details: nil))
+                return
+            }
+            shortcut.present(bytes.data, export: call.method == "exportCaptureShortcut", reply: reply)
         case "openUrl":
             guard let string = argument, string.utf8.count <= 8192,
                   !string.contains("\\"),
@@ -134,6 +144,94 @@ final class InspirationNative {
                 }
             }
         }
+    }
+}
+
+enum CaptureShortcut {
+    static func identity(bundle: String?, buildTeam: String?) -> [String: String]? {
+        let base = "com.inspirationinbox.inspirationNext"
+        guard let bundle else { return nil }
+        let team: String
+        if bundle.hasPrefix(base + ".") {
+            // Personal signing changes the bundle after Xcode expands Info.plist.
+            team = String(bundle.dropFirst(base.count + 1))
+        } else if bundle == base, let buildTeam {
+            team = buildTeam
+        } else { return nil }
+        guard team.utf8.count == 10, team.utf8.allSatisfy({
+            (48...57).contains($0) || (65...90).contains($0)
+        }) else { return nil }
+        return ["team": team, "bundle": bundle]
+    }
+
+    // Envelope check only. Shortcuts verifies the signature and asks for approval.
+    static func isArchive(_ data: Data) -> Bool {
+        (64...128 * 1024).contains(data.count) && data.starts(with: "AEA1".utf8)
+    }
+}
+
+/// Only opens a document for review. None of the return values means the
+/// person installed it, and dismissing a system sheet never opens another.
+@MainActor
+private final class ShortcutHandoff: NSObject, @MainActor UIDocumentInteractionControllerDelegate {
+    private let staging = FileManager.default.temporaryDirectory
+        .appendingPathComponent(UUID().uuidString, isDirectory: true)
+    private var opening = false
+    private var menu: UIDocumentInteractionController?
+
+    private var presenter: UIViewController? {
+        let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
+            .first { $0.activationState == .foregroundActive && $0.keyWindow != nil }
+        guard let root = scene?.keyWindow?.rootViewController,
+              root.presentedViewController == nil, root.viewIfLoaded?.window != nil else { return nil }
+        return root
+    }
+
+    func present(_ data: Data, export: Bool, reply: @escaping FlutterResult) {
+        guard !opening, menu == nil, let root = presenter else {
+            reply(FlutterError(code: "busy", message: "请返回灵感库并关闭其他弹窗后重试。", details: nil))
+            return
+        }
+        let url = staging.appendingPathComponent("灵感库.shortcut")
+        do {
+            try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
+            try data.write(to: url, options: [.atomic, .completeFileProtection])
+        } catch {
+            reply(FlutterError(code: "shortcutFile", message: "无法准备快捷指令文件，请检查手机可用空间。", details: nil))
+            return
+        }
+        if export {
+            showExport(url, from: root, reply: reply)
+            return
+        }
+        opening = true
+        UIApplication.shared.open(url, options: [:]) { [self] opened in
+            opening = false
+            if opened { reply("opened"); return }
+            guard let root = presenter else {
+                reply(FlutterError(code: "busy", message: "请返回灵感库后重试。", details: nil))
+                return
+            }
+            let controller = UIDocumentInteractionController(url: url)
+            controller.delegate = self
+            menu = controller
+            let anchor = CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 1, height: 1)
+            if controller.presentOpenInMenu(from: anchor, in: root.view, animated: true) {
+                reply("choose")
+            } else {
+                menu = nil
+                showExport(url, from: root, reply: reply)
+            }
+        }
+    }
+
+    private func showExport(_ url: URL, from root: UIViewController, reply: @escaping FlutterResult) {
+        let picker = UIDocumentPickerViewController(forExporting: [url], asCopy: true)
+        root.present(picker, animated: true) { reply("export") }
+    }
+
+    func documentInteractionControllerDidDismissOpenInMenu(_ controller: UIDocumentInteractionController) {
+        if menu === controller { menu = nil }
     }
 }
 
