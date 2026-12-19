@@ -91,6 +91,12 @@ void main() {
     await tester.enterText(find.byType(TextField).first, '短文');
     await tester.pumpAndSettle();
     expect(find.text('取消 (1)'), findsOneWidget);
+    expect(find.text('只处理当前列表中勾选的文案'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '');
+    await tester.pumpAndSettle();
+    expect(find.text('取消 (2)'), findsOneWidget);
+    await tester.enterText(find.byType(TextField).first, '短文');
+    await tester.pumpAndSettle();
     await _tap(tester, '删除');
     expect(find.text('删除选中的 1 篇文案？'), findsOneWidget);
     await _tap(tester, '移入回收站');

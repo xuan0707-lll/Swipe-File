@@ -505,10 +505,25 @@ class Library {
   }
 
   List<Json> get pending => _db
-      .select(
-          "SELECT * FROM jobs WHERE phase NOT IN ('ready','discarded') ORDER BY stamp DESC")
-      .map((r) => Map<String, dynamic>.from(r))
-      .toList();
+          .select(
+              "SELECT * FROM jobs WHERE phase NOT IN ('ready','discarded') ORDER BY stamp DESC")
+          .map((r) => Map<String, dynamic>.from(r))
+          .where((row) {
+        // Retain the original damaged record for recovery. No single row
+        // may prevent loading the app, importing links or syncing its peers.
+        try {
+          final item = Capture.fromJson(jsonDecode(row['payload'] as String));
+          if (item.id != row['id'] || item.key != row['doc']) return false;
+          if (row['tries'] is! int) row['tries'] = 0;
+          if (row['next'] is! int) row['next'] = 0;
+          if (row['error'] is! String) row['error'] = '';
+          return true;
+        } on FormatException {
+          return false;
+        } on TypeError {
+          return false;
+        }
+      }).toList();
   String? phase(String id) => _job(id)?['phase'];
   Row? _job(String id) {
     final rows = _db.select('SELECT * FROM jobs WHERE id=?', [id]);

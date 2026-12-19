@@ -10,7 +10,7 @@ class _EditorModel extends LibraryModel {
   final String image;
   _EditorModel(super.library, this.image) : super(preview: true);
   @override
-  Future<String?> pickImage() async => image;
+  Future<String?> pickImage({required String folder}) async => image;
 }
 
 Future<_EditorModel> _open(

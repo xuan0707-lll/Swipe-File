@@ -90,6 +90,8 @@ try {
     Move-Item -LiteralPath (Join-Path $root '灵感库网页扩展') -Destination (Join-Path $root 'BrowserExtension')
     & (Join-Path $py 'python.exe') -IB -c "import windows_llama,windows_ocr,models; assert len(models.windows_inventory()['models']) == 3"
     if ($LASTEXITCODE) { throw 'Incomplete Windows model components' }
+    # Windows PowerShell 5.1 otherwise prepends a BOM when Actions pipes text.
+    $OutputEncoding = [Text.UTF8Encoding]::new($false)
     # Smoke-test the packed interpreter before zipping.
     $probe = '{"url":"https://www.bilibili.com/video/BV1xx411c7mD"}' |
         & (Join-Path $py 'python.exe') -B (Join-Path $worker 'process.py') --fixture

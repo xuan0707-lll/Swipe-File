@@ -39,7 +39,7 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
   String hint = '';
   String? code;
   DateTime? expiry;
-  int paired = 0;
+  Set<String> paired = {};
 
   bool get _hotkeys =>
       defaultTargetPlatform == TargetPlatform.macOS ||
@@ -75,17 +75,20 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
   Future<void> issue() async {
     await m._listen();
     if (!mounted) return;
-    paired = m._server!.deviceHashes.length;
+    final issuing = m._server;
+    if (issuing == null) return;
+    paired = issuing.deviceHashes.keys.toSet();
     code = m._server!.issuePairingCode();
     expiry = DateTime.now().add(const Duration(minutes: 2));
     _timer?.cancel();
     _timer = Timer.periodic(const Duration(seconds: 1), (t) {
       final server = m._server;
-      if (!mounted || server == null) {
+      if (!mounted || server == null || !identical(issuing, server)) {
+        if (mounted) setState(() => code = null);
         t.cancel();
         return;
       }
-      if (server.deviceHashes.length > paired) {
+      if (server.deviceHashes.keys.any((id) => !paired.contains(id))) {
         hint = '配对成功，手机可以同步文案了。';
         code = null;
         t.cancel();
@@ -168,7 +171,7 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
       if (Platform.isWindows)
         _note('接收开启时，关闭窗口后程序留在通知区域继续接收。在通知区域图标的菜单中选择“退出”或让电脑睡眠会暂停接收。'),
       Text('正在接收 · ${m._server!.address.address}'),
-      for (final id in m._server!.deviceHashes.keys.take(3))
+      for (final id in m._server!.deviceHashes.keys)
         Row(
           children: [
             Expanded(child: Text('设备 ${id.substring(0, 8)}')),

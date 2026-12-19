@@ -259,6 +259,27 @@ except OSError as error:
 }
 
 void main() {
+  test('签名进程无响应时强制结束并返回可显示的错误', () async {
+    final child = await Process.start('/bin/sh', [
+      '-c',
+      "trap '' TERM; echo ready; exec sleep 30",
+    ]);
+    final ready = child.stdout
+        .transform(utf8.decoder)
+        .transform(const LineSplitter())
+        .first;
+    await ready;
+    await expectLater(
+      waitForSigner(
+        child,
+        child.stderr.drain<void>(),
+        const Duration(milliseconds: 20),
+      ),
+      throwsA(isA<InstallIssue>()),
+    );
+    expect(await child.exitCode.timeout(const Duration(seconds: 1)), isNot(0));
+  }, skip: Platform.isWindows);
+
   for (final kind in ['offline', 'gateway', 'auth', 'unchanged']) {
     test('自动续签只在明确的临时连接失败后补签，重启后保留结果 / $kind', () async {
       final tmp = Directory.systemTemp.createTempSync('swipe-file-loopback-');

@@ -368,35 +368,45 @@ class _Illustration extends StatelessWidget {
         child: Semantics(
           button: true,
           child: InkWell(
-            onTap: () => showDialog<void>(
-              context: context,
-              builder: (ctx) => Dialog.fullscreen(
-                backgroundColor: Colors.black,
-                child: SafeArea(
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      InteractiveViewer(maxScale: 6, child: image(zoom: true)),
-                      Positioned(
-                        right: 12,
-                        top: 12,
-                        child: IconButton.filled(
-                          tooltip: '关闭图片',
-                          onPressed: () => Navigator.pop(ctx),
-                          style: IconButton.styleFrom(
-                            backgroundColor: Colors.black54,
+            onTap: () async {
+              _imagePreviews++;
+              try {
+                await showDialog<void>(
+                  context: context,
+                  builder: (ctx) => Dialog.fullscreen(
+                    backgroundColor: Colors.black,
+                    child: SafeArea(
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          InteractiveViewer(
+                            maxScale: 6,
+                            child: image(zoom: true),
                           ),
-                          icon: const Icon(
-                            CupertinoIcons.xmark,
-                            color: Colors.white,
+                          Positioned(
+                            right: 12,
+                            top: 12,
+                            child: IconButton.filled(
+                              tooltip: '关闭图片',
+                              onPressed: () => Navigator.pop(ctx),
+                              style: IconButton.styleFrom(
+                                backgroundColor: Colors.black54,
+                              ),
+                              icon: const Icon(
+                                CupertinoIcons.xmark,
+                                color: Colors.white,
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
-                    ],
+                    ),
                   ),
-                ),
-              ),
-            ),
+                );
+              } finally {
+                _imagePreviews--;
+              }
+            },
             child: ClipRRect(
               borderRadius: BorderRadius.circular(8),
               child: ConstrainedBox(

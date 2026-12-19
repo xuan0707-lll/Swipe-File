@@ -2,9 +2,14 @@ name: windows-app
 
 on:
   workflow_dispatch:
+    inputs:
+      app_only:
+        description: 'Skip the separate signing build when only testing portable packaging'
+        type: boolean
+        default: false
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.app_only }}
   cancel-in-progress: true
 
 permissions:
@@ -20,7 +25,7 @@ env:
 
 jobs:
   signer:
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && !inputs.app_only
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -60,6 +65,8 @@ jobs:
         with:
           python-version: '3.13'
 
+      - name: Portable Windows and Mac assembler fixtures
+        run: python -B -m unittest discover -s tool/windows
       - name: Install Flutter ${{ env.FLUTTER_VERSION }}
         run: |
           $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
@@ -90,6 +97,8 @@ jobs:
         env:
           PYTHONUTF8: '1'
         run: python -B -m unittest discover -s tests
+      - name: Interrupted library recovery
+        run: dart run test/recovery.dart
       - name: Flutter tests
         working-directory: app
         run: |

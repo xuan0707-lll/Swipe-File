@@ -218,6 +218,7 @@ class IphoneInstall extends ChangeNotifier {
         automatic: background,
         report: report,
       )).toUtc();
+      if (_closed) return;
       if (!until.isAfter(clock().toUtc()) ||
           (expires != null && !until.isAfter(expires!))) {
         throw const InstallIssue('签名有效期没有延长，未确认续签。请检查手机和 Apple 账户后重试。');
@@ -242,7 +243,7 @@ class IphoneInstall extends ChangeNotifier {
       paused = installed;
       status = '未能确认安装结果，请检查手机状态和磁盘空间后重试。';
     } finally {
-      if (installed) {
+      if (!_closed && installed) {
         try {
           _save();
         } catch (_) {

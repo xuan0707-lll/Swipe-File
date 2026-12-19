@@ -40,11 +40,14 @@ class _PhonePagesState extends State<_PhonePages>
     super.dispose();
   }
 
-  void _finish(double speed) {
+  Future<void> _finish(double speed) async {
     final back = speed > 550 || (speed > -550 && _offset.value >= .30);
-    _offset.animateTo(back ? 1 : 0, curve: Curves.easeOut).then((_) {
+    try {
+      await _offset.animateTo(back ? 1 : 0, curve: Curves.easeOut).orCancel;
       if (back && mounted && widget.detail != null) widget.onBack();
-    });
+    } on TickerCanceled {
+      // Another gesture took over the animation.
+    }
   }
 
   @override
@@ -103,13 +106,19 @@ class LeadingEdgeBack extends StatefulWidget {
   State<LeadingEdgeBack> createState() => _LeadingEdgeBackState();
 }
 
+int _imagePreviews = 0;
+
 class _LeadingEdgeBackState extends State<LeadingEdgeBack> {
   PointerDownEvent? start;
 
   @override
   Widget build(BuildContext context) => Listener(
     onPointerDown: (event) {
-      start = start == null && event.position.dx <= 22 && widget.enabled()
+      start =
+          _imagePreviews == 0 &&
+              start == null &&
+              event.position.dx <= 22 &&
+              widget.enabled()
           ? event
           : null;
     },

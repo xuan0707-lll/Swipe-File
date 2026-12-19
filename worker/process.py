@@ -93,7 +93,7 @@ def main():
         data = sys.stdin.buffer.read(limit+1)
         if len(data) > limit:
             raise ValueError('收藏内容超出长度限制。')
-        request = json.loads(data.decode('utf-8'))
+        request = json.loads(data.decode('utf-8-sig'))
         basis = None
         if args.enrich or args.digest:
             basis = request.pop('transcript')

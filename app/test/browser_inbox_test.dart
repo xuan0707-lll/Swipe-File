@@ -44,6 +44,23 @@ void main() {
     return [for (final r in results) r['status'] as String];
   }
 
+  test('一条损坏的任务不阻塞刷新、查重和批量收藏', () {
+    open();
+    expect(submit([dy, bili]), ['added', 'added']);
+    final db = sqlite3.open('${root.path}/state.sqlite');
+    try {
+      db.execute("UPDATE jobs SET payload='{' WHERE payload LIKE '%douyin%'");
+      db.execute(
+        "UPDATE jobs SET tries=NULL, phase='retry' WHERE payload LIKE '%bilibili%'",
+      );
+      model.refresh();
+      expect(submit([bili, xhs]), ['pending', 'added']);
+      expect(db.select("SELECT id FROM jobs WHERE payload='{'"), hasLength(1));
+    } finally {
+      db.dispose();
+    }
+  });
+
   List<String> pendingUrls() => [
     for (final r in library.pending.reversed)
       Capture.fromJson(jsonDecode(r['payload'])).url,

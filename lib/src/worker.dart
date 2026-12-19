@@ -94,8 +94,8 @@ class LocalWorker {
       if (transcript != null) 'transcript': transcript
     })));
     await proc.stdin.close();
-    final result =
-        await proc.exitCode.timeout(Duration(minutes: Platform.isWindows ? 120 : 45), onTimeout: () {
+    final result = await proc.exitCode.timeout(
+        Duration(minutes: Platform.isWindows ? 120 : 45), onTimeout: () {
       proc.kill();
       return -1;
     });
@@ -125,7 +125,7 @@ extension Processing on Library {
     }
     return text.replaceAll(
         RegExp('!\\[(?:${NoteFormat.coverLabels.map(RegExp.escape).join('|')})'
-            r'\]\(\.\./附件/[a-f0-9]{64}\.jpg\)'),
+            r'\]\(\.\./附件/[a-f0-9]{64}\.(?:jpg|png|webp|gif)\)'),
         '');
   }
 
@@ -146,8 +146,7 @@ extension Processing on Library {
     final add = <String>[];
     for (int i = 0; i < titles.length; i++) {
       final key = titles[i][1]!.trim();
-      if (!NoteFormat.fillable.contains(key) ||
-          !existing.add(key)) continue;
+      if (!NoteFormat.fillable.contains(key) || !existing.add(key)) continue;
       final end = i + 1 < titles.length ? titles[i + 1].start : fresh.length;
       add.add(fresh.substring(titles[i].start, end).trimRight());
     }
@@ -185,11 +184,11 @@ extension Processing on Library {
     final summary = NoteFormat.name('summary'),
         outline = NoteFormat.name('outline'),
         visual = NoteFormat.name('visual');
-    final target = digest
-        ? {summary, outline, ...NoteFormat.retiredDigest}
-        : {visual};
+    final target =
+        digest ? {summary, outline, ...NoteFormat.retiredDigest} : {visual};
     if (digest
-        ? (!body.startsWith('## $summary\n') || !body.contains('\n## $outline\n'))
+        ? (!body.startsWith('## $summary\n') ||
+            !body.contains('\n## $outline\n'))
         : !body.startsWith('## $visual\n')) {
       throw StateError('内容不完整，请重试。');
     }
@@ -226,7 +225,7 @@ extension Processing on Library {
             List.filled(_processingKeys.length, '?').join(',') +
             ')';
     final jobs = _db.select(
-        "SELECT * FROM jobs WHERE phase IN ('queued','retry') AND next<=? AND tries<5 $exclude ORDER BY CASE WHEN phase='queued' THEN 0 ELSE 1 END,stamp,id LIMIT 1",
+        "SELECT * FROM jobs WHERE phase IN ('queued','retry') AND coalesce(next,0)<=? AND coalesce(tries,0)<5 $exclude ORDER BY CASE WHEN phase='queued' THEN 0 ELSE 1 END,stamp,id LIMIT 1",
         [DateTime.now().millisecondsSinceEpoch, ..._processingKeys]);
     if (jobs.isEmpty) return false;
     final row = jobs.first;
@@ -236,21 +235,32 @@ extension Processing on Library {
     try {
       final item = Capture.fromJson(jsonDecode(row['payload']));
       if (item.key != key) throw const FormatException('收藏内容与编号不匹配。');
-      final before = get(item.key);
+      var before = get(item.key);
       if (before == null) {
-        final outcome = await processor(item);
-        if (phase(item.id) == 'discarded') return true;
-        if (outcome['status'] != 'ready') {
-          if (outcome['message'] is String) reason = outcome['message'];
-          throw StateError(reason);
+        Json? result;
+        try {
+          result = await processor(item);
+        } catch (_) {
+          if (phase(item.id) != 'discarded' && get(item.key) == null) rethrow;
         }
-        final title = _requiredString(outcome, 'title', 1024),
-            text = _withCover(outcome);
-        if (text.trim().isEmpty || plainCopy(text).isEmpty)
-          throw const FormatException('没有文案');
-        _store(item.key, title, destinationFor(_header(text, '平台') ?? ''), text,
-            null);
-      } else if (item.note.trim().isNotEmpty &&
+        if (phase(item.id) == 'discarded') return true;
+        before = get(item.key);
+        if (before == null) {
+          final outcome = result!;
+          if (outcome['status'] != 'ready') {
+            if (outcome['message'] is String) reason = outcome['message'];
+            throw StateError(reason);
+          }
+          final title = _requiredString(outcome, 'title', 1024),
+              text = _withCover(outcome);
+          if (text.trim().isEmpty || plainCopy(text).isEmpty)
+            throw const FormatException('没有文案');
+          _store(item.key, title, destinationFor(_header(text, '平台') ?? ''),
+              text, null);
+        }
+      }
+      if (before != null &&
+          item.note.trim().isNotEmpty &&
           !before.markdown.contains('\n${item.note.trim()}\n')) {
         final note = item.note.trim().replaceAllMapped(
             RegExp(r'^##[ \t]+', multiLine: true), (m) => '\\${m[0]}');
@@ -279,7 +289,7 @@ extension Processing on Library {
           "UPDATE jobs SET phase='queued',error='',tries=0,next=0 WHERE doc=? AND phase='retry'",
           [key]);
     } catch (_) {
-      final n = (row['tries'] as int) + 1;
+      final n = (row['tries'] is int ? row['tries'] as int : 0) + 1;
       final when = DateTime.now()
           .add(Duration(seconds: 10 * (1 << (n.clamp(1, 5) - 1))));
       _db.execute(

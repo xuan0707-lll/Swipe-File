@@ -832,7 +832,11 @@ class _LibraryScreenState extends State<LibraryScreen>
               !_folders.contains(section))
             section = _main.first;
           final rows = entries;
-          if (_marked.isNotEmpty) _marked.retainAll(rows.map((e) => e.id));
+          if (_marked.isNotEmpty) {
+            _marked.retainAll(
+              model.items.where((e) => !e.pending).map((e) => e.id),
+            );
+          }
           final listBack =
               mobile &&
               (_marked.isNotEmpty ||
@@ -1329,18 +1333,19 @@ class _LibraryScreenState extends State<LibraryScreen>
               style: _type(_uiSmall + 1, color: _slate, height: 1.55),
             ),
           ),
+        if (_marked.isNotEmpty &&
+            rows.where((e) => _marked.contains(e.id)).length < _marked.length)
+          const Text('只处理当前列表中勾选的文案'),
         if (_marked.isNotEmpty)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 10),
-            child: Row(
+            child: Wrap(
+              alignment: WrapAlignment.spaceBetween,
               children: [
-                Expanded(
-                  child: TextButton(
-                    onPressed: () => setState(() => _marked.clear()),
-                    child: Text(
-                      '取消 (${_marked.length})',
-                      overflow: TextOverflow.ellipsis,
-                    ),
+                TextButton(
+                  onPressed: () => setState(() => _marked.clear()),
+                  child: Text(
+                    '取消 (${rows.where((e) => _marked.contains(e.id)).length})',
                   ),
                 ),
                 TextButton(
@@ -1352,11 +1357,20 @@ class _LibraryScreenState extends State<LibraryScreen>
                   child: const Text('全选'),
                 ),
                 TextButton(
-                  onPressed: () => _move(_marked),
+                  onPressed: rows.any((e) => _marked.contains(e.id))
+                      ? () => _move(
+                          rows
+                              .where((e) => _marked.contains(e.id))
+                              .map((e) => e.id)
+                              .toList(),
+                        )
+                      : null,
                   child: const Text('移动'),
                 ),
                 TextButton(
-                  onPressed: _deleteMarked,
+                  onPressed: rows.any((e) => _marked.contains(e.id))
+                      ? _deleteMarked
+                      : null,
                   style: TextButton.styleFrom(
                     foregroundColor: _dangerText,
                     padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -1379,7 +1393,7 @@ class _LibraryScreenState extends State<LibraryScreen>
                     final e = rows[i];
                     final chosen = _marked.isNotEmpty
                         ? _marked.contains(e.id)
-                        : current?.id == e.id;
+                        : !mobile && current?.id == e.id;
                     final heading =
                         mobile &&
                         section != guideFolder &&

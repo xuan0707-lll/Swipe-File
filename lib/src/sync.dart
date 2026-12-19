@@ -56,7 +56,10 @@ extension Sync on Library {
           'id': c.id,
           'phase': row['phase'],
           'error': row['error'],
-          if (row['phase'] == 'retry' && row['tries'] >= 5) 'exhausted': true
+          if (row['phase'] == 'retry' &&
+              row['tries'] is int &&
+              row['tries'] >= 5)
+            'exhausted': true
         };
       case 'list':
         refresh();
@@ -150,8 +153,7 @@ extension Sync on Library {
     // Reconcile missing images even if neither document revision changed
     // (upgrade, dropped connection, lost acknowledgement or missing file).
     refresh();
-    final listing =
-        await exchange({
+    final listing = await exchange({
       'v': 1,
       'op': 'list',
       'images': 1,

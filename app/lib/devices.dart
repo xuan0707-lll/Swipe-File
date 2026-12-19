@@ -40,6 +40,7 @@ extension DeviceLink on LibraryModel {
         !library.desktop ||
         !_local('receiver.enabled').existsSync())
       return;
+    final epoch = _receiverEpoch;
     _checkingNetwork = true;
     try {
       final current = _server;
@@ -47,7 +48,9 @@ extension DeviceLink on LibraryModel {
         final networks = await NetworkInterface.list(
           type: InternetAddressType.IPv4,
         );
-        if (networks
+        if (epoch != _receiverEpoch ||
+            _closed ||
+            networks
                 .expand((e) => e.addresses)
                 .any((a) => a.address == current.address.address) ||
             !identical(_server, current))
@@ -57,7 +60,10 @@ extension DeviceLink on LibraryModel {
         _connection?.cancel();
         _load();
       }
-      if (!_closed && _local('receiver.enabled').existsSync()) await _listen();
+      if (!_closed &&
+          epoch == _receiverEpoch &&
+          _local('receiver.enabled').existsSync())
+        await _listen();
     } catch (_) {
       // Offline. Only a previously enabled receiver will be retried.
     } finally {
@@ -65,10 +71,11 @@ extension DeviceLink on LibraryModel {
     }
   }
 
-  Future<void> _listen() =>
-      _opening ??= _openReceiver().whenComplete(() => _opening = null);
+  Future<void> _listen() => _opening ??= _openReceiver(
+    _receiverEpoch,
+  ).whenComplete(() => _opening = null);
 
-  Future<void> _openReceiver() async {
+  Future<void> _openReceiver(int epoch) async {
     if (_server != null || _closed) return;
     final addresses = await NetworkInterface.list(
       type: InternetAddressType.IPv4,
@@ -125,6 +132,7 @@ extension DeviceLink on LibraryModel {
     final hashes = devices.existsSync()
         ? Map<String, String>.from(jsonDecode(devices.readAsStringSync()))
         : <String, String>{};
+    if (_closed || epoch != _receiverEpoch) return;
     final receiver = await InboxServer.start(
       certificatePem: cert,
       privateKeyPem: key,
@@ -134,7 +142,7 @@ extension DeviceLink on LibraryModel {
       onDevicesChanged: _savePairs,
       onSync: receiveFromDevice,
     );
-    if (_closed) {
+    if (_closed || epoch != _receiverEpoch) {
       await receiver.close();
       return;
     }
@@ -148,6 +156,8 @@ extension DeviceLink on LibraryModel {
       } on MissingPluginException {
       } on PlatformException {}
     }
+    if (_closed || epoch != _receiverEpoch || !identical(receiver, _server))
+      return;
     _local('receiver.enabled').writeAsStringSync('enabled', flush: true);
     _load();
   }
@@ -167,17 +177,20 @@ extension DeviceLink on LibraryModel {
   }
 
   Future<void> _stop() async {
-    await _server?.close();
+    final flag = _local('receiver.enabled');
+    if (flag.existsSync()) flag.deleteSync();
+    _receiverEpoch++;
+    final server = _server;
     _server = null;
+    _connection?.cancel();
+    final closing = server?.close();
     if (Platform.isMacOS || Platform.isWindows) {
       try {
         await native.invokeMethod('stopAdvertise');
       } on MissingPluginException {
       } on PlatformException {}
     }
-    final flag = _local('receiver.enabled');
-    if (flag.existsSync()) flag.deleteSync();
-    _connection?.cancel();
+    await closing;
     _load();
   }
 

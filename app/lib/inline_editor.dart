@@ -111,13 +111,20 @@ class _ArticleEditorState extends State<_ArticleEditor>
     _accept(incoming);
   }
 
+  bool _unreadableDraft = false;
   void _recover() {
     try {
       if (FileSystemEntity.typeSync(_draft.path, followLinks: false) !=
           FileSystemEntityType.file)
         return;
       final data = jsonDecode(_draft.readAsStringSync());
-      if (data is! Map || data['id'] != _saved.id) return;
+      if (data is! Map ||
+          data['id'] != _saved.id ||
+          data['title'] is! String ||
+          data['remark'] is! String ||
+          data['body'] is! String)
+        throw const FormatException();
+      _unreadableDraft = false;
       _title.text = data['title'] as String;
       _remark.text = data['remark'] as String;
       _body.text = data['body'] as String;
@@ -125,6 +132,7 @@ class _ArticleEditorState extends State<_ArticleEditor>
       _conflict = data['revision'] != _saved.revision;
       _error = _conflict ? '这里显示的是本机草稿，另一处的修改已保留在原笔记中。' : '已恢复上次未能保存的草稿。';
     } on Object {
+      _unreadableDraft = true;
       _error = '本机草稿无法打开，请先检查存储空间。';
     }
   }
@@ -348,7 +356,7 @@ class _ArticleEditorState extends State<_ArticleEditor>
     if (_picking) return;
     _picking = true;
     try {
-      final path = await widget.model.pickImage();
+      final path = await widget.model.pickImage(folder: _saved.folder);
       if (mounted && path != null) _insert(path);
     } on Object catch (error) {
       if (mounted) widget.message(_reason(error));
@@ -362,7 +370,7 @@ class _ArticleEditorState extends State<_ArticleEditor>
       final bytes = await _images.invokeMethod<Uint8List>('pasteImage');
       if (!mounted || !_bodyFocus.hasFocus) return true;
       if (bytes == null) return false;
-      _insert(widget.model.library.storeImage(bytes));
+      _insert(widget.model.library.storeImage(bytes, folder: _saved.folder));
       return true;
     } on MissingPluginException {
       return !mounted;
@@ -406,7 +414,10 @@ class _ArticleEditorState extends State<_ArticleEditor>
       }
 
       _bodyKey.currentContext?.visitChildElements(locate);
-      _insert(widget.model.library.storeImage(bytes), offset: offset);
+      _insert(
+        widget.model.library.storeImage(bytes, folder: _saved.folder),
+        offset: offset,
+      );
       return true;
     } on Object catch (error) {
       widget.message(_reason(error));
@@ -693,8 +704,18 @@ class _ArticleEditorState extends State<_ArticleEditor>
               children: [
                 Text(_error!, style: _type(14, color: _dangerText)),
                 TextButton(
-                  onPressed: _conflict ? _keepBoth : flush,
-                  child: Text(_conflict ? '保留两份' : '重试保存'),
+                  onPressed: _unreadableDraft && !_dirty
+                      ? () => setState(_recover)
+                      : _conflict
+                      ? _keepBoth
+                      : flush,
+                  child: Text(
+                    _unreadableDraft && !_dirty
+                        ? '重新读取草稿'
+                        : _conflict
+                        ? '保留两份'
+                        : '重试保存',
+                  ),
                 ),
               ],
             ),

@@ -222,14 +222,11 @@ class SidelightSigning
       child.stderr.drain<void>(),
     ]);
     await child.stdin.close();
-    final code = await child.exitCode.timeout(
+    final code = await waitForSigner(
+      child,
+      drained,
       const Duration(minutes: 8),
-      onTimeout: () {
-        child.kill();
-        return -1;
-      },
     );
-    await drained.timeout(const Duration(seconds: 5));
     if (code != 0) {
       throw InstallIssue(switch (code) {
         2 => '已取消验证，没有开始安装。',
@@ -402,14 +399,7 @@ class SidelightSigning
       }
 
       final drain = Future.wait([observe(child.stdout), observe(child.stderr)]);
-      final rc = await child.exitCode.timeout(
-        const Duration(minutes: 5),
-        onTimeout: () {
-          child.kill();
-          return -1;
-        },
-      );
-      await drain.timeout(const Duration(seconds: 8));
+      final rc = await waitForSigner(child, drain, const Duration(minutes: 5));
       if (missingAccount) throw const InstallIssue('未找到已选的签名账户。请检查原电脑上的安装记录。');
       if (expired)
         throw const InstallIssue(
@@ -468,6 +458,20 @@ class SidelightSigning
     }
   }
 
+  Future<bool> _clearKeychain() async {
+    final process = await Process.start(
+      _tool.path,
+      ['--swipe-forget'],
+      environment: {'XDG_CONFIG_HOME': directory.path},
+    );
+    final pipes = Future.wait([
+      process.stdout.drain<void>(),
+      process.stderr.drain<void>(),
+    ]);
+    return await waitForSigner(process, pipes, const Duration(seconds: 45)) ==
+        0;
+  }
+
   @override
   Future<void> forget() async {
     if (!await directory.exists()) return;
@@ -478,15 +482,36 @@ class SidelightSigning
             .any((f) => f.path.endsWith('.vault'))) {
       if (_digest.isEmpty ||
           !await matches(_tool, _digest) ||
-          (await Process.run(
-                _tool.path,
-                ['--swipe-forget'],
-                environment: {'XDG_CONFIG_HOME': directory.path},
-              )).exitCode !=
-              0) {
+          !await _clearKeychain()) {
         throw const InstallIssue('未能清除钥匙串中的密钥，请使用完整的安全签名版本重试。');
       }
     }
     await directory.delete(recursive: true);
+  }
+}
+
+/// Bound the wait for both the helper and inherited pipes. Never reuse the
+/// account lock while the helper can still modify an encrypted session.
+Future<int> waitForSigner(
+  Process child,
+  Future<void> pipes,
+  Duration timeout,
+) async {
+  try {
+    final result = await child.exitCode.timeout(timeout);
+    await pipes.timeout(const Duration(seconds: 8));
+    return result;
+  } on TimeoutException {
+    child.kill();
+    try {
+      await child.exitCode.timeout(const Duration(seconds: 2));
+    } on TimeoutException {
+      child.kill(ProcessSignal.sigkill);
+      await child.exitCode.timeout(
+        const Duration(seconds: 3),
+        onTimeout: () => -1,
+      );
+    }
+    throw const InstallIssue('签名组件等待超时，请确认手机连接后重试。');
   }
 }

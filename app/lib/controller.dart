@@ -221,6 +221,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   bool _closed = false, _syncing = false, _syncAgain = false;
   final _progress = <String, String>{};
   Future<void>? _opening;
+  int _receiverEpoch = 0;
   bool _checkingNetwork = false;
   InboxServer? _server;
   InboxClient? _client;
@@ -505,10 +506,10 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     unawaited(_analyze());
   }
 
-  Future<String?> pickImage() async {
+  Future<String?> pickImage({required String folder}) async {
     final bytes = await native.invokeMethod<Uint8List>('pickImage');
     if (bytes == null) return null;
-    return library.storeImage(bytes);
+    return library.storeImage(bytes, folder: folder);
   }
 
   File? imageFile(String relative) => library.imageFile(relative);
