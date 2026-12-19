@@ -64,9 +64,12 @@ class AppUpdates {
     final page = offer?.page;
     if (page == null || page.scheme != 'https') return;
     if (_m.library.desktop) {
-      await Process.run(Platform.isMacOS ? '/usr/bin/open' : 'explorer.exe', [
-        page.toString(),
-      ]);
+      try {
+        await _m.openDesktopUrl(page);
+      } on Object {
+        message = '无法打开更新说明，请检查默认浏览器。';
+        _m._notify();
+      }
     } else {
       await native.invokeMethod('openUrl', page.toString());
     }
@@ -170,8 +173,9 @@ class AppUpdates {
       final source = Directory(p.join(staging.path, 'InspirationNext'));
       final updater = File(p.join(source.path, 'updater.ps1'));
       if (unpacked.exitCode != 0 ||
-          !File(p.join(source.path, p.basename(Platform.resolvedExecutable)))
-              .existsSync() ||
+          !File(
+            p.join(source.path, p.basename(Platform.resolvedExecutable)),
+          ).existsSync() ||
           !updater.existsSync()) {
         if (staging.existsSync()) staging.deleteSync(recursive: true);
         throw const UpdateException('更新包内容不完整，未安装。');

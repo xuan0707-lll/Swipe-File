@@ -619,14 +619,24 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     }
   }
 
+  Future<void> openDesktopUrl(Uri url) async {
+    final result = await Process.run(
+      Platform.isMacOS
+          ? '/usr/bin/open'
+          : Platform.isWindows
+          ? 'explorer.exe'
+          : 'xdg-open',
+      [url.toString()],
+    );
+    if (result.exitCode != 0) throw const FormatException('无法打开链接，请检查默认浏览器。');
+  }
+
   Future<void> openSource(Entry e) async {
     final u = Uri.tryParse(e.url);
     if (u == null || u.scheme != 'https' || u.host.isEmpty)
       throw const FormatException('没有可打开的原始链接。');
     if (library.desktop) {
-      await Process.run(Platform.isMacOS ? '/usr/bin/open' : 'explorer.exe', [
-        u.toString(),
-      ]);
+      await openDesktopUrl(u);
     } else {
       await native.invokeMethod('openUrl', u.toString());
     }
@@ -718,6 +728,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     if (upgrade && library.hasSetting('guide.sidebar.v1')) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;
     if (!library.folderPaths.contains('使用指南')) library.createFolder('使用指南');
+    var migrated = true;
     for (final page in guidePages.entries.toList().reversed) {
       final (title, contents) = page.value;
       final body = '---\n使用指南: "${page.key}"\n---\n\n${contents.trim()}\n';
@@ -725,7 +736,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
         try {
           library.refreshGuide('guide-${page.key}', title, body);
         } on FileSystemException {
-          // An externally locked or unavailable document stays untouched.
+          migrated = false; // Retry locked guides on the next launch.
           continue;
         }
         continue;
@@ -733,7 +744,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       library.create(title, body, folder: '使用指南', seedKey: 'guide-${page.key}');
     }
     library.setSetting('guide.v2', '1');
-    library.setSetting('guide.sidebar.v1', '1');
+    if (migrated) library.setSetting('guide.sidebar.v1', '1');
     _load();
   }
 
@@ -748,6 +759,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   void settings(BuildContext context, {bool browserSetup = false}) =>
       showDialog<void>(
         context: context,
+        useSafeArea: library.desktop,
         builder: (_) => library.desktop
             ? _DesktopSettings(this, browserSetup: browserSetup)
             : _Settings(this),

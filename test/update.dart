@@ -71,6 +71,13 @@ Future<void> main() async {
     final response = request.response;
     if (serverDown) {
       response.statusCode = 503;
+    } else if (request.uri.path == '/redirect' || request.uri.path == '/loop' || request.uri.path == '/insecure') {
+      response.statusCode = 302;
+      response.headers.set(HttpHeaders.locationHeader, switch(request.uri.path) {
+        '/loop' => '/loop',
+        '/insecure' => 'http://192.0.2.1/blocked',
+        _ => '/repos/OWNER/REPO/releases/latest',
+      });
     } else if (request.uri.path == '/repos/OWNER/REPO/releases/latest') {
       response.headers.contentType = ContentType.json;
       response.write(release);
@@ -179,6 +186,16 @@ Future<void> main() async {
     check(await fails(auto.check(), '检查更新'), '手动检查失败时给出说明');
     serverDown = false;
     check(await auto.check() != null, '手动检查不受节流限制');
+    final beforeRollback = hits.length;
+    now = now.subtract(const Duration(days:2));
+    await auto.checkAutomatically();
+    check(hits.length > beforeRollback, '系统时间回拨时重新检查更新');
+    UpdateChecker redirected(String path) => UpdateChecker(
+      currentVersion:'0.2.2', platform:'windows',stateFile:File(p.join(root.path,'redirect.json')),
+      releases:Uri.parse('$base/$path'));
+    check(await redirected('redirect').check()!=null, '跟随合规的相对路径跳转');
+    check(await fails(redirected('loop').check()), '跳转有次数上限');
+    check(await fails(redirected('insecure').check()), '拒绝非本机 HTTP 跳转');
     check(await checker('windows', current: '0.3.0').checkAutomatically() == null,
         '升级后不再沿用旧提示');
   } finally {

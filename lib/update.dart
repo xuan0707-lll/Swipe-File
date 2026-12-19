@@ -139,14 +139,31 @@ class UpdateChecker {
     ..connectionTimeout = const Duration(seconds: 15)
     ..userAgent = 'InspirationInbox/$currentVersion';
 
-  Future<List<int>> _get(HttpClient client, Uri uri, {bool api = false}) async {
-    if (!_allowed(uri)) throw const UpdateException('更新地址无效。');
-    final request = await client.getUrl(uri);
-    if (api) {
-      request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
-      request.headers.set('X-GitHub-Api-Version', '2022-11-28');
+  Future<HttpClientResponse> _request(HttpClient client, Uri uri, {bool api = false}) async {
+    var local = uri.scheme == 'http';
+    for (var hop = 0; hop <= 5; hop++) {
+      if (!_allowed(uri) || uri.userInfo.isNotEmpty || (!local && uri.scheme != 'https')) {
+        throw const UpdateException('更新地址无效。');
+      }
+      if (uri.scheme == 'https') local = false;
+      final request = await client.getUrl(uri);
+      request.followRedirects = false;
+      if (api) {
+        request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
+        request.headers.set('X-GitHub-Api-Version', '2022-11-28');
+      }
+      final response = await request.close().timeout(const Duration(seconds: 30));
+      if (!response.isRedirect) return response;
+      final link = response.headers.value(HttpHeaders.locationHeader);
+      await response.drain<void>().timeout(const Duration(seconds: 10));
+      if (link == null || link.isEmpty) throw const UpdateException('缺少更新跳转地址。');
+      uri = uri.resolve(link);
     }
-    final response = await request.close().timeout(const Duration(seconds: 20));
+    throw const UpdateException('更新跳转次数过多。');
+  }
+
+  Future<List<int>> _get(HttpClient client, Uri uri, {bool api = false}) async {
+    final response = await _request(client, uri, api: api);
     if (response.statusCode != 200) {
       await response.drain<void>();
       throw UpdateException('HTTP ${response.statusCode}');
@@ -176,7 +193,8 @@ class UpdateChecker {
   Future<UpdateOffer?> checkAutomatically() async {
     final state = _load();
     final last = DateTime.tryParse('${state['checked']}');
-    if (last != null && clock().difference(last) < interval) {
+    final now = clock();
+    if (last != null && !last.isAfter(now) && now.difference(last) < interval) {
       final cached = UpdateOffer.fromJson(state['offer']);
       return cached != null &&
               cached.platform == platform &&
@@ -273,8 +291,7 @@ class UpdateChecker {
     final client = _client();
     IOSink? sink;
     try {
-      final request = await client.getUrl(offer.download!);
-      final response = await request.close().timeout(const Duration(seconds: 30));
+      final response = await _request(client, offer.download!);
       if (response.statusCode != 200) {
         await response.drain<void>();
         throw const UpdateException('下载失败，请稍后再试。');

@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:inspiration_core/inspiration_core.dart';
 import 'package:inspiration_core/update.dart';
 import 'package:path/path.dart' as p;
@@ -122,12 +123,21 @@ class _InboxAppState extends State<InboxApp> {
             ),
       ),
       navigatorKey: _navigator,
-      builder: (context, child) => LeadingEdgeBack(
-        enabled: () =>
-            !widget.model.library.desktop &&
-            _navigator.currentState?.canPop() == true,
-        back: () => _navigator.currentState?.maybePop(),
-        child: child!,
+      builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          statusBarColor: Colors.transparent,
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: Brightness.dark,
+          systemNavigationBarContrastEnforced: false,
+          systemStatusBarContrastEnforced: false,
+        ),
+        child: LeadingEdgeBack(
+          enabled: () =>
+              !widget.model.library.desktop &&
+              _navigator.currentState?.canPop() == true,
+          back: () => _navigator.currentState?.maybePop(),
+          child: child!,
+        ),
       ),
       home: LibraryScreen(model: widget.model),
     );

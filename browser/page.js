@@ -175,14 +175,16 @@ function inspectInspirationPage(mode, original) {
       }
       if (!el || el === document || el === document.body) el = document.scrollingElement;
       const before = el.scrollTop;
-      el.scrollTop += Math.max(200, Math.floor(el.clientHeight * 0.85));
+      const top = before + Math.max(200, Math.floor(el.clientHeight * 0.85));
+      if (typeof el.scrollTo === 'function') el.scrollTo({top, behavior:'instant'});
+      else el.scrollTop = top;
       return {moved: el.scrollTop > before};
     }
     if (mode === 'next') {
       if (!biliList) return {moved: false};
       const scope = lists[0].closest?.('main') || lists[0];
       const controls = [...scope.querySelectorAll('button, a[href], [role="button"]')].filter(el => {
-        if (!shown(el) || el.closest('aside, footer, form, [aria-disabled="true"], [disabled], .disabled') ||
+        if (!shown(el) || el.closest('aside, footer, form, [aria-disabled="true"], [disabled], .disabled, .be-pager-disabled, .vui_button--disabled') ||
             !el.closest('.be-pager, .vui_pagenation, .vui_pagination, [class*="pagination"], [aria-label="分页"]')) return false;
         if (!/^下一页$/.test(clean(el.getAttribute('aria-label') || el.textContent))) return false;
         const href = el.getAttribute('href');

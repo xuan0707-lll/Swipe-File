@@ -1,6 +1,6 @@
 """Local App Store Connect export and package checks. Never uploads an app."""
 import argparse
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 import plistlib
 import re
@@ -21,7 +21,10 @@ def check_profile(profile, bundle_id, team):
         raise ValueError('签名仅允许指定设备安装，不能用于 TestFlight 外部测试。')
     if profile.get('ProvisionsAllDevices') or entitlements.get('get-task-allow') is not False:
         raise ValueError('企业或调试签名不能用于 App Store Connect。')
-    if profile['ExpirationDate'] <= datetime.utcnow():
+    expiry = profile['ExpirationDate']
+    if expiry.tzinfo is None:
+        expiry = expiry.replace(tzinfo=timezone.utc)
+    if expiry <= datetime.now(timezone.utc):
         raise ValueError('分发描述文件已过期。')
     if profile.get('TeamIdentifier') != [team] or not any(
             entitlements.get('application-identifier') == f'{prefix}.{bundle_id}'

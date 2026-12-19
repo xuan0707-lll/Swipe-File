@@ -183,10 +183,20 @@ class Library {
         FileSystemEntity.typeSync(f.path, followLinks: false) !=
             FileSystemEntityType.notFound ||
         reserved?.contains(f.path.toLowerCase()) == true;
+    // A rename plans a new folder before it exists in the committed catalog.
+    // Never create the destination as a side effect of planning.
+    File candidate(String name) {
+      if (reserved == null || _isFolder(folder, local: true))
+        return _file(folder, name);
+      _checkPath(folder);
+      if (name != p.basename(name)) throw const FormatException('文件路径无效。');
+      return File(p.joinAll([documents.path, ...folder.split('/'), name]));
+    }
+
     final name = _stem(title);
-    var file = _file(folder, '$name.md');
+    var file = candidate('$name.md');
     if (taken(file)) {
-      file = _file(folder, '$name [${id.substring(0, 8)}].md');
+      file = candidate('$name [${id.substring(0, 8)}].md');
       if (taken(file)) throw const FileSystemException('同名文件已存在。');
     }
     reserved?.add(file.path.toLowerCase());

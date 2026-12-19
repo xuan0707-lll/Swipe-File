@@ -878,85 +878,93 @@ class _LibraryScreenState extends State<LibraryScreen>
               drawerEnableOpenDragGesture: !listBack && !showDetail,
               drawerScrimColor: const Color(0x30000000),
               backgroundColor: _paper,
-              body: SafeArea(
-                child: mobile
-                    ? _PhonePages(
-                        detail: showDetail ? page : null,
-                        onBack: _returnToList,
-                        list: LeadingEdgeBack(
-                          enabled: () => listBack,
-                          back: _listBack,
-                          child: Column(
-                            children: [
-                              Expanded(child: list(rows, item, true)),
-                              Container(
-                                decoration: const BoxDecoration(
-                                  border: Border(top: BorderSide(color: _line)),
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      child: tab(
-                                        CupertinoIcons.doc_text_fill,
-                                        '文案库',
-                                        _accentText,
-                                        () => filter(_main.first),
+              body: ColoredBox(
+                color: mobile ? _paper : const Color(0xffeff0f2),
+                child: SafeArea(
+                  child: ColoredBox(
+                    color: _paper,
+                    child: mobile
+                        ? _PhonePages(
+                            detail: showDetail ? page : null,
+                            onBack: _returnToList,
+                            list: LeadingEdgeBack(
+                              enabled: () => listBack,
+                              back: _listBack,
+                              child: Column(
+                                children: [
+                                  Expanded(child: list(rows, item, true)),
+                                  Container(
+                                    decoration: const BoxDecoration(
+                                      border: Border(
+                                        top: BorderSide(color: _line),
                                       ),
                                     ),
-                                    Expanded(
-                                      child: tab(
-                                        CupertinoIcons.gear,
-                                        '设置',
-                                        _slate,
-                                        () => model.settings(context),
-                                        dot: model.updates.offer != null,
-                                      ),
+                                    child: Row(
+                                      children: [
+                                        Expanded(
+                                          child: tab(
+                                            CupertinoIcons.doc_text_fill,
+                                            '文案库',
+                                            _accentText,
+                                            () => filter(_main.first),
+                                          ),
+                                        ),
+                                        Expanded(
+                                          child: tab(
+                                            CupertinoIcons.gear,
+                                            '设置',
+                                            _slate,
+                                            () => model.settings(context),
+                                            dot: model.updates.offer != null,
+                                          ),
+                                        ),
+                                      ],
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                            ],
+                            ),
+                          )
+                        : LayoutBuilder(
+                            builder: (context, constraints) {
+                              void save() => _columns.save(model.library);
+                              return Row(
+                                children: [
+                                  SizedBox(
+                                    key: const ValueKey('侧栏'),
+                                    width: _columns.side,
+                                    child: _columns.rail
+                                        ? rail(pending)
+                                        : side(pending),
+                                  ),
+                                  _columnHandle(
+                                    const ValueKey('侧栏分隔线'),
+                                    line: false,
+                                    onStart: _columns.startSide,
+                                    onDrag: (dx) =>
+                                        setState(() => _columns.dragSide(dx)),
+                                    onEnd: save,
+                                  ),
+                                  if (!_columns.listHidden)
+                                    SizedBox(
+                                      key: const ValueKey('文案列表'),
+                                      width: _columns.list,
+                                      child: list(rows, item, false),
+                                    ),
+                                  _columnHandle(
+                                    const ValueKey('列表分隔线'),
+                                    onStart: _columns.startList,
+                                    onDrag: (dx) =>
+                                        setState(() => _columns.dragList(dx)),
+                                    onEnd: save,
+                                  ),
+                                  Expanded(child: page),
+                                ],
+                              );
+                            },
                           ),
-                        ),
-                      )
-                    : LayoutBuilder(
-                        builder: (context, constraints) {
-                          void save() => _columns.save(model.library);
-                          return Row(
-                            children: [
-                              SizedBox(
-                                key: const ValueKey('侧栏'),
-                                width: _columns.side,
-                                child: _columns.rail
-                                    ? rail(pending)
-                                    : side(pending),
-                              ),
-                              _columnHandle(
-                                const ValueKey('侧栏分隔线'),
-                                line: false,
-                                onStart: _columns.startSide,
-                                onDrag: (dx) =>
-                                    setState(() => _columns.dragSide(dx)),
-                                onEnd: save,
-                              ),
-                              if (!_columns.listHidden)
-                                SizedBox(
-                                  key: const ValueKey('文案列表'),
-                                  width: _columns.list,
-                                  child: list(rows, item, false),
-                                ),
-                              _columnHandle(
-                                const ValueKey('列表分隔线'),
-                                onStart: _columns.startList,
-                                onDrag: (dx) =>
-                                    setState(() => _columns.dragList(dx)),
-                                onEnd: save,
-                              ),
-                              Expanded(child: page),
-                            ],
-                          );
-                        },
-                      ),
+                  ),
+                ),
               ),
             ),
           );
