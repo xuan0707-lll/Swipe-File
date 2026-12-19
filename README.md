@@ -1,60 +1,90 @@
 # 灵感库 · Swipe File
 
-灵感库将抖音、小红书和哔哩哔哩的作品整理为可搜索、可编辑的本地 Markdown 文案。手机可以离线收藏，电脑负责提取字幕、转写语音，并按需生成概要和大纲。
+灵感库是一款本地运行的内容收藏与文案管理工具，支持将抖音、小红书、哔哩哔哩的视频及图文内容转换为可编辑、可检索的 Markdown 文档。
+
+通过手机、电脑或浏览器收藏作品后，灵感库会自动提取发布信息、识别图片文字或转写视频语音，并根据需要生成内容概要、大纲及画面描述。手机与电脑之间通过局域网同步，文案及附件分别保存在本地设备中。
+
+支持 macOS、Windows、iOS 和 Android。
+
+## 功能概览
+
+- **快捷收藏**　通过系统快捷键、手机控制中心或分享菜单收藏作品。
+- **网页收藏**　在支持的网站中直接按快捷键收藏当前作品，无需复制链接。
+- **历史收藏导入**　读取平台收藏夹，支持全部导入、关键词筛选和指定作品导入。
+- **视频转写**　优先提取视频字幕，无可用字幕时通过本地语音模型转写。
+- **图文识别**　提取发布文案，并按照图片顺序识别其中的文字。
+- **概要与大纲**　根据正文自动生成内容概要及结构大纲。
+- **画面识别**　分析视频中的场景、构图、色彩及画面变化。
+- **文案管理**　支持全文搜索、编辑、插图、备注、星标收藏及多级文件夹。
+- **多设备同步**　支持手机与电脑之间同步文案、附件及待处理链接。
+- **AI 工具接入**　支持其他具有本地文件读取能力的 AI 工具访问文案库。
+
+视频转写支持抖音、小红书和哔哩哔哩，逐图文字识别适用于小红书图文作品。
 
 **[下载 Mac 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Mac-arm64-0.4.6.zip)　·　[下载 Windows 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Windows-x64-0.4.6.zip)　·　[下载安卓 APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Android-0.4.6.apk)　·　[iPhone 安装指南](INSTALL.md#首次安装)**
 
 [0.4.6 公开预览版](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)　·　[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Guide-0.4.6.html)　·　[更新说明](CHANGELOG.md)
 
 <p align="center">
-  <a href="docs/images/mac-library.png"><img src="docs/images/mac-library.png" width="960" alt="Mac 上的灵感库，左侧按来源和文件夹筛选，中间选择作品，右侧查看我萱布发布的《指着屏幕 跟 AI 说话》及原封面"></a>
+  <a href="docs/images/mac-library.png"><img src="docs/images/mac-library.png" width="960" alt="Mac 文案库中的抖音作品详情，右侧显示原封面、标题、发布文案与原视频链接"></a>
 </p>
 
-## 从一条视频到一篇文案
+## 收藏与转写
 
-以「我萱布」发布的《指着屏幕 跟 AI 说话》为例。打开文案即可查看原视频封面、发布标题和配文，点击来源链接可回到原作。向下滚动，能看到视频里说了什么，以及整理出的五条要点。
+保持电脑端运行，在 Chrome 中使用已连接的[浏览器扩展](docs/使用说明.md#安装浏览器扩展)，按 **Ctrl + Shift + Y** 即可收藏当前作品。网页显示“已加入待处理”后，可继续浏览当前页面。
+
+<p align="center">
+  <a href="docs/images/extension-hotkey.png"><img src="docs/images/extension-hotkey.png" width="940" alt="在 Chrome 的作品页直接按 Ctrl + Shift + Y，扩展显示“已加入待处理”"></a>
+</p>
+
+未安装扩展时，先复制作品链接，再使用[电脑全局快捷键](docs/使用说明.md#全局快捷键收藏)。Mac 默认使用 **Control + Option + V**，Windows 默认使用 **Ctrl + Alt + 空格**。
+
+<details>
+<summary>查看 Mac 全局快捷键和屏幕顶部的入队提示</summary>
+
+<p align="center">
+  <a href="docs/images/mac-hotkey.png"><img src="docs/images/mac-hotkey.png" width="940" alt="Chrome 中播放抖音视频，复制链接后按 Control + Option + V，屏幕顶部显示“已入库，正在排队”"></a>
+</p>
+
+</details>
+
+打开“全部文案”，点击作品标题即可查看原封面、发布信息和转写正文。向下滚动可查看已生成的概要与大纲。
 
 <p align="center">
   <a href="docs/images/mac-transcript.png"><img src="docs/images/mac-transcript.png" width="716" alt="同一篇文案中的视频转写、概要和五条大纲，截取自 Mac 的两个滚动位置"></a>
 </p>
 
-点击右上角的 **复制文案**，即可复制转写正文。如需同时保留来源、标题和个人备注，请在「…」中选择 **复制完整 Markdown**。
-
-## 开始使用
-
-选择与设备匹配的安装包。Mac 版适用于 Apple 芯片，Windows 版适用于 x64 电脑。手机端与电脑配合使用，首次安装 iPhone 个人测试版需在自己的电脑上完成签名。安装前请阅读[系统要求与使用限制](INSTALL.md#选择安装包)。
-
-**在电脑上收藏**　Apple 芯片 Mac 和 Windows x64 可独立使用。点击文案列表右上角的写作图标，选择「收藏链接」，粘贴分享文字后点击「收藏」。[待处理](docs/使用说明.md#电脑端)显示处理进度。转写完成后，文案会自动出现在「全部文案」列表中，点击标题即可阅读。
-
-**在网页上收藏**　连接 [Chrome 扩展](docs/使用说明.md#浏览器扩展)后，打开作品详情页，按 **Ctrl + Shift + Y** 即可收藏当前作品，无需复制链接。在平台收藏夹中还可以[选取部分作品或导入全部已读取的作品](docs/使用说明.md#历史收藏)。
-
-**在手机上收藏**　[安卓](docs/使用说明.md#安卓手机)支持系统分享和快捷设置。[iPhone](docs/使用说明.md#iphone) 个人测试版需要签名，配对 Mac 后可添加后台收藏快捷指令。电脑休眠时，链接保存在手机「待处理」中。恢复连接后打开手机端同步，电脑会逐条处理并将结果传回手机。
+手机与电脑[配对](docs/使用说明.md#连接手机与电脑)后，可在手机上查看文案。电脑休眠时，手机先将链接保存在“待处理”中，恢复连接后再提交至电脑。
 
 <p align="center">
   <a href="docs/images/mobile-article.png"><img src="docs/images/mobile-article.png" width="672" alt="同一篇视频文案在 iPhone 布局中的作品信息和安卓模拟器上的视频转写，右上角可复制正文"></a>
 </p>
 
-浏览器扩展已随桌面端提供。需要单独安装时，可[下载扩展 ZIP](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Browser-0.4.6.zip) 并按[首次连接说明](browser/README.md#首次连接)加载。
+## 使用说明
 
-## 文案存放在哪里
+[下载与安装](docs/使用说明.md#01-下载与安装)　·　[首次使用](docs/使用说明.md#02-首次使用)　·　[收藏作品](docs/使用说明.md#03-收藏作品)　·　[浏览器扩展与历史收藏导入](docs/使用说明.md#04-浏览器扩展与历史收藏导入)
 
-电脑和手机分别保留本地副本。桌面端「设置 → 文案管理 → 打开文案文件夹」可直接查看 Markdown 文件和附件。[设备配对](docs/使用说明.md#扫码配对)后，双方通过局域网同步整个文案库。请另行[备份文案和附件](docs/使用说明.md#编辑与备份)。
+[转写与任务管理](docs/使用说明.md#05-转写与任务管理)　·　[阅读与编辑文案](docs/使用说明.md#06-阅读与编辑文案)　·　[分类与收藏管理](docs/使用说明.md#07-分类与收藏管理)　·　[概要与画面识别](docs/使用说明.md#08-概要与画面识别)
 
-读取作品需要联网，转写和整理在电脑本地完成。封面、标题和正文以平台可提供的内容为准，仅处理有权使用的作品。无法读取字幕或音轨时，请在[待处理](docs/使用说明.md#常见问题)查看原因。
+[连接其他 AI 工具](docs/使用说明.md#09-连接其他-ai-工具)　·　[数据存储与备份](docs/使用说明.md#10-数据存储与备份)　·　[软件更新与使用限制](docs/使用说明.md#11-软件更新与使用限制)
+
+[完整图文使用说明](docs/使用说明.md)　·　[安装与配对指南](INSTALL.md)　·　[浏览器扩展](browser/README.md)　·　[常见问题](docs/使用说明.md#常见问题)
+
+仅处理有权访问和使用的作品。封面、标题和正文以平台可提供的内容为准。
 
 <details>
 <summary><strong>安装空间与运行内存</strong></summary>
 
 各平台安装包大小见[下载页](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)。整理已有文案无需安装模型。Apple 芯片 Mac 上，应用、语音转写模型及依赖合计约 2.29 GB，另装概要和画面识别所需模型后合计约 5.48 GB。请为安装工具、独立 Python、临时下载和附件预留空间，原有运行环境会保留。
 
-使用含 11 篇示例及指南的临时库实测，Mac 空闲内存中位数约 128 MiB。处理约 36 秒的合成中文语音并生成概要时，应用与处理进程合计峰值约 2.84 GiB，任务结束后回到约 128 MiB。实际用量取决于模型、作品和设备。
+使用含 11 篇示例及指南的临时库实测，Mac 版应用空闲时占用的内存中位数约 128 MiB。处理约 36 秒的合成中文语音并生成概要时，应用与处理进程合计峰值约 2.84 GiB，任务结束后回到约 128 MiB。实际用量取决于模型、作品和设备。
 
 </details>
 
 <details>
 <summary><strong>平台支持与验证范围</strong></summary>
 
-[Mac 预览版](tool/mac/README.md)含媒体处理工具和独立 Python，尚未公证。Windows 预览包内置[本地处理程序](worker/README.md)，[Windows 测试机](https://github.com/xuan0707-lll/inspiration-next/actions/runs/50507067136)使用内置示例展示界面。[安卓](app/android/README.md)配图来自 Android 16 模拟器，iPhone 配图由应用实际界面按手机尺寸渲染。
+[Mac 预览版](tool/mac/README.md)含媒体处理工具和独立 Python，尚未公证。Windows 预览包内置[本地处理程序](worker/README.md)，[Windows 测试机](https://github.com/xuan0707-lll/inspiration-next/actions/runs/50507067136)使用内置示例展示界面。[安卓](app/android/README.md)配图来自 Android 16 模拟器，iPhone 配图由应用实际界面按手机尺寸渲染。Chrome 配图在作品播放页演示扩展的成功提示。全局快捷键图将播放页截图与 Mac 实际入队提示合并展示。
 
 [iOS](app/ios/README.md) 个人测试版仅供本人设备使用，未在 App Store 上架。免费个人签名通常有效 7 天，使用前请阅读[账户、签名和续签说明](INSTALL.md#首次安装)。签名不授予平台内容访问权，相关规则见 [Apple 开发者账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account/) 和 [App 审核指南第 5.2 节](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
 

@@ -50,6 +50,13 @@ class OfflineManualTest(unittest.TestCase):
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(data.encode('utf-8') if isinstance(data, str) else data)
 
+    def test_keyboard_shortcuts_keep_version_label(self):
+        self.write('README.md', '# 项目介绍\n\n按 **Ctrl + Shift + Y** 收藏当前作品。')
+        page = html.fromstring(manual.render())
+        self.assertIn('1.2.3 · 构建 45', page.findtext('.//title'))
+        self.assertIn('1.2.3 · 构建 45', page.findtext('.//header//small'))
+        self.assertEqual(page.xpath('//strong[@class="shortcut"]/text()'), ['Ctrl + Shift + Y'])
+
     def test_sections_images_and_local_navigation(self):
         page = html.fromstring(manual.render())
         self.assertEqual(len(page.xpath('//section')), len(manual.PAGES))

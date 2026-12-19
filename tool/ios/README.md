@@ -55,10 +55,10 @@ python3 -B tool/ios/distribution.py --check "$IPA_PATH" --team "$APPLE_TEAM_ID"
 
 打开 `app/ios/Runner.xcworkspace`，在 Runner 和 InspirationControl 的 Signing & Capabilities 中选择同一个团队并启用自动签名。控制中心的扩展使用主应用标识加 `.Control`，与主应用共用 Flutter 的版本号和构建号。扩展只负责展示按钮和请求主应用前台处理，无需额外的 App Group 或推送权限。保持 Flutter 在 PATH 中，并在 app 目录运行 `flutter pub get` 和 `flutter build ios --release --config-only --no-codesign`。
 
-在 Xcode 27 和 iOS 27 或更高版本上，Mac 与 iPhone 连接同一 Wi-Fi 后，可在 Device Hub 的「+」中选择 Pair Nearby Device，按提示在 iPhone 的「设置 → 隐私与安全 → 开发者模式」中操作。开启后会降低设备的部分安全保护，需要重启、解锁并再次确认。按照屏幕提示核对目标设备，完成配对和信任。也可以用支持数据传输的线缆完成配对。详见苹果的[设备配对指南](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub)和[开发者模式说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。
+在 Xcode 27 和 iOS 27 或更高版本上，Mac 与 iPhone 连接同一 Wi-Fi 后，可在 Device Hub 的“+”中选择 Pair Nearby Device，按提示在 iPhone 的“设置” > “隐私与安全” > “开发者模式”中操作。开启后会降低设备的部分安全保护，需要重启、解锁并再次确认。按照屏幕提示核对目标设备，完成配对和信任。也可以用支持数据传输的线缆完成配对。详见苹果的[设备配对指南](https://developer.apple.com/documentation/xcode/managing-your-simulated-and-physical-devices-in-device-hub)和[开发者模式说明](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)。
 
 在项目根目录运行 `python3 tool/ios/device.py` 只核对连接。获准试装后才使用 `python3 tool/ios/device.py --install`。后者会把 Xcode 当前唯一可用的 iPhone 注册至工程指定的开发团队，向苹果申请签名所需的资源并构建 Release 版。脚本核对签名、快捷指令和描述文件中的目标设备，再安装到同一台手机并请求启动。不会上传 App Store Connect。签名产物保留在本机的 `dist/ios/personal-*` 中，含有设备专属的开发描述文件，请勿分发。
 
 设备已在个人团队注册且 Xcode 已取得描述文件时，如果构建在等待真机准备的阶段超时，可通过 `python3 tool/ios/device.py --install --generic` 使用通用 iOS 目标编译。安装前依然会核对签名和设备，安装和启动仍然使用 Xcode 的真机服务。遇到开发镜像挂载错误时，已签名的包会保留在本机，应以手机返回的安装记录为准。
 
-可用 `python3 -B tool/ios/test_device.py` 离线检查设备选择逻辑。Xcode 配对只用于开发试装，安装后还需要在新版「灵感库」中单独配对来发送链接。
+可用 `python3 -B tool/ios/test_device.py` 离线检查设备选择逻辑。Xcode 配对只用于开发试装，安装后还需要在新版“灵感库”中单独配对来发送链接。

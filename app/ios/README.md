@@ -4,7 +4,7 @@
 
 ## 第一次使用
 
-先在电脑端打开新版「设备与设置」，点「生成配对码」。两端接入可相互访问的局域网后，在手机 App 的「设置」中选择「扫码配对」，根据系统提示允许相机和本地网络访问。如果手机不支持系统扫码或不方便授权相机，可以从自己的电脑复制一次性配对码，在手机选择「输入配对码」。配对码两分钟内有效，请勿分享。配对会同步两端新版库中的全部文案，请确认是自己的设备。
+先在电脑端打开“设置” > “设备连接”，点“生成配对码”。两端接入可相互访问的局域网后，在手机端“设置” > “连接电脑”中选择“扫码配对”，根据系统提示允许相机和本地网络访问。如果手机不支持系统扫码或不方便授权相机，可以从自己的电脑复制一次性配对码，在手机选择“输入配对码”。配对码两分钟内有效，请勿分享。配对会同步两端文案库中的全部文案，请确认是自己的设备。
 
 ## 控制中心一键收藏
 
@@ -12,9 +12,9 @@
 
 ### 留在当前页面收藏
 
-从 iPhone 的「设置 → 从控制中心收藏」或首次使用引导中选择「添加后台收藏快捷指令」。首次生成需要已配对的 Mac 运行新版灵感库并联网。系统显示导入预览后，请确认添加。若系统无法直接接收文件，请选择「快捷指令」打开，或将文件存入「文件」后打开。系统接收文件不代表用户已完成添加。
+从 iPhone 的“设置” > “从控制中心收藏”或首次使用引导中选择“添加后台收藏快捷指令”。首次生成需要已配对的 Mac 运行新版灵感库并联网。系统显示导入预览后，请确认添加。若系统无法直接接收文件，请选择“快捷指令”打开，或将文件存入“文件”后打开。系统接收文件不代表用户已完成添加。
 
-在 iOS 18 及以上版本，按[苹果的控制中心说明](https://support.apple.com/zh-cn/guide/shortcuts/apd06a9201d4/ios)添加「快捷指令」控件，并选取导入的「灵感库」。系统的「获取剪贴板」动作将分享文本交给 `SaveAndSendInspirationIntent`。该动作在后台执行，保存完成后返回，不主动打开应用。已有快捷指令仍可继续使用。
+在 iOS 18 及以上版本，按[苹果的控制中心说明](https://support.apple.com/zh-cn/guide/shortcuts/apd06a9201d4/ios)添加“快捷指令”控件，并选取导入的“灵感库”。系统的“获取剪贴板”动作将分享文本交给 `SaveAndSendInspirationIntent`。该动作在后台执行，保存完成后返回，不主动打开应用。已有快捷指令仍可继续使用。
 
 应用仅在用户发起添加时，才会按安装标识经已配对的加密通道请求模板。个人签名版本可能带团队后缀。Mac 根据主包标识及团队标识生成固定的两个动作，调用 [shortcuts sign --mode anyone](https://support.apple.com/zh-cn/guide/shortcuts-mac/apd455c82f02/mac) 交由 Apple 验证。模板不含剪贴板、登录凭据和文案。手机在应用私有目录按安装标识缓存返回文件，控制中心上运行收藏时不依赖签名服务。
 
@@ -22,9 +22,9 @@ Windows 暂不支持调用系统签名工具。使用 Windows 安装测试版时
 
 ### 用应用自带的魔法棒按钮
 
-iOS 18 及以上可在控制中心长按空白处，点「添加控制」，搜索「灵感库」并选择带魔法棒的按钮。将控件拉宽即可显示名称。点按时系统会打开灵感库，应用进入前台后读取这一次复制的链接并自动保存，应用内提示约两秒后消失，点一下屏幕也能立即收起。如果 iOS 询问是否允许粘贴，请按需授权。普通打开应用时不会读取剪贴板。
+iOS 18 及以上可在控制中心长按空白处，点“添加控制”，搜索“灵感库”并选择带魔法棒的按钮。将控件拉宽即可显示名称。点按时系统会打开灵感库，应用进入前台后读取这一次复制的链接并自动保存，应用内提示约两秒后消失，点一下屏幕也能立即收起。如果 iOS 询问是否允许粘贴，请按需授权。普通打开应用时不会读取剪贴板。
 
-这两个入口有不同的系统限制。[原生控制中心按钮](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system)可以显示定制符号，而「快捷指令」控件的图标由系统管理。苹果的 [RunSystemShortcutIntent](https://developer.apple.com/documentation/appintents/runsystemshortcutintent) 仅适用于普通小组件中的 SwiftUI Button，不能用它让原生控制中心按钮在后台调用已有快捷指令。
+这两个入口有不同的系统限制。[原生控制中心按钮](https://developer.apple.com/documentation/widgetkit/creating-controls-to-perform-actions-across-the-system)可以显示定制符号，而“快捷指令”控件的图标由系统管理。苹果的 [RunSystemShortcutIntent](https://developer.apple.com/documentation/appintents/runsystemshortcutintent) 仅适用于普通小组件中的 SwiftUI Button，不能用它让原生控制中心按钮在后台调用已有快捷指令。
 
 ### 怎样读懂入库状态
 
@@ -38,14 +38,14 @@ iOS 18 及以上可在控制中心长按空白处，点「添加控制」，搜�
 
 如果想在接入家里的 Wi-Fi 时主动提交，可以在“快捷指令 → 自动化”中创建个人自动化，选择“无线局域网”，指定对应网络并运行“同步待处理收藏”。系统提供“立即运行”时可以打开它。
 
-这条自动化只在接入该网络时触发。Mac 当时还在睡眠、手机重启后尚未解锁、本地网络权限未授予，或者系统暂缓执行时，都可能没能提交。桌面端地址变更后也可能需要打开 App，让 Bonjour 重新发现电脑。稍后可再次运行同步动作，或打开 App 使用「立即同步」。手机 App 打开后才会取回生成的 Markdown 正文。有关条件可查阅苹果的[无线局域网自动化说明](https://support.apple.com/zh-cn/guide/shortcuts/apde31e9638b/ios)及[本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)。
+这条自动化只在接入该网络时触发。Mac 当时还在睡眠、手机重启后尚未解锁、本地网络权限未授予，或者系统暂缓执行时，都可能没能提交。桌面端地址变更后也可能需要打开 App，让 Bonjour 重新发现电脑。稍后可再次运行同步动作，或打开 App 使用“立即同步”。手机 App 打开后才会取回生成的 Markdown 正文。有关条件可查阅苹果的[无线局域网自动化说明](https://support.apple.com/zh-cn/guide/shortcuts/apde31e9638b/ios)及[本地网络权限说明](https://developer.apple.com/documentation/technotes/tn3179-understanding-local-network-privacy)。
 
 ## 文件和凭据
 
 - “灵感库”（原“收藏并发送到电脑”）和“收藏到灵感库”把每条分享原子写入本地 `Library/Application Support/Inbox/<id>.json`，核对读回的内容后才通知手机应用。原始剪贴板中与分享无关的文字不会写入文件。“灵感库”会先投递当前链接，再用短时间补交至多 8 条积压的收藏。
 - “同步待处理收藏”读取本机钥匙串中的凭据，按已保存的证书指纹验证电脑，只向 `/sync` 发送 `submit` 消息。它不上传视频、不回传正文。每次最多提交 25 条，约十秒后停止发起新请求。只有电脑明确返回相同编号和有效状态时，才会在同级 `InboxReceipts` 写入回执。同步会保留收件箱原件，重复发送由电脑按编号去重。电脑确认接收不代表转写已经成功。
 - 在手机上删除待处理收藏后，收件箱原件会移至“回收站”中的“待处理”目录。快捷指令在批量同步时会跳过已移走的条目，已发往电脑的请求无法撤回。
-- Flutter 通过 `inspiration.native` 的 `support`、`documents` 获取系统目录。完整 Markdown 文案位于「文件 → 我的 iPhone → 灵感库 → 文案库」，私有队列和数据库保留在 Application Support。钥匙串条目使用 `AfterFirstUnlockThisDeviceOnly` 且关闭同步，不随 Markdown 文件共享。
+- Flutter 通过 `inspiration.native` 的 `support`、`documents` 获取系统目录。完整 Markdown 文案位于“文件” > “我的 iPhone” > “灵感库” > “文案库”，私有队列和数据库保留在 Application Support。钥匙串条目使用 `AfterFirstUnlockThisDeviceOnly` 且关闭同步，不随 Markdown 文件共享。
 - 配对完成后，手机后台只使用已有凭据和地址，不自行查找或信任陌生设备。若怀疑凭据泄露，需在电脑端解除配对。仅在手机删除凭据不会撤销电脑端授权。
 
 ## 验证范围

@@ -51,8 +51,8 @@ header a:hover,nav a:hover{text-decoration:none}
 header img{height:39px;width:39px;object-fit:contain}
 header span{color:var(--sub);font-size:14px;border-left:1px solid var(--line);padding-left:15px;line-height:1.25}
 header small{margin-left:auto;color:var(--sub);font-size:13px;letter-spacing:.02em}
-.wrap{align-items:flex-start;gap:58px}
-nav{position:sticky;top:65px;width:206px;flex-shrink:0;max-height:calc(100vh - 66px);padding:32px 16px 48px 0;overflow:auto;scrollbar-width:thin}
+.wrap{align-items:flex-start;gap:28px}
+nav{position:sticky;top:65px;width:236px;flex-shrink:0;max-height:calc(100vh - 66px);padding:32px 16px 48px 0;overflow:auto;scrollbar-width:thin}
 nav a,nav b{display:block;line-height:1.45;color:#455368;border-radius:7px;font-size:14px;padding:7px 12px;margin:2px 0}
 nav a:hover{background:var(--muted)}
 nav a:focus{background:var(--hi);color:var(--blue);font-weight:600}
@@ -69,7 +69,8 @@ section[data-section="guide"]>h1+p{color:var(--sub);font-size:16px}
 section+section{margin-top:70px;border-top:3px solid var(--line);padding-top:8px}
 p,ol{margin:13px 0 17px}
 strong{font-weight:640}
-ol{padding-left:1.5em}li{margin:9px 0}li::marker{color:var(--blue);font-weight:600}
+strong.shortcut{white-space:nowrap}
+ol,ul{padding-left:1.5em}li{margin:9px 0}li::marker{color:var(--blue);font-weight:600}
 .plate{margin:22px auto 26px;text-align:center;line-height:0;scroll-margin-top:82px}
 .plate .expand{display:inline-block;max-width:100%;cursor:zoom-in}
 .plate img{max-width:100%;height:auto;display:block;border-radius:13px}
@@ -80,7 +81,7 @@ details{margin:15px 0 20px;padding:11px 17px;background:var(--muted);border:1px 
 summary{cursor:pointer;font-weight:550;color:var(--blue);font-size:15px}
 hr{border:0;border-top:1px solid var(--line);margin:36px 0 20px}
 hr+p{font-size:14px;color:var(--sub)}
-@media(max-width:940px){.wrap{gap:25px}nav{width:172px}header>div,.wrap{padding:0 26px}}
+@media(max-width:940px){.wrap{gap:25px}nav{width:223px}header>div,.wrap{padding:0 26px}}
 @media(max-width:748px){
 body{font-size:16px;line-height:1.76}header>div,.wrap{padding:0 19px}header>div{height:55px;gap:9px}
 header a{font-size:17px;gap:4px}header img{width:32px;height:32px}header span{padding-left:9px;font-size:13px}header small{display:none}
@@ -227,6 +228,9 @@ def render():
             extensions=['tables', 'fenced_code', 'sane_lists', 'md_in_html'])
         page = html.fragment_fromstring(content, create_parent='section')
         page.set('data-section', prefix)
+        for keys in page.xpath('.//strong'):
+            if keys.text_content().startswith(('Ctrl + ', 'Control + ')):
+                keys.classes.add('shortcut')
         if prefix == 'install':
             nav.append('<b>其他说明</b>')
         nav.append(nav_link(prefix, LABELS[prefix]))

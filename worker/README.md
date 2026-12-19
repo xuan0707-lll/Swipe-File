@@ -12,7 +12,7 @@ python3 -B -m unittest discover -s worker/tests -v
 默认样本是虚构的内嵌字幕。可在命令行指定 `--fixture worker/fixtures/subtitles.json`。样本内容只读取文本元数据和内嵌字幕，忽略外部网址、图片和媒体。来自手机的数据不能选择样本或传入本机路径。
 
 - 输入包含 `url` 和可选 `note`，其中 `url` 是手机从分享文字提取出的 HTTPS 单条作品链接。支持抖音、B 站、小红书的常见分享路径和短链。
-- 成功返回 `{"status":"ready","title":"…","markdown":"…"}`。文档前置属性使用 YAML 兼容的 JSON 标量，标题不在正文重复。口播或图文正文从二级标题「视频文案转写」或「图片文字（OCR）」起算。
+- 成功返回 `{"status":"ready","title":"…","markdown":"…"}`。文档前置属性使用 YAML 兼容的 JSON 标量，标题不在正文重复。口播或图文正文从二级标题“视频文案转写”或“图片文字（OCR）”起算。
 - 处理失败返回 `{"status":"retry","message":"…"}`。应用应区分已接收和已生成，失败时保留原始记录。无效 URL、缺少依赖、平台限制等不会因为重复请求自动解决。调用方应限制重试次数。
 - 正常响应与可重试响应的进程退出码均为零，非零退出码、超时或不合法的 JSON 都需要由调用方单独处理。
 
@@ -36,7 +36,7 @@ uv venv --python 3.13 .runtime/analysis
 uv pip install --python .runtime/analysis/bin/python --only-binary :all: -r worker/analysis-requirements.txt
 ~~~
 
-封面转为 JPEG 后在进程输出的可选字段 `cover` 中按 Base64 编码返回。文案库存图时校验内容散列与 Markdown 引用。只有桌面端的「补齐画面与资料」会传入 `--enrich` 和当前正文。手机端无法向子进程指定文件路径。
+封面转为 JPEG 后在进程输出的可选字段 `cover` 中按 Base64 编码返回。文案库存图时校验内容散列与 Markdown 引用。只有桌面端的“补齐画面与资料”会传入 `--enrich` 和当前正文。手机端无法向子进程指定文件路径。
 
 ### Mac 合成语音验收
 
@@ -69,15 +69,15 @@ Windows CI（`.github/workflows/windows-worker.yml`）按清单真实下载工�
 
 ### Windows 概要大纲与画面识别
 
-Windows 上 `INSPIRATION_TEXT_MODEL` 和 `INSPIRATION_VISION_MODEL` 指向 GGUF 文件，未设置时自动使用 runtime 中已校验的 Qwen3-1.7B 和 Qwen3-VL-2B。概要大纲与 Mac 共用 `material.py` 的提示词、JSON 与逐行两种格式、数字核对和抄原文检查，只是把生成交给 `llama-completion.exe`：消息按 Qwen3 对话模板（关闭思考）写入 UTF-8 提示文件，贪心解码，最多 1200 个词元。模型失败或输出不合规时不写概要和大纲，单独重试时报「本地模型没有生成完整的概要和大纲」，不会改用原文摘录。正文和用户批注中的 `<|`、`<__media__>` 会被拆开，不能结束对话轮次或插入图片。
+Windows 上 `INSPIRATION_TEXT_MODEL` 和 `INSPIRATION_VISION_MODEL` 指向 GGUF 文件，未设置时自动使用 runtime 中已校验的 Qwen3-1.7B 和 Qwen3-VL-2B。概要大纲与 Mac 共用 `material.py` 的提示词、JSON 与逐行两种格式、数字核对和抄原文检查，只是把生成交给 `llama-completion.exe`：消息按 Qwen3 对话模板（关闭思考）写入 UTF-8 提示文件，贪心解码，最多 1200 个词元。模型失败或输出不合规时不写概要和大纲，单独重试时报“本地模型没有生成完整的概要和大纲”，不会改用原文摘录。正文和用户批注中的 `<|`、`<__media__>` 会被拆开，不能结束对话轮次或插入图片。
 
-画面识别调用 `llama-mtmd-cli.exe`，传入同目录下的 `mmproj-<模型名>-*.gguf`、按时间排列的帧和同样的中文提示，最多 650 个词元。生成达到上限时视为未完成，与 Mac 一样改用一半的帧再试一次。输出写入「画面参考」小节，格式与 Mac 相同。
+画面识别调用 `llama-mtmd-cli.exe`，传入同目录下的 `mmproj-<模型名>-*.gguf`、按时间排列的帧和同样的中文提示，最多 650 个词元。生成达到上限时视为未完成，与 Mac 一样改用一半的帧再试一次。输出写入“画面参考”小节，格式与 Mac 相同。
 
 ### Windows 图文识字
 
 小红书图文和封面文字在 Windows 上由 `windows_ocr.ps1` 调用系统的 Windows.Media.Ocr（Windows PowerShell 5.1，WinRT）识别，语言为中文（简体）。脚本只接收工作程序自己写入的临时图片路径，以 `-NoProfile -NonInteractive -File` 运行，不经过 shell。每张图输出识别出的各行文字及字高占图高的比例，非 ASCII 字符一律转义，与控制台代码页无关。超过引擎尺寸上限的图片先等比缩小。
 
-`windows_ocr.py` 去掉系统在汉字之间插入的空格，保留英文单词间的空格。图文按张写入「图片文字（OCR）」，任一张读不出时整条保留待重试；封面标题沿用 `read_frames.swift --headline` 的规则：字高至少 3.5%、不以 @ 开头、不超过 60 字，并只保留不低于最大字高 54% 的前 5 行。系统没有安装中文 OCR 语言时提示用户到「时间和语言 > 语言和区域」添加中文（简体）。管理员也可以运行 `Add-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0'`。
+`windows_ocr.py` 去掉系统在汉字之间插入的空格，保留英文单词间的空格。图文按张写入“图片文字（OCR）”，任一张读不出时整条保留待重试；封面标题沿用 `read_frames.swift --headline` 的规则：字高至少 3.5%、不以 @ 开头、不超过 60 字，并只保留不低于最大字高 54% 的前 5 行。系统没有安装中文 OCR 语言时提示用户到“时间和语言” > “语言和区域”添加中文（简体）。管理员也可以运行 `Add-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0'`。
 
 ### Windows 本机转写
 
