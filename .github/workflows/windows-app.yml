@@ -3,13 +3,14 @@ name: windows-app
 on:
   workflow_dispatch:
     inputs:
-      app_only:
-        description: 'Skip the separate signing build when only testing portable packaging'
-        type: boolean
-        default: false
+      scope:
+        description: 'Select Windows verification scope'
+        type: choice
+        options: [all, app, native]
+        default: all
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.app_only }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.scope }}
   cancel-in-progress: true
 
 permissions:
@@ -25,7 +26,7 @@ env:
 
 jobs:
   signer:
-    if: github.event_name == 'workflow_dispatch' && !inputs.app_only
+    if: github.event_name == 'workflow_dispatch' && inputs.scope == 'all'
     runs-on: windows-2025
     timeout-minutes: 45
     defaults:
@@ -50,7 +51,29 @@ jobs:
           cargo test --release --locked -p sidelight-cli --bin sidelight-cli swipe_login
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           Write-Host "DPAPI encrypted account, private key, scope and corruption checks passed"
+  image-reader:
+    runs-on: windows-2025
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Windows local and cloud image boundary checks
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+          $tests = New-Item -Type Directory -Path "$env:RUNNER_TEMP\images test"
+          [IO.File]::WriteAllBytes("$tests\本地 同步图片.png", [byte[]](1,2,3))
+          $file = [IO.File]::Create("$tests\too-big.jpg")
+          $file.SetLength(8388609)
+          $file.Dispose()
+          $compile = "call `"$vs\Common7\Tools\VsDevCmd.bat`" -arch=x64 && cl /nologo /EHsc /utf-8 /std:c++17 tool\windows\check_local_image.cpp"
+          Set-Content -Path build-test.cmd -Value $compile -Encoding ascii
+          cmd.exe /c build-test.cmd
+          if ($LASTEXITCODE) { exit 1 }
+          .\check_local_image.exe $tests.FullName
   windows:
+    if: inputs.scope != 'native'
     runs-on: windows-2025
     timeout-minutes: 60
     defaults:
