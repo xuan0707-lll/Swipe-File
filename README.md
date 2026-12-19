@@ -1,100 +1,71 @@
 # 灵感库 · Swipe File
 
-> **安卓手机和只用电脑的用户可以直接跳过续签。** 只有在 iPhone 上用免费个人签名安装测试版，才需要按下文的七天周期续签。
+灵感库将抖音、小红书和哔哩哔哩的作品整理为可搜索、可编辑的本地 Markdown 文案。手机可以离线收藏，电脑负责提取字幕、转写语音，并按需生成概要和大纲。
 
-**当前提供 0.4.6 源码和图文教程，安装包暂未发布。** GitHub 的「Code → Download ZIP」下载的是源码，不能直接安装。
+**[下载 Mac 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Mac-arm64-0.4.6.zip)　·　[下载 Windows 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Windows-x64-0.4.6.zip)　·　[下载安卓 APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Android-0.4.6.apk)　·　[iPhone 安装指南](INSTALL.md#首次安装)**
 
-刷到一段值得留的采访，先把链接存到手机。回到电脑前，灵感库可以将能读取的字幕或音频整理成可编辑的 Markdown 文案。想回头找一句话，在自己的文案库里搜就行。
+[0.4.6 公开预览版](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)　·　[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Guide-0.4.6.html)　·　[更新说明](CHANGELOG.md)
 
-**[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[更新说明](CHANGELOG.md)**
+<p align="center">
+  <a href="docs/images/mac-library.png"><img src="docs/images/mac-library.png" width="960" alt="Mac 上的灵感库，左侧按来源和文件夹筛选，中间选择作品，右侧查看我萱布发布的《指着屏幕 跟 AI 说话》及原封面"></a>
+</p>
 
-![灵感库中的视频示例笔记](docs/images/mac-note.png)
+## 从一条视频到一篇文案
 
-## 按设备查看使用说明
+以「我萱布」发布的《指着屏幕 跟 AI 说话》为例。打开文案即可查看原视频封面、发布标题和配文，点击来源链接可回到原作。向下滚动，能看到视频里说了什么，以及整理出的五条要点。
 
-以下说明适用于已自行构建预览版的用户。只在电脑上使用时，可以跳过手机配对。开发者可直接查看[构建与测试步骤](#开发与检查)。
+<p align="center">
+  <a href="docs/images/mac-transcript.png"><img src="docs/images/mac-transcript.png" width="716" alt="同一篇文案中的视频转写、概要和五条大纲，截取自 Mac 的两个滚动位置"></a>
+</p>
 
-| 你在用的设备 | 从哪里开始 |
-| --- | --- |
-| Apple 芯片 Mac | 解压 Mac 版，打开灵感库，跟着[电脑端教程](docs/使用说明.md#电脑端)收藏第一条。 |
-| Windows | 有对应附件时完整解压 Windows 版，保留程序旁的文件夹。已在 GitHub 的 Windows Server 2025 测试机上验证启动和应用内更新。完整预览包包含 iPhone 个人签名组件，尚未在 Windows 上连接实体 iPhone。 |
-| 安卓手机搭配电脑 | 选择 APK 安装，打开手机“设置 → 连接电脑”[扫码配对](INSTALL.md#配对文案库)。 |
-| 已装好手机端的 iPhone | 可直接配对。用原安装方式维护签名，手机上还有未同步的收藏时请保留原应用。 |
-| 第一次用 iPhone 测试 | 先阅读[个人签名说明](INSTALL.md#首次安装)，用数据线连接手机，在[独立验证窗口](docs/使用说明.md#验证-apple-账户)登录。Mac 已通过数据线完成真机安装和自动续签。 |
-| 只有手机 | 已安装的手机端可收集链接、编辑文案。转写由电脑完成，iPhone 个人测试安装也需要电脑。 |
+点击右上角的 **复制文案**，即可复制转写正文。如需同时保留来源、标题和个人备注，请在「…」中选择 **复制完整 Markdown**。
 
-在网页看作品时，可以用[浏览器扩展](browser/README.md)按 **Ctrl + Shift + Y** 收藏当前作品。需要从收藏夹导入时，打开扩展，核对已经读到的数量，再选择全部或勾选部分。
+## 开始使用
 
-## 为什么提供 iPhone 个人测试安装
+选择与设备匹配的安装包。Mac 版适用于 Apple 芯片，Windows 版适用于 x64 电脑。手机端与电脑配合使用，首次安装 iPhone 个人测试版需在自己的电脑上完成签名。安装前请阅读[系统要求与使用限制](INSTALL.md#选择安装包)。
 
-灵感库希望让每个人都能够在自己的设备上使用完整的收藏与转写功能。由于苹果对应用分发的限制，以及第三方平台对内容访问和转换的授权要求，**我决定暂不在 App Store 上架。**
+**在电脑上收藏**　Apple 芯片 Mac 和 Windows x64 可独立使用。点击文案列表右上角的写作图标，选择「收藏链接」，粘贴分享文字后点击「收藏」。[待处理](docs/使用说明.md#电脑端)显示处理进度。转写完成后，文案会自动出现在「全部文案」列表中，点击标题即可阅读。
 
-个人签名仅用于自己的设备测试。签名不授予平台内容访问权，请只处理有权使用的内容。适用规则可查阅 [Apple 开发者账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account/) 和 [App 审核指南第 5.2 节](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
+**在网页上收藏**　连接 [Chrome 扩展](docs/使用说明.md#浏览器扩展)后，打开作品详情页，按 **Ctrl + Shift + Y** 即可收藏当前作品，无需复制链接。在平台收藏夹中还可以[选取部分作品或导入全部已读取的作品](docs/使用说明.md#历史收藏)。
 
-## 预览版说明
+**在手机上收藏**　[安卓](docs/使用说明.md#安卓手机)支持系统分享和快捷设置。[iPhone](docs/使用说明.md#iphone) 个人测试版需要签名，配对 Mac 后可添加后台收藏快捷指令。电脑休眠时，链接保存在手机「待处理」中。恢复连接后打开手机端同步，电脑会逐条处理并将结果传回手机。
 
-桌面和手机都使用本机文案库，新库首次打开时直接进入“使用指南”文件夹。“灵感入库”更名为“灵感库”后保留原有识别信息与存储路径。旧版存进文案库的指南属于可编辑的笔记，标题可能保留原名。
+<p align="center">
+  <a href="docs/images/mobile-article.png"><img src="docs/images/mobile-article.png" width="672" alt="同一篇视频文案在 iPhone 布局中的作品信息和安卓模拟器上的视频转写，右上角可复制正文"></a>
+</p>
 
-## 要预留多少空间
+浏览器扩展已随桌面端提供。需要单独安装时，可[下载扩展 ZIP](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Browser-0.4.6.zip) 并按[首次连接说明](browser/README.md#首次连接)加载。
 
-按本地构建结果估算，Mac 压缩包约 64 MB，解压后约 150 MB。Windows 压缩包约 42 MB，安卓 APK 约 61 MB。只整理已有文案时不用下载语音或视觉模型。按本次 Apple 芯片 Mac 测量，应用加上语音模型及其依赖约 **2.29 GB**，装齐语音、概要和画面识别约 **5.48 GB**。另外要给安装工具、独立 Python、临时下载和自己的文案附件留出空间。旧环境不会被自动删除。
+## 文案存放在哪里
 
-用含 11 篇指南的临时库测试 0.4.6，Mac 端空闲时的内存中位数约 128 MiB。处理约 36 秒的合成中文语音并生成概要时，应用与处理进程合计最高观测到约 2.84 GiB，任务结束后回到约 128 MiB。不同视频、模型和电脑的结果会有差异。
+电脑和手机分别保留本地副本。桌面端「设置 → 文案管理 → 打开文案文件夹」可直接查看 Markdown 文件和附件。[设备配对](docs/使用说明.md#扫码配对)后，双方通过局域网同步整个文案库。请另行[备份文案和附件](docs/使用说明.md#编辑与备份)。
 
-## 在 Mac 上试用
+读取作品需要联网，转写和整理在电脑本地完成。封面、标题和正文以平台可提供的内容为准，仅处理有权使用的作品。无法读取字幕或音轨时，请在[待处理](docs/使用说明.md#常见问题)查看原因。
 
-在列表顶部点写作按钮，选择「新建文案」直接输入，或选择「收藏链接」粘贴分享文字并按需补充备注。⌘N 新建，⌘F 搜索。新库会先打开「使用指南」，其中的九篇操作说明和两篇示例可以直接修改。切换到「全部文案」就能看到自己的内容，预置教程不会混进搜索或全选结果。删过的教程仍可在指南里阅读内置原文，回收站里的旧文件保持原样。
+<details>
+<summary><strong>安装空间与运行内存</strong></summary>
 
-侧栏的“来源”会按平台筛选文案，移动到自己的文件夹后依然能按来源查找。在“我的文件夹”旁点加号建目录，拖动或长按文案就能移动，平台归档规则可以在设置中调整。
+各平台安装包大小见[下载页](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)。整理已有文案无需安装模型。Apple 芯片 Mac 上，应用、语音转写模型及依赖合计约 2.29 GB，另装概要和画面识别所需模型后合计约 5.48 GB。请为安装工具、独立 Python、临时下载和附件预留空间，原有运行环境会保留。
 
-每篇文案为 UTF-8 Markdown 文件，正文不重复添加同名一级标题。Mac 预览版目录为 `~/Library/Application Support/InspirationInboxNext/文案库/`。右上角「更多操作」可以定位文案文件。可以将普通 .md 文件放在库内已有的分类目录里，切回窗口后刷新索引。首次导入和向其他设备分享副本不会改写原件。主动编辑后文件头会记录标题和灵感编号。单篇正文连同元数据上限为 1 MiB。
+使用含 11 篇示例及指南的临时库实测，Mac 空闲内存中位数约 128 MiB。处理约 36 秒的合成中文语音并生成概要时，应用与处理进程合计峰值约 2.84 GiB，任务结束后回到约 128 MiB。实际用量取决于模型、作品和设备。
 
-## 文案和图片
+</details>
 
-直接点标题、备注或正文修改，稍停或切换笔记时自动保存。在更多菜单中选择插入图片。桌面也支持粘贴与拖入单张图片，封面和插图放在文案库的「附件」目录中，Markdown 使用相对路径引用。正文会先同步，再分块传输需要的图片。单张入库图片最大 8 MiB。iPhone 和 Mac 可以自动转换 HEIC 和过大的照片。
+<details>
+<summary><strong>平台支持与验证范围</strong></summary>
 
-新收藏优先沿用平台独立的发布标题，缺少时由本机文字模型概括。发布文案、标题和封面取决于平台提供的资料。无法生成完整概要和大纲时，软件保留正文，允许在更多菜单中单独重试。已生成的内容在确认替换且新结果通过校验后才更新。
+[Mac 预览版](tool/mac/README.md)含媒体处理工具和独立 Python，尚未公证。Windows 预览包内置[本地处理程序](worker/README.md)，[Windows 测试机](https://github.com/xuan0707-lll/inspiration-next/actions/runs/50507067136)使用内置示例展示界面。[安卓](app/android/README.md)配图来自 Android 16 模拟器，iPhone 配图由应用实际界面按手机尺寸渲染。
 
-## 画面识别
+[iOS](app/ios/README.md) 个人测试版仅供本人设备使用，未在 App Store 上架。免费个人签名通常有效 7 天，使用前请阅读[账户、签名和续签说明](INSTALL.md#首次安装)。签名不授予平台内容访问权，相关规则见 [Apple 开发者账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account/) 和 [App 审核指南第 5.2 节](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
 
-常规收藏只提取文字及可用封面。拖入「画面识别」或通过更多菜单加入，会让电脑额外读取关键画面，在原文里补上「画面参考」，文件位置不变。首次在「我的备注」明确提及画面、构图或运镜时也能触发。可以写「我想看 00:12 到 00:20 的转场」，已有画面参考时修改备注后从菜单选择重新读取。移出分类会停止接收未完成任务的结果，不会删除原文。
+各平台的测试条件和限制详见[更新说明](CHANGELOG.md#验证范围)。发布页同时提供[安装包校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SHA256SUMS.txt)与[第三方组件的许可及对应源码](THIRD_PARTY.md)。
 
-## 收藏与同步
+</details>
 
-电脑尝试读取抖音、小红书、B 站的公开链接。优先使用可读取的字幕，音频转写由电脑本地执行。请求平台资源时需要网络，部分链接可能受登录要求或平台限制而无法处理。电脑按收藏时间逐条处理，首次处理的任务排在重试任务前面。列表显示排队位置或处理阶段，任务最多自动尝试五次，随后可以手动重试。图片文字识别在 Mac 使用系统 Vision，Windows 端使用系统自带的文字识别功能，已用中文样图测试。
+<details>
+<summary><strong>开发与检查</strong></summary>
 
-默认关闭局域网接收。在桌面端的「设置 → 设备连接」中生成一次性二维码，再从同一可信局域网内的手机扫码。二维码两分钟有效。配对成功后，手机与电脑双向同步整个新版文案库，手机里的待处理链接会送往这台电脑。电脑作为临时接收端，需要保持应用运行且电脑唤醒。局域网接收开关会保留到下次启动，用户可以关闭接收或单独撤销设备。
-
-iPhone 与 Mac 配对后，在手机“设置 → 从控制中心收藏”里点 **添加后台收藏快捷指令**，确认后按[图文说明](docs/使用说明.md#从控制中心收藏)把它放进控制中心。已有指令无需重装。Windows 可以接收已配置指令发来的收藏，首次生成指令需要 Mac。
-
-使用 iPhone 快捷指令时，每次复制一条作品链接，点一次“灵感库”。应用会先写入手机收件箱，读回核对后才报告保存成功。电脑离线时，手机首页会显示待处理数量，点进去可以核对原链接。手机回到前台时会尝试同步，下次收藏和系统安排的后台刷新也会补传。电脑收到后按顺序处理，手机取回文案后，该条目才会从待处理列表移除。
-
-手机和电脑各自保留 Markdown 文件。双方同时编辑会保留「冲突备份」，不会自动把单端的文件删除传播到另一端。收藏星标只存本机。暂不支持跨公网中继。电脑地址变化后，iPhone 可尝试通过 Bonjour 找回 Mac，其他组合可能需要重新配对。
-
-在文案、最近收藏或待处理列表中，电脑上右键单击条目，手机上长按或左滑即可删除。文案会移入本机回收站。手机上从“设置 → 文案管理 → 回收站”恢复，电脑上把文案库旁“回收站”中的文件移回原文件夹并刷新。只想移除星标可选“取消收藏”。删除任务后本机会忽略其迟到的转写结果，但无法撤回已经发到另一台设备的请求。
-
-删除单篇文案和单条任务时可以分别勾选“不再提示”。待处理页的“清空”每次都要求确认，范围包括搜索结果之外的未完成任务。打开确认框后新增或已完成的任务会跳过。
-
-手机点左上角标题可展开侧栏，在文案和设置里从左边缘向右滑可以逐级返回。长按文案进入多选后，能全选当前列表并批量移动或删除，详见[手机侧栏与多选](docs/使用说明.md#手机侧栏与多选)。Mac 双击窗口顶部空白处可填满桌面可用区域，再双击还原。电脑收到手机配对或同步请求后显示“已连接”，一分钟没有通信会显示“等待连接”，配对关系仍会保留。
-
-## 各端状态
-
-| 平台 | 实现与验证 |
-| --- | --- |
-| macOS | [独立构建脚本](tool/mac/README.md)已打包并启动，使用本地临时签名，未公证。包内含 ffmpeg 与 yt-dlp。预览包内置独立 Python，模型和运行依赖可以按需安装。开启接收后关窗可保留接收服务，退出或睡眠时暂停。 |
-| iOS | [原生接入](app/ios/README.md)包含控制中心一键收藏、扫码和钥匙串。Xcode 27.3 已通过 iPhoneOS 27.3 的 Release 无签名构建及原生测试编译。保留了三条快捷动作，另有 iOS 18 起可添加的原生魔法棒控件。原生控件打开应用后读取剪贴板，原有后台方式可以继续使用。 |
-| Android | [原生接入](app/android/README.md)包含快捷设置磁贴、系统分享和扫码。已通过签名 APK 构建和 JVM 测试。Android 16 模拟器从 0.4.2 覆盖升级，重启后离线任务保留，实机互联仍待验证。 |
-| Windows | 测试包包含 Python 和[本地处理程序](worker/README.md)。普通话转写、中文识字、概要和画面描述已在 Windows 测试机上运行，尚未核对日常使用的 Windows 电脑。 |
-
-首次登录时，签名组件会自动选择可用的验证服务，用户无需选服务器。自动续签沿用登录时的服务，安装前遇到明确的临时网络或服务故障时，会保留登录记录，每隔 15 分钟重试。若提示登录失效，可按[续签说明](INSTALL.md#个人签名怎么续)点“重新验证原账户并续签”，无需清除本机登录记录。验证只接受原 Apple 账户和原开发团队。
-
-Mac 已在同一台 iPhone 上分别通过数据线和 Wi-Fi 完成续签。无线测试时，先在独立窗口重新验证了原账户，再提前触发自动续签检查，实际签发、安装和到期时间延长均已核对。Mac 的备用无线连接依赖完整 Xcode。尚未等满七天，Windows 仅用模拟设备检查了续签流程。
-
-## 开发与检查
-
-离线手册与本仓库的图文说明、安装指南、扩展说明和更新记录共用一份内容。安装 Python 的 Markdown、lxml 依赖后，在项目根目录执行 `python3 tool/offline_manual.py 灵感库图文使用手册.html`。生成器会内嵌截图并检查目录跳转，阅读正文和看图不需要联网。
-
-开发时使用 Flutter 3.50.3 及 Dart 3.14.4，进入本目录后准备依赖。根目录是纯 Dart 库，Flutter 工程位于 app。下列检查使用临时库，HTTPS 回环测试需要系统 OpenSSL。iPhone 真机开发请在 Xcode 为 Runner 和 InspirationControl 选择自己的开发团队，并根据需要填写自己的应用标识。
+开发时使用 Flutter 3.50.3 及 Dart 3.14.4，进入本目录后准备依赖。根目录是纯 Dart 库，Flutter 工程位于 app。下列检查使用临时库。HTTPS 回环测试需要系统 OpenSSL。
 
 ```sh
 dart pub get
@@ -103,9 +74,10 @@ dart run test/plain_markdown.dart
 dart run test/flow.dart --https
 (cd worker && python3 -B -m unittest discover -s tests)
 (cd app && flutter pub get && flutter test)
-bash apple/verify.sh
-bash app/ios/Checks/verify.sh
+(cd apple && swift test)
 (cd apple_discovery && swift test)
 ```
 
 Swift 收藏到 Dart 端的完整校验可以通过 `CAPTURE_CLI` 指向 apple 包构建出的 capture-cli，再运行上述 flow 测试。iPhone 快捷指令的 HTTPS 回环测试见 [iOS 指南](app/ios/README.md)。预览包的构建与常规 Xcode 工程独立，只有预览构建脚本会将 Mac 转写处理程序及其媒体工具一起打包。
+
+</details>

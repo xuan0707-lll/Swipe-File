@@ -5,7 +5,16 @@ media=${1:?expected isolated media directory}
 contents=${2:?expected destination Contents directory}
 site="$media/venv/lib/python3.13/site-packages"
 worker="$contents/Resources/worker"
-test -x "$media/bin/ffmpeg"
+ffmpeg="$media/bin/ffmpeg"
+if [[ -n "${SWIPE_FFMPEG_DIR:-}" ]]; then
+    ffmpeg="$SWIPE_FFMPEG_DIR/ffmpeg"
+    test -s "$SWIPE_FFMPEG_DIR/FFmpeg-LICENSE"
+    test -s "$SWIPE_FFMPEG_DIR/dav1d-LICENSE"
+elif [[ "${SWIPE_DISTRIBUTION_BUILD:-0}" == 1 ]]; then
+    echo 'Set SWIPE_FFMPEG_DIR to the release FFmpeg directory with its license files' >&2
+    exit 2
+fi
+test -x "$ffmpeg"
 test -d "$site/yt_dlp"
 # Include the relocatable, statically linked Python build. A fresh Mac
 # cannot be assumed to have Xcode, uv, or the builder's home directory.
@@ -30,7 +39,7 @@ PY
 codesign --force --sign - --timestamp=none "$py/bin/python3.13"
 "$py/bin/python3.13" -IB -c 'import os,sys,sysconfig,pip,ssl,sqlite3,zipfile; assert os.path.samefile(sys.prefix, sys.argv[1]) and os.path.samefile(sysconfig.get_config_var("BINDIR"), sys.prefix + "/bin")' "$py"
 mkdir -p "$contents/Helpers" "$worker/.tools" "$worker/python"
-cp -L "$media/bin/ffmpeg" "$contents/Helpers/ffmpeg"
+cp -L "$ffmpeg" "$contents/Helpers/ffmpeg"
 chmod 755 "$contents/Helpers/ffmpeg"
 codesign --force --sign - --timestamp=none "$contents/Helpers/ffmpeg"
 cat > "$worker/.tools/ffmpeg" <<'LAUNCHER'
@@ -62,6 +71,10 @@ if p.is_file():
     p.write_text(text, encoding='utf-8')
 PY
 cp "$site"/yt_dlp-*.dist-info/licenses/LICENSE "$worker/python/yt-dlp-LICENSE"
-cp "$site"/imageio_ffmpeg-*.dist-info/licenses/LICENSE "$worker/python/imageio-ffmpeg-LICENSE"
+if [[ -n "${SWIPE_FFMPEG_DIR:-}" ]]; then
+    cp "$SWIPE_FFMPEG_DIR/FFmpeg-LICENSE" "$SWIPE_FFMPEG_DIR/dav1d-LICENSE" "$worker/python/"
+else
+    cp "$site"/imageio_ffmpeg-*.dist-info/licenses/LICENSE "$worker/python/imageio-ffmpeg-LICENSE"
+fi
 "$worker/.tools/ffmpeg" -version | sed -n '1p'
 "$worker/.tools/yt-dlp" --ignore-config --no-cache-dir --version

@@ -17,6 +17,19 @@ tool/mac/build.sh
 
 在已打开预览窗口且允许屏幕录制的环境中，可以用 `tool/mac/snapshot.sh /private/tmp/inspiration-preview.png` 保存预览图。必须提供尚未使用的文件名，脚本只选取指定标识符的应用窗口。
 
-预览包含 Flutter 运行环境和新版 worker 源码。传入独立媒体环境后，构建脚本一并打包 ffmpeg 和 yt-dlp 依赖，不将原始素材或模型装入包内。构建时检测到项目内的 `.runtime/whisper/bin/python` 和 `.runtime/whisper-model` 后，会记录这台 Mac 上运行环境的绝对路径。此环境使用 Python 3.13 和 mlx-whisper 0.4.3，模型目录包含 config.json 与 weights.safetensors。保留它们即可脱离 uv 临时缓存使用，移动项目后应重新构建。yt-dlp 默认使用用户目录中的 uv Python 3.13，可用 INSPIRATION_PYTHON 指向现有兼容解释器。
+指定媒体环境后，桌面包会包含独立的 Python 3.13、yt-dlp 和 FFmpeg。模型在用户首次使用相关功能时另行安装。构建脚本会在隔离环境中检查媒体工具并处理离线样本，安装包不记录开发机的模型路径。
 
-本机预览使用 ad-hoc 签名，未公证。公开分发前还要核实外部依赖许可、正式签名以及运行环境安装策略。
+## 构建公开预览版
+
+Mac 版采用本机签名，未经 Apple 公证。使用 [0.4.6 版媒体工具源码](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-FFmpeg-Source-0.4.6.zip)时，解压后按随附说明编译 FFmpeg，再将可执行文件与许可证放在同一目录。以下命令在项目根目录运行，`media_src` 指向解压后的源码目录。
+
+```sh
+export SWIPE_FFMPEG_DIR="$(mktemp -d)"
+cp "$media_src/ffmpeg-9.0/ffmpeg" "$SWIPE_FFMPEG_DIR/ffmpeg"
+cp "$media_src/COPYING.LGPLv2.1" "$SWIPE_FFMPEG_DIR/FFmpeg-LICENSE"
+cp "$media_src/dav1d-LICENSE" "$SWIPE_FFMPEG_DIR/dav1d-LICENSE"
+export SWIPE_DISTRIBUTION_BUILD=1
+tool/mac/build.sh
+```
+
+请先设置 `INSPIRATION_MEDIA_ROOT` 和 `SWIPE_PYTHON_ROOT`，分别指向[媒体工具环境](../../worker/README.md#mac-独立媒体工具)和可独立运行的 Python 3.13 根目录。若要包含 iPhone 安装功能，构建前还需准备[签名组件和未签名的 iPhone 包](../signing/README.md#构建和检查)。仅构建桌面端时可省略这一步。

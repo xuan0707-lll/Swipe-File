@@ -4,6 +4,8 @@
 
 签名组件由 [Sidelight 1.1.0 源码](https://github.com/second-light/Sidelight/tree/b89b31853a2cf034b384c3b433de98310c48ce50) 构建，沿用上游的 [GPL-3.0-only](LICENSE) 及各子模块原许可证。`prepare.py` 仅修改指定版本的独立源码副本。分发修改过的组件时请同时提供对应源码、许可证和构建说明。直接下载的上游可执行文件没有下面的改动，不能代替本组件。
 
+公开预览版使用上游已有的远程 v3 验证服务。构建时移除了依赖外部 Android 库的可选加载器，未包含该加载器及其专用依赖。具体修改和锁定的依赖版本见[同版组件源码](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Sidelight-Source-0.4.6.zip)。
+
 ## 验证窗口
 
 如果账户、密码或验证码输入有误，点“返回重新输入”即可回到同一个窗口的第一步。窗口保留可修改的账号，清空密码、验证码和短信号码。请核对后再点“继续验证”。网络故障也可以这样重试，操作不会自动重新提交密码。Apple 明确锁定账户时，请按提示先恢复账户。
