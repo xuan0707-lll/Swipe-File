@@ -9,7 +9,7 @@ void expect(bool ok, String what) {
   print('PASS $what');
 }
 
-void main() {
+Future<void> main() async {
   final root = Directory.systemTemp.createTempSync('swipe-recovery-');
   var lib = Library.open(root, desktop: true);
   try {
@@ -60,6 +60,38 @@ void main() {
         base64Encode(damaged.readAsBytesSync()) == base64Encode(img) &&
             damaged.parent.listSync().length == 2,
         '损坏副本留存并修复');
+    final capture = Capture.fromShare('https://www.douyin.com/video/12345');
+    lib.enqueue(capture);
+    await lib.processNext((_) async {
+      final received = Library.open(root, desktop: true);
+      try {
+        await received.processNext((_) async => {
+              'status': 'ready',
+              'title': '先到达的内容',
+              'markdown': '## 视频文案转写\n\n保留同步内容。\n',
+            });
+      } finally {
+        received.close();
+      }
+      throw const FormatException('本机转写失败');
+    });
+    expect(
+        lib.phase(capture.id) == 'ready' &&
+            lib.get(capture.key)!.title == '先到达的内容',
+        '异步处理期间同一作品已入库，无需再次转写');
+    for (final ext in ['png', 'webp', 'gif', 'jpg']) {
+      final sample = Capture.fromShare('https://b23.tv/Cover$ext');
+      lib.enqueue(sample);
+      final broken = '![视频封面](../附件/${'a' * 64}.$ext)';
+      await lib.processNext((_) async => {
+            'status': 'ready',
+            'title': '无封面$ext',
+            'cover': 'invalid',
+            'markdown': '## 视频文案转写\n\n正文\n\n$broken\n',
+          });
+      expect(lib.get(sample.key)?.markdown.contains(broken) == false,
+          '移除无效 $ext 封面');
+    }
   } finally {
     lib.close();
     root.deleteSync(recursive: true);

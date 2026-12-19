@@ -10,7 +10,8 @@ class _EditorModel extends LibraryModel {
   final String image;
   _EditorModel(super.library, this.image) : super(preview: true);
   @override
-  Future<String?> pickImage({required String folder}) async => image;
+  Future<String?> pickImage({required String folder}) async => library
+      .storeImage(File('assets/icon.png').readAsBytesSync(), folder: folder);
 }
 
 Future<_EditorModel> _open(
@@ -19,12 +20,20 @@ Future<_EditorModel> _open(
   bool gallery = false,
   bool long = false,
   String transcript = '视频口播全文',
+  String folder = '哔哩哔哩',
 }) async {
   tester.view.devicePixelRatio = 1;
   tester.view.physicalSize = Size(width, 760);
   final root = Directory.systemTemp.createTempSync('inbox-article-');
   final library = Library.open(root, desktop: width >= 860);
-  final image = library.storeImage(File('assets/icon.png').readAsBytesSync());
+  if (folder == '外层/内层') {
+    library.createFolder('外层');
+    library.createFolder('内层', parent: '外层');
+  }
+  final image = library.storeImage(
+    File('assets/icon.png').readAsBytesSync(),
+    folder: folder,
+  );
   library.create('原视频的标题', '''
 ---
 来源: "https://b23.tv/Test"
@@ -65,7 +74,7 @@ ${long ? '很长的文案。' * 500 : '第一句口播。第二句口播。'}
 ## 附加
 
 ![网络图](https://example.invalid/image.png)
-''', folder: '哔哩哔哩');
+''', folder: folder);
   final model = _EditorModel(library, image);
   addTearDown(() {
     tester.view.resetPhysicalSize();
@@ -103,6 +112,20 @@ Future<void> _menu(WidgetTester tester, String option) async {
 }
 
 void main() {
+  for (final folder in ['', '外层/内层']) {
+    testWidgets('在“$folder”插图，编辑器和磁盘深度相同', (tester) async {
+      final model = await _open(tester, folder: folder);
+      final field = _field(tester, _body);
+      await tester.enterText(_body, '正文');
+      field.selection = const TextSelection.collapsed(offset: 2);
+      await _menu(tester, '插入图片');
+      final markup = '![图片](${model.image})';
+      expect(field.text, contains(markup));
+      expect(model.items.single.markdown, contains(markup));
+      expect(model.image, startsWith(folder.isEmpty ? '附件/' : '../../附件/'));
+    });
+  }
+
   testWidgets('就地编辑兼容旧笔记，选图插入后正文仍能单独复制', (tester) async {
     final model = await _open(tester);
     final before = model.items.single;
