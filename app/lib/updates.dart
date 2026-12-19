@@ -82,6 +82,8 @@ class AppUpdates {
   Future<void> installOffer(UpdateOffer target, {String? relaunch}) async {
     final c = checker;
     if (c == null || downloading) return;
+    Directory? downloadFolder;
+    bool handedOff = false;
     final cancel = _cancel = UpdateCancel();
     message = '';
     progress = 0;
@@ -92,6 +94,7 @@ class AppUpdates {
         orElse: () => 'update',
       );
       final folder = Directory.systemTemp.createTempSync('inspiration-update-');
+      downloadFolder = folder;
       final file = await c.download(
         target,
         File(p.join(folder.path, name)),
@@ -106,6 +109,7 @@ class AppUpdates {
           await native.invokeMethod('installUpdate', file.path);
         case 'windows':
           await _replaceWindows(file, relaunch: relaunch);
+          handedOff = true;
         case 'macos':
           await _replaceMac(file);
       }
@@ -116,6 +120,11 @@ class AppUpdates {
     } catch (_) {
       message = '未能完成更新，原版本不受影响。';
     } finally {
+      if (!handedOff && _updatePlatform == 'windows') {
+        try {
+          downloadFolder?.deleteSync(recursive: true);
+        } on FileSystemException {}
+      }
       _cancel = null;
       progress = null;
       _m._notify();
@@ -128,79 +137,92 @@ class AppUpdates {
   // %LOCALAPPDATA% (or INSPIRATION_HOME) and is never touched.
   Future<void> _replaceWindows(File zip, {String? relaunch}) async {
     final program = File(Platform.resolvedExecutable).parent;
-    final staging = Directory('${program.path}.new');
-    if (staging.existsSync()) staging.deleteSync(recursive: true);
-    staging.createSync();
-    // .NET reads UTF-8 archive entry names even on non-Chinese Windows.
-    // Never interpolate paths into the command, including names with spaces.
-    final shell = p.join(
-      Platform.environment['SystemRoot'] ?? r'C:\Windows',
-      'System32',
-      'WindowsPowerShell',
-      'v1.0',
-      'powershell.exe',
-    );
-    final unpacked = await Process.run(
-      shell,
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-Command',
-        r"$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($env:SWIPE_ZIP, $env:SWIPE_STAGE, [Text.Encoding]::UTF8)",
-      ],
-      environment: {'SWIPE_ZIP': zip.path, 'SWIPE_STAGE': staging.path},
-      stdoutEncoding: null,
-      stderrEncoding: null,
-    );
-    final source = Directory(p.join(staging.path, 'InspirationNext'));
-    final updater = File(p.join(source.path, 'updater.ps1'));
-    if (unpacked.exitCode != 0 ||
-        !File(
-          p.join(source.path, p.basename(Platform.resolvedExecutable)),
-        ).existsSync() ||
-        !updater.existsSync()) {
-      if (staging.existsSync()) staging.deleteSync(recursive: true);
-      throw const UpdateException('更新包内容不完整，未安装。');
+    final Directory staging;
+    try {
+      staging = program.parent.createTempSync(
+        '${p.basename(program.path)}.new-',
+      );
+    } on FileSystemException {
+      throw const UpdateException('程序目录无法写入，请将便携版移到有写入权限的文件夹后重试。');
     }
-    final script = File(p.join(zip.parent.path, 'updater.ps1'));
-    updater.copySync(script.path);
-    final log = File(
-      p.join(Directory.systemTemp.path, 'inspiration-update.log'),
-    );
-    log.writeAsStringSync(
-      '${DateTime.now().toIso8601String()} app: starting updater ${script.path}\n',
-      mode: FileMode.append,
-      flush: true,
-    );
-    // Normal mode, not detached: a detached PowerShell has no console and
-    // exits at once. The updater keeps running after this process exits.
-    await Process.start(
-      'powershell.exe',
-      [
-        '-NoProfile',
-        '-NonInteractive',
-        '-ExecutionPolicy',
-        'Bypass',
-        '-WindowStyle',
-        'Hidden',
-        '-File',
-        script.path,
-        '-WaitPid',
-        '$pid',
-        '-Source',
-        source.path,
-        '-Target',
-        program.path,
-        '-Exe',
-        p.basename(Platform.resolvedExecutable),
-        if (relaunch != null) ...[
-          '-ArgumentBase64',
-          base64.encode(utf8.encode(relaunch)),
+    try {
+      // .NET reads UTF-8 archive entry names even on non-Chinese Windows.
+      // Never interpolate paths into the command, including names with spaces.
+      final shell = p.join(
+        Platform.environment['SystemRoot'] ?? r'C:\Windows',
+        'System32',
+        'WindowsPowerShell',
+        'v1.0',
+        'powershell.exe',
+      );
+      final unpacked = await Process.run(
+        shell,
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-Command',
+          r"$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.IO.Compression.FileSystem; [IO.Compression.ZipFile]::ExtractToDirectory($env:SWIPE_ZIP, $env:SWIPE_STAGE, [Text.Encoding]::UTF8)",
         ],
-      ],
-      // Never inside the program folder, or it could not be renamed.
-      workingDirectory: zip.parent.path,
-    );
+        environment: {'SWIPE_ZIP': zip.path, 'SWIPE_STAGE': staging.path},
+        stdoutEncoding: null,
+        stderrEncoding: null,
+      );
+      final source = Directory(p.join(staging.path, 'InspirationNext'));
+      final updater = File(p.join(source.path, 'updater.ps1'));
+      if (unpacked.exitCode != 0 ||
+          !File(p.join(source.path, p.basename(Platform.resolvedExecutable)))
+              .existsSync() ||
+          !updater.existsSync()) {
+        if (staging.existsSync()) staging.deleteSync(recursive: true);
+        throw const UpdateException('更新包内容不完整，未安装。');
+      }
+      final script = File(p.join(zip.parent.path, 'updater.ps1'));
+      updater.copySync(script.path);
+      final log = File(
+        p.join(Directory.systemTemp.path, 'inspiration-update.log'),
+      );
+      log.writeAsStringSync(
+        '${DateTime.now().toIso8601String()} app: starting updater ${script.path}\n',
+        mode: FileMode.append,
+        flush: true,
+      );
+      // Normal mode, not detached: a detached PowerShell has no console and
+      // exits at once. The updater keeps running after this process exits.
+      await Process.start(
+        shell,
+        [
+          '-NoProfile',
+          '-NonInteractive',
+          '-ExecutionPolicy',
+          'Bypass',
+          '-WindowStyle',
+          'Hidden',
+          '-File',
+          script.path,
+          '-Download',
+          zip.path,
+          '-WaitPid',
+          '$pid',
+          '-Source',
+          source.path,
+          '-Target',
+          program.path,
+          '-Exe',
+          p.basename(Platform.resolvedExecutable),
+          if (relaunch != null) ...[
+            '-ArgumentBase64',
+            base64.encode(utf8.encode(relaunch)),
+          ],
+        ],
+        // Never inside the program folder, or it could not be renamed.
+        workingDirectory: Directory.systemTemp.path,
+      );
+    } catch (_) {
+      try {
+        staging.deleteSync(recursive: true);
+      } on FileSystemException {}
+      rethrow;
+    }
     _m._quitForUpdate();
   }
 

@@ -7,6 +7,11 @@ param(
     [int] $TimeoutSeconds = 240
 )
 $ErrorActionPreference = 'Stop'
+$previousTest = $env:SWIPE_TEST_SETTINGS
+$previousHome = $env:INSPIRATION_HOME
+$env:SWIPE_TEST_SETTINGS = [guid]::NewGuid().ToString('N')
+$settings = "HKCU:\Software\InspirationInboxNext\Test-$env:SWIPE_TEST_SETTINGS"
+try {
 $work = Join-Path ([IO.Path]::GetTempPath()) ("inspiration-update-" + [guid]::NewGuid())
 $install = Join-Path $work 'install'
 $program = Join-Path $install 'InspirationNext'
@@ -26,7 +31,6 @@ if (-not (Test-Path -LiteralPath $browser)) { throw 'Browser extension missing' 
 $sha = (Get-FileHash -Algorithm SHA256 $package).Hash.ToLowerInvariant()
 
 # A shortcut picked in 0.3 (one preset label) must survive the upgrade.
-$settings = 'HKCU:\Software\InspirationInboxNext'
 New-Item -Path $settings -Force | Out-Null
 foreach ($name in 'captureHotKey.enabled', 'captureHotKey.keyCode', 'captureHotKey.modifiers', 'captureHotKey.label') {
     Remove-ItemProperty -Path $settings -Name $name -ErrorAction SilentlyContinue
@@ -87,4 +91,10 @@ try {
     Stop-Process -Id $server.Id -Force -ErrorAction SilentlyContinue
     Get-Process -Name 'inspiration_next' -ErrorAction SilentlyContinue |
         Where-Object { $_.Path -like "$work*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+}
+
+} finally {
+    Remove-Item -LiteralPath $settings -Recurse -Force -ErrorAction SilentlyContinue
+    $env:SWIPE_TEST_SETTINGS = $previousTest
+    $env:INSPIRATION_HOME = $previousHome
 }

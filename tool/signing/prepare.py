@@ -43,11 +43,12 @@ security-framework = "=3.7.0"
 ring = "=0.17.14"
 
 [dependencies]
+zeroize = "=1.8.2"
 tempfile = "=3.27.0" """.strip()))
 lock = (ROOT / 'Cargo.lock').read_text(encoding='utf8')
 data = next(p for p in lock.split('[[package]]') if p.startswith('\nname = "sidelight_core"'))
 deps = data.split('dependencies = [\n')[1].split(']')[0]
-extra = [' "security-framework 3.7.0",', ' "ring",', ' "tempfile",']
+extra = [' "zeroize",', ' "security-framework 3.7.0",', ' "ring",', ' "tempfile",']
 edit('Cargo.lock', (data, data.replace(deps, '\n'.join(sorted(set(deps.splitlines()+extra)))+'\n')))
 
 edit('crates/sidelight_store/src/store.rs',
@@ -81,7 +82,9 @@ edit(cli+'main.rs', ('sidelight_utils::log_mask::init_logging("debug");', '''
     sidelight_utils::log_mask::init_logging("info");'''))
 # A manual revalidation must not erase the currently active machine state
 # before Apple accepts a new session for the same account.
-edit(core+'src/auth/account/login.rs', ('        routes::forget(&tried.config, &tried.route);', '''
+# The upstream callback must transfer an owned String. Wipe it on all exits.
+edit(core+'src/auth/account/login.rs', ('        let mut reset = false;',
+     '        let password = zeroize::Zeroizing::new(password);\n        let mut reset = false;'), ('        routes::forget(&tried.config, &tried.route);', '''
         if std::env::args().nth(1).as_deref() == Some("--swipe-revalidate") {
             return Err(Error::SignInExpired);
         }

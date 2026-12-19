@@ -6,6 +6,11 @@ param(
     [int] $TimeoutSeconds = 180
 )
 $ErrorActionPreference = 'Stop'
+$previousTest = $env:SWIPE_TEST_SETTINGS
+$previousHome = $env:INSPIRATION_HOME
+$env:SWIPE_TEST_SETTINGS = [guid]::NewGuid().ToString('N')
+$settings = "HKCU:\Software\InspirationInboxNext\Test-$env:SWIPE_TEST_SETTINGS"
+try {
 $work = Join-Path ([IO.Path]::GetTempPath()) ("inspiration-check-" + [guid]::NewGuid())
 $unpacked = Join-Path $work 'app'
 $home_ = Join-Path $work 'library'
@@ -16,7 +21,6 @@ if (-not (Test-Path $exe)) { throw "Missing $exe" }
 
 # A shortcut chosen in an earlier session (as setHotkey saves it) must be
 # the one registered at launch.
-$settings = 'HKCU:\Software\InspirationInboxNext'
 $saved = 'Ctrl+Alt+Shift+F9'
 New-Item -Path $settings -Force | Out-Null
 Remove-ItemProperty -Path $settings -Name 'captureSound' -ErrorAction SilentlyContinue
@@ -83,4 +87,10 @@ try {
     Write-Host "Single instance passed: second launch exited with $($second.ExitCode)"
 } finally {
     if (-not $first.HasExited) { $first.Kill() }
+}
+
+} finally {
+    Remove-Item -LiteralPath $settings -Recurse -Force -ErrorAction SilentlyContinue
+    $env:SWIPE_TEST_SETTINGS = $previousTest
+    $env:INSPIRATION_HOME = $previousHome
 }

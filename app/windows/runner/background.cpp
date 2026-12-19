@@ -55,8 +55,11 @@ void WINAPI Registered(DWORD status, PVOID, PDNS_SERVICE_INSTANCE instance) {
   if (instance) DnsServiceFreeInstance(instance);
 }
 
-void WINAPI Deregistered(DWORD, PVOID, PDNS_SERVICE_INSTANCE instance) {
-  if (instance) DnsServiceFreeInstance(instance);
+void WINAPI Deregistered(DWORD, PVOID context, PDNS_SERVICE_INSTANCE instance) {
+  auto* request = static_cast<DNS_SERVICE_REGISTER_REQUEST*>(context);
+  if (instance && instance != request->pServiceInstance) DnsServiceFreeInstance(instance);
+  DnsServiceFreeInstance(request->pServiceInstance);
+  delete request;
 }
 
 // Diagnostics: browse for our own record through the system mDNS stack.
@@ -82,8 +85,12 @@ void WINAPI Browsed(DWORD status, PVOID context, PDNS_RECORD records) {
 std::wstring InstanceKey() {
   // One instance per data directory, so a verification run with
   // INSPIRATION_HOME never hands off to the user's own copy.
-  wchar_t home[MAX_PATH] = {};
-  GetEnvironmentVariableW(L"INSPIRATION_HOME", home, MAX_PATH);
+  std::wstring home(32768, 0);
+  DWORD n = GetEnvironmentVariableW(L"INSPIRATION_HOME", home.data(), 32768);
+  home.resize(n < home.size() ? n : 0);
+  for (auto& ch : home) if (ch == L'/') ch = L'\\';
+  while (home.size() > 3 && home.back() == L'\\') home.pop_back();
+  if (!home.empty()) CharLowerBuffW(home.data(), static_cast<DWORD>(home.size()));
   const auto hash = std::hash<std::wstring>{}(home);
   wchar_t key[64];
   swprintf(key, 64, L"%016llx", static_cast<unsigned long long>(hash));
@@ -136,10 +143,15 @@ bool Background::Advertise(const std::string& fingerprint, int port) {
 
 void Background::StopAdvertise() {
   if (instance_) {
-    request_.pRegisterCompletionCallback = Deregistered;
-    DnsServiceDeRegister(&request_, nullptr);
-    DnsServiceFreeInstance(instance_);
+    // A subsequent Advertise can reuse request_ before this callback arrives.
+    auto* pending = new DNS_SERVICE_REGISTER_REQUEST(request_);
+    pending->pRegisterCompletionCallback = Deregistered;
+    pending->pQueryContext = pending;
     instance_ = nullptr;
+    request_ = {};
+    if (DnsServiceDeRegister(pending, nullptr) != DNS_REQUEST_PENDING) {
+      Deregistered(0, pending, nullptr);
+    }
   }
   service_.clear();
 }
@@ -234,6 +246,12 @@ void Background::Restore() {
 }
 
 bool Background::OnMessage(UINT message, WPARAM wparam, LPARAM lparam) {
+  static const UINT taskbar = RegisterWindowMessageW(L"TaskbarCreated");
+  if (taskbar && message == taskbar && receiving_) {
+    tray_ = false;
+    AddTray();
+    return true;
+  }
   if (message == kTrayMessage) {
     switch (LOWORD(lparam)) {
       case WM_LBUTTONUP:

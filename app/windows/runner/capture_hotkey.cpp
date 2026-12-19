@@ -21,6 +21,15 @@ constexpr UINT kHideAfterMs = 2500;
 // HKCU\Software\InspirationInboxNext. tool/windows/startup-check.ps1 seeds
 // these values to check that a saved choice is used after a restart.
 constexpr wchar_t kRegistryKey[] = L"Software\\InspirationInboxNext";
+std::wstring RegistryKey() {
+  wchar_t token[33]{};
+  if (GetEnvironmentVariableW(L"SWIPE_TEST_SETTINGS", token, 33) == 32 &&
+      wcsspn(token, L"0123456789abcdef") == 32) {
+    return std::wstring(kRegistryKey) + L"\\Test-" + token;
+  }
+  return kRegistryKey;
+}
+
 constexpr wchar_t kLegacyValue[] = L"captureHotKey";  // 0.3: preset label or "off".
 constexpr wchar_t kEnabledValue[] = L"captureHotKey.enabled";
 constexpr wchar_t kKeyValue[] = L"captureHotKey.keyCode";
@@ -53,7 +62,7 @@ std::string Utf8(const std::wstring& wide) {
 
 std::optional<DWORD> ReadNumber(const wchar_t* name) {
   DWORD value = 0, size = sizeof(value);
-  if (RegGetValueW(HKEY_CURRENT_USER, kRegistryKey, name, RRF_RT_REG_DWORD, nullptr,
+  if (RegGetValueW(HKEY_CURRENT_USER, RegistryKey().c_str(), name, RRF_RT_REG_DWORD, nullptr,
                    &value, &size) != ERROR_SUCCESS) {
     return std::nullopt;
   }
@@ -63,7 +72,7 @@ std::optional<DWORD> ReadNumber(const wchar_t* name) {
 std::optional<std::string> ReadText(const wchar_t* name) {
   wchar_t buffer[128] = {};
   DWORD size = sizeof(buffer);
-  if (RegGetValueW(HKEY_CURRENT_USER, kRegistryKey, name, RRF_RT_REG_SZ, nullptr,
+  if (RegGetValueW(HKEY_CURRENT_USER, RegistryKey().c_str(), name, RRF_RT_REG_SZ, nullptr,
                    buffer, &size) != ERROR_SUCCESS) {
     return std::nullopt;
   }
@@ -71,13 +80,13 @@ std::optional<std::string> ReadText(const wchar_t* name) {
 }
 
 void WriteNumber(const wchar_t* name, DWORD value) {
-  RegSetKeyValueW(HKEY_CURRENT_USER, kRegistryKey, name, REG_DWORD, &value,
+  RegSetKeyValueW(HKEY_CURRENT_USER, RegistryKey().c_str(), name, REG_DWORD, &value,
                   sizeof(value));
 }
 
 void WriteText(const wchar_t* name, const std::string& text) {
   const auto value = Wide(text);
-  RegSetKeyValueW(HKEY_CURRENT_USER, kRegistryKey, name, REG_SZ, value.c_str(),
+  RegSetKeyValueW(HKEY_CURRENT_USER, RegistryKey().c_str(), name, REG_SZ, value.c_str(),
                   static_cast<DWORD>((value.size() + 1) * sizeof(wchar_t)));
 }
 
@@ -253,6 +262,7 @@ CaptureHotKey::CaptureHotKey(HWND window, flutter::MethodChannel<>* channel,
 }
 
 CaptureHotKey::~CaptureHotKey() {
+  lifetime_.reset();
   Unregister();
   if (blocker_) DestroyWindow(blocker_);
 }
@@ -395,7 +405,9 @@ void CaptureHotKey::Fire(std::function<void(const std::string&, bool)> done) {
     done("请先复制作品链接", false);
     return;
   }
-  auto finish = [this, done](std::string message) {
+  auto finish = [this, done, alive = std::weak_ptr<int>(lifetime_)](std::string message) {
+    // Replies and destruction run on the platform thread.
+    if (alive.expired()) return;
     bool sound = false;
     // Only a saved link plays (design/sounds/earcon-cases.json), and only
     // while the sound is switched on in Settings.

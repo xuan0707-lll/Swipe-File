@@ -174,7 +174,9 @@ mod os {
             if ok == 0 || output.ptr.is_null() {
                 return Err(denied());
             }
-            let bytes = std::slice::from_raw_parts(output.ptr, output.size as usize).to_vec();
+            let buffer = std::slice::from_raw_parts_mut(output.ptr, output.size as usize);
+            let bytes = buffer.to_vec();
+            zeroize::Zeroize::zeroize(buffer);
             LocalFree(output.ptr);
             Ok(bytes)
         }

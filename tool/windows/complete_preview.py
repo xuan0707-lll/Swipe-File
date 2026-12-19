@@ -14,13 +14,23 @@ def finish(stage: Path, ipa: Path, output: Path, signer_sha256: str):
     phone = ipa.read_bytes()
     digest = hashlib.sha256(phone).hexdigest()
     with ZipFile(stage) as win:
-        names = [s.casefold() for s in win.namelist()]
+        files = {}
+        for item in win.infolist():
+            name = item.filename.replace("\\", "/")
+            if (not name.startswith(prefix) or ":" in name or name in files
+                    or any(not piece or piece.endswith((".", " "))
+                           for piece in name.removesuffix("/").split("/"))):
+                raise ValueError("Unsafe Windows archive path")
+            files[name] = item
+        names = [s.rstrip("/").casefold() for s in files]
         if len(names) != len(set(names)) or target.casefold() in names or win.testzip():
             raise ValueError("Invalid or already assembled Windows archive")
-        flutter = win.read(prefix + "data/app.so")
-        helper = win.read(prefix + "SwipeFileSigner.exe")
-        if (not win.read(prefix + "inspiration_next.exe").startswith(b"MZ")
-                or not helper.startswith(b"MZ") or not win.read(prefix + "Sidelight-LICENSE")
+        def read(name):
+            return win.read(files[prefix + name])
+        flutter = read("data/app.so")
+        helper = read("SwipeFileSigner.exe")
+        if (not read("inspiration_next.exe").startswith(b"MZ")
+                or not helper.startswith(b"MZ") or not read("Sidelight-LICENSE")
                 or hashlib.sha256(helper).hexdigest() != signer_sha256
                 or not all(h.encode("ascii") in flutter for h in (signer_sha256, digest))):
             raise ValueError("Windows preview and pinned iPhone resources disagree")
@@ -39,9 +49,12 @@ def finish(stage: Path, ipa: Path, output: Path, signer_sha256: str):
                 raise ValueError("Unexpected app or control extension")
     with output.open("x+b") as dest:
         try:
-            with stage.open("rb") as src:
-                shutil.copyfileobj(src, dest)
-            with ZipFile(dest, "a") as package:
+            with ZipFile(stage) as win, ZipFile(dest, "w") as package:
+                for name, item in files.items():
+                    with win.open(item) as src:
+                        item.filename = name
+                        with package.open(item, "w") as out:
+                            shutil.copyfileobj(src, out)
                 package.writestr(target, phone, compress_type=ZIP_STORED)
         except Exception:
             dest.close()

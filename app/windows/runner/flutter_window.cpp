@@ -30,9 +30,10 @@ bool ConnectBrowser(HWND owner, const flutter::EncodableValue* args) {
 
 // data\flutter_assets\assets\<name>, next to the exe (never the working directory).
 std::wstring AssetPath(const wchar_t* name) {
-  wchar_t exe[MAX_PATH];
-  const DWORD length = GetModuleFileNameW(nullptr, exe, MAX_PATH);
-  std::wstring path(exe, length);
+  std::wstring path(32768, 0);
+  const DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+  if (!length || length >= path.size()) return {};
+  path.resize(length);
   path = path.substr(0, path.find_last_of(L'\\') + 1);
   return path + L"data\\flutter_assets\\assets\\" + name;
 }

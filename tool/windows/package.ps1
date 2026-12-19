@@ -1,4 +1,4 @@
-# Pack the Windows release build into a portable win-x64 zip:
+﻿# Pack the Windows release build into a portable win-x64 zip:
 # exe + Flutter data + embedded Python 3.13 + worker scripts + browser extension.
 # Usage: package.ps1 -Release <build\windows\x64\runner\Release> -Python <embed-amd64.zip> -Output <zip>
 param(
@@ -21,6 +21,21 @@ New-Item -ItemType Directory -Path $root | Out-Null
 try {
     Copy-Item -Recurse -Path (Join-Path $Release '*') -Destination $root
     if (-not (Test-Path (Join-Path $root 'inspiration_next.exe'))) { throw 'Missing inspiration_next.exe' }
+    # Use the redistributable x64 CRT matching the installed MSVC toolchain.
+    # System32 is neither a reliable source nor a deployment package.
+    $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
+    $vs = & $vswhere -latest -products '*' -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath
+    if (!$vs) { throw 'Visual Studio x64 C++ tools not found' }
+    $crt = Get-ChildItem -Directory -LiteralPath (Join-Path $vs 'VC\Redist\MSVC') |
+        Where-Object { $_.Name -match '^\d+\.\d+\.\d+(\.\d+)?$' } |
+        Sort-Object { [version]$_.Name } -Descending |
+        ForEach-Object { Get-ChildItem -Directory -Path (Join-Path $_.FullName 'x64\Microsoft.VC*.CRT') -ErrorAction SilentlyContinue } |
+        Select-Object -First 1
+    if (!$crt) { throw 'Install the MSVC x64 redistributable files before packaging' }
+    Copy-Item -Path (Join-Path $crt.FullName '*.dll') -Destination $root -Force
+    foreach ($name in 'msvcp140.dll','vcruntime140.dll','vcruntime140_1.dll') {
+        if (!(Get-Item -LiteralPath (Join-Path $root $name)).Length) { throw "Missing $name" }
+    }
     # A Windows runner can stage the app without receiving the Mac-built IPA.
     # Only the final verified archive is a usable iPhone preview.
     if ($AttachIpaLocally -and (!$env:IPHONE_SIGNER -or $env:IPHONE_IPA)) {
@@ -84,7 +99,9 @@ try {
     Get-ChildItem -Recurse -Directory -Filter '__pycache__' $root | Remove-Item -Recurse -Force
 
     if (Test-Path $Output) { Remove-Item $Output }
-    Compress-Archive -Path $root -DestinationPath $Output
+    # PowerShell 5.1 Compress-Archive emits Windows separators.
+    & (Join-Path $py 'python.exe') -IB -m zipfile -c $Output $root
+    if ($LASTEXITCODE) { throw 'Could not create portable ZIP' }
     Write-Host "Packed $Output"
 } finally {
     Remove-Item -Recurse -Force $stage -ErrorAction SilentlyContinue

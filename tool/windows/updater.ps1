@@ -9,11 +9,12 @@ param(
     [Parameter(Mandatory)] [string] $Exe,      # exe file name inside the folder
     # One extra argument for the restarted app, base64 (UTF-8): a value that
     # starts with "-" would otherwise be parsed as a PowerShell parameter.
+    [string] $Download = '',
     [string] $ArgumentBase64 = ''
 )
 $ErrorActionPreference = 'Stop'
 $log = Join-Path ([IO.Path]::GetTempPath()) 'inspiration-update.log'
-function Log([string] $text) { Add-Content -Encoding utf8 -Path $log -Value "$(Get-Date -Format o) $text" }
+function Log([string] $text) { Add-Content -ErrorAction SilentlyContinue -Encoding utf8 -Path $log -Value "$(Get-Date -Format o) $text" }
 
 $Arguments = if ($ArgumentBase64) {
     [Text.Encoding]::UTF8.GetString([Convert]::FromBase64String($ArgumentBase64))
@@ -27,36 +28,66 @@ function Launch([string] $folder) {
 
 Log "update $Target <- $Source (waiting for $WaitPid)"
 try { Wait-Process -Id $WaitPid -Timeout 120 -ErrorAction SilentlyContinue } catch {}
-# Background workers started from the old folder (embedded Python) would
-# keep files open; queued work is retried after restart.
-Get-Process -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.StartsWith("$Target\", [StringComparison]::OrdinalIgnoreCase) } |
+if (Get-Process -Id $WaitPid -ErrorAction SilentlyContinue) {
+    Log 'application still running; cancelled'
+    exit 1
+}
+# Only workers bundled by this installation should be stopped.
+Get-Process -Name python -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -eq (Join-Path $Target 'python\python.exe') } |
     Stop-Process -Force -ErrorAction SilentlyContinue
 
-$backup = "$Target.old"
-if (Test-Path -LiteralPath $backup) { Remove-Item -LiteralPath $backup -Recurse -Force }
-$moved = $false
-for ($i = 0; $i -lt 100 -and -not $moved; $i++) {
-    try { Move-Item -LiteralPath $Target -Destination $backup; $moved = $true }
-    catch { Start-Sleep -Milliseconds 200 }
+function RenameFolder([string] $from, [string] $to) {
+    for ($attempt = 0; $attempt -lt 100; $attempt++) {
+        try { [IO.Directory]::Move($from, $to); return }
+        catch {
+            if ([IO.Directory]::Exists($to) -or ![IO.Directory]::Exists($from) -or $attempt -eq 99) { throw }
+            Start-Sleep -Milliseconds 200
+        }
+    }
 }
-if (-not $moved) {
-    Log 'program folder is still in use; keeping the current version'
-    Launch $Target
-    exit 1
-}
+
+# Never remove, reuse or nest into a leftover backup, even if it is locked.
+$backup = "$Target.old.$([guid]::NewGuid())"
+$saved = $false
+$installed = $false
+$code = 1
 try {
-    Move-Item -LiteralPath $Source -Destination $Target
-} catch {
-    Log "replace failed: $_; restoring"
-    Move-Item -LiteralPath $backup -Destination $Target
+    RenameFolder $Target $backup
+    $saved = $true
+    RenameFolder $Source $Target
+    $installed = $true
     Launch $Target
-    exit 1
+    $code = 0
+    Log 'updated'
+    Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
+} catch {
+    Log "update failed: $_; restoring"
+    if ($saved) {
+        try {
+            if ($installed) { RenameFolder $Target $Source }
+            RenameFolder $backup $Target
+            $saved = $false
+        } catch { Log "could not restore; preserved prior installation at $backup" }
+    }
+    if ($saved) { Launch $backup } else { Launch $Target }
+} finally {
+    # Only remove the two known files in the per-download directory.
+    $temp = [IO.Path]::GetTempPath().TrimEnd('\')
+    if ($Download -and (Split-Path -Parent $Download) -eq $PSScriptRoot -and
+        (Split-Path -Parent $PSScriptRoot) -eq $temp -and
+        (Split-Path -Leaf $PSScriptRoot) -match '^inspiration-update-[a-zA-Z0-9_-]+$' -and
+        [IO.Path]::GetExtension($Download) -eq '.zip') {
+        Remove-Item -LiteralPath $Download,$PSCommandPath -Force -ErrorAction SilentlyContinue
+        try { [IO.Directory]::Delete($PSScriptRoot) } catch {}
+    }
+    $staging = Split-Path -Parent $Source
+    if ((Split-Path -Leaf $Source) -eq 'InspirationNext' -and
+        ($staging -eq "$Target.new" -or ($staging.StartsWith("$Target.new-", [StringComparison]::OrdinalIgnoreCase) -and
+         (Split-Path -Parent $staging) -eq (Split-Path -Parent $Target)))) {
+        if (!(Get-ChildItem -LiteralPath $staging -Force -ErrorAction SilentlyContinue)) {
+            try { [IO.Directory]::Delete($staging) } catch {}
+        }
+    }
 }
-Launch $Target
-Log 'updated'
-Remove-Item -LiteralPath $backup -Recurse -Force -ErrorAction SilentlyContinue
-$staging = Split-Path -Parent $Source
-if ((Test-Path -LiteralPath $staging) -and -not (Get-ChildItem -LiteralPath $staging -Force)) {
-    Remove-Item -LiteralPath $staging -Force -ErrorAction SilentlyContinue
-}
+exit $code

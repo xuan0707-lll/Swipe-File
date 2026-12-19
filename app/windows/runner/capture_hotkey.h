@@ -7,6 +7,7 @@
 
 #include <functional>
 #include <memory>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -49,6 +50,7 @@ class CaptureHotKey {
   void Fire(std::function<void(const std::string&, bool)> done);
   flutter::EncodableValue Status() const;
 
+  std::shared_ptr<int> lifetime_ = std::make_shared<int>(0);
   HWND window_;
   flutter::MethodChannel<>* channel_;
   std::wstring sound_path_;

@@ -1,4 +1,5 @@
 #include "image_picker.h"
+#include "local_image.h"
 
 #include <commdlg.h>
 #include <flutter/encodable_value.h>
@@ -20,47 +21,8 @@ namespace {
 using Bytes = std::vector<uint8_t>;
 using Value = flutter::EncodableValue;
 using Microsoft::WRL::ComPtr;
-constexpr DWORD kMaxImageBytes = 8 * 1024 * 1024;
-
-// Only called on a user-selected path, a file drop, or a file pasted by the
-// user. Dart validates the container, dimensions and digest again before use.
-Bytes LocalImage(const wchar_t* path) {
-  if (path == nullptr || wcslen(path) < 4 || path[1] != L':' ||
-      path[2] != L'\\' || wcschr(path + 2, L':') != nullptr) {
-    return {};
-  }
-  const wchar_t root[] = {path[0], L':', L'\\', 0};
-  const UINT drive = GetDriveTypeW(root);
-  if (drive != DRIVE_FIXED && drive != DRIVE_REMOVABLE && drive != DRIVE_RAMDISK) {
-    return {};
-  }
-  const auto* extension = wcsrchr(path, L'.');
-  if (!extension ||
-      (_wcsicmp(extension, L".jpg") && _wcsicmp(extension, L".jpeg") &&
-       _wcsicmp(extension, L".png") && _wcsicmp(extension, L".gif") &&
-       _wcsicmp(extension, L".webp"))) {
-    return {};
-  }
-  HANDLE file = CreateFileW(path, GENERIC_READ, FILE_SHARE_READ, nullptr,
-                            OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-  if (file == INVALID_HANDLE_VALUE) return {};
-  BY_HANDLE_FILE_INFORMATION info{};
-  if (GetFileType(file) != FILE_TYPE_DISK ||
-      !GetFileInformationByHandle(file, &info) ||
-      (info.dwFileAttributes & (FILE_ATTRIBUTE_DIRECTORY |
-                                FILE_ATTRIBUTE_REPARSE_POINT)) != 0 ||
-      info.nFileSizeHigh != 0 || info.nFileSizeLow == 0 ||
-      info.nFileSizeLow > kMaxImageBytes) {
-    CloseHandle(file);
-    return {};
-  }
-  Bytes bytes(info.nFileSizeLow);
-  DWORD read = 0;
-  const BOOL ok = ReadFile(file, bytes.data(), info.nFileSizeLow, &read, nullptr);
-  CloseHandle(file);
-  if (!ok || read != info.nFileSizeLow) return {};
-  return bytes;
-}
+using image_file::kMaxImageBytes;
+using image_file::LocalImage;
 
 Bytes DroppedImage(HDROP drop) {
   std::vector<wchar_t> path(32768);
@@ -93,9 +55,10 @@ void PickImage(HWND owner, flutter::MethodResult<>& result) {
     }
     return;
   }
-  auto bytes = LocalImage(path.data());
+  std::string reason = "请选择 JPG、PNG、GIF 或 WebP 图片。";
+  auto bytes = LocalImage(path.data(), &reason);
   if (bytes.empty()) {
-    result.Error("image", "请选择不超过 8 MiB 的本地图片。");
+    result.Error("image", reason);
     return;
   }
   result.Success(Value(std::move(bytes)));

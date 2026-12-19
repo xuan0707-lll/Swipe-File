@@ -152,7 +152,8 @@ fn begin(email: String, password: Zeroizing<String>, replies: mpsc::Receiver<Ans
                 None
             };
             let session = Account::login(
-                || Ok((email.clone(), password.to_string())),
+                // Account::login immediately wraps the transferred String in Zeroizing.
+                || Ok((email.clone(), String::from(password.as_str()))),
                 ask,
                 crate::commands::anisette(),
                 None,

@@ -101,11 +101,16 @@ jobs:
         run: flutter build windows --release
 
       - name: Package portable zip
+        shell: powershell
         run: |
           $embed = Join-Path $env:RUNNER_TEMP 'python-embed.zip'
           Invoke-WebRequest -Uri $env:PYTHON_EMBED_URL -OutFile $embed
           ./tool/windows/package.ps1 -Release app/build/windows/x64/runner/Release `
             -Python $embed -Output InspirationNext-win-x64.zip
+
+      - name: Verify portable runtime and locked-backup rollback on PowerShell 5.1
+        shell: powershell
+        run: ./tool/windows/edge-check.ps1 -Zip InspirationNext-win-x64.zip
 
       - name: Startup check
         run: ./tool/windows/startup-check.ps1 -Zip InspirationNext-win-x64.zip
