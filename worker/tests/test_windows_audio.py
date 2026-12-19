@@ -124,6 +124,20 @@ class WindowsAdapterTests(unittest.TestCase):
                 self.assertRaisesRegex(ValueError, 'INSPIRATION_WHISPER_CLI'):
             windows_audio.executable('whisper-cli')
 
+    def test_long_recording_budget_and_redacted_diagnostic(self):
+        audio = self.root / 'test.wav'
+        audio.write_bytes(b'test')
+        failure = subprocess.CompletedProcess([], 1, stderr=b'cannot load model C:/PRIVATE/path')
+        with patch.object(subprocess, 'run', return_value=failure) as run:
+            for count in (1, 4, 12):
+                with self.assertRaises(ValueError) as ctx:
+                    windows_audio.transcribe([audio] * count, 'test.exe', 'model.bin')
+                self.assertNotIn('PRIVATE', str(ctx.exception))
+                self.assertEqual(run.call_args.kwargs['timeout'], max(600, count * 450))
+        with patch.object(subprocess, 'run', side_effect=subprocess.TimeoutExpired('secret', 600)):
+            with self.assertRaisesRegex(ValueError, '超时'):
+                windows_audio.transcribe([audio], 'test.exe', 'model.bin')
+
     def test_q5_override_and_no_shell(self):
         model = self.model.with_name('ggml-large-v3-turbo-q5_0.bin')
         model.write_bytes(b'test')

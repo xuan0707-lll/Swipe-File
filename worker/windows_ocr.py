@@ -37,7 +37,7 @@ def recognize(paths):
                '-File', str(SCRIPT), *map(str, paths)]
     try:
         result = subprocess.run(command, shell=False, stdin=subprocess.DEVNULL, capture_output=True,
-                                timeout=90, check=True)
+                                timeout=30 + 60 * len(paths), check=True)
         data = json.loads(result.stdout.decode('ascii'))
         if data['language'] is False:
             raise LookupError

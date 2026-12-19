@@ -19,9 +19,11 @@ jobs:
       INSPIRATION_MODEL_SET: ci
     steps:
       - name: 指定临时运行环境目录
-        run: Add-Content $env:GITHUB_ENV "INSPIRATION_RUNTIME=$env:RUNNER_TEMP\runtime"
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+        run: Add-Content $env:GITHUB_ENV "INSPIRATION_RUNTIME=$env:RUNNER_TEMP\本机 测试\runtime"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: '3.13'
 
@@ -54,31 +56,6 @@ jobs:
         if: ${{ !cancelled() }}
         run: python -B worker/tests/windows_ci.py vision $env:RUNNER_TEMP
 
-      - name: 系统文字识别（Windows.Media.Ocr）
-        if: ${{ !cancelled() }}
-        shell: pwsh
-        run: |
-          Add-Type -AssemblyName System.Drawing
-          $image = "$env:RUNNER_TEMP\ocr-中文.png"
-          $bitmap = New-Object System.Drawing.Bitmap 900, 360
-          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
-          $graphics.Clear([System.Drawing.Color]::White)
-          $graphics.TextRenderingHint = 'AntiAlias'
-          $big = New-Object System.Drawing.Font 'Microsoft YaHei', 48
-          $small = New-Object System.Drawing.Font 'Microsoft YaHei', 22
-          $graphics.DrawString('灵感库识字测试', $big, [System.Drawing.Brushes]::Black, 40, 60)
-          $graphics.DrawString('第二行：窗边布光的三个办法', $small, [System.Drawing.Brushes]::Black, 40, 220)
-          $bitmap.Save($image, [System.Drawing.Imaging.ImageFormat]::Png)
-          $state = (Get-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0').State
-          "zh-CN OCR: $state"
-          if ($state -ne 'Installed') {
-            python -B worker/tests/windows_ci.py ocr-missing $image
-            if ($LASTEXITCODE) { exit 1 }
-            Add-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0' | Out-Null
-          }
-          python -B worker/tests/windows_ci.py ocr $image '灵感库'
-          if ($LASTEXITCODE) { exit 1 }
-
       - name: 探查 llama.cpp 命令行输出
         if: always()
         shell: pwsh
@@ -100,3 +77,58 @@ jobs:
           "--- stderr tail"; Get-Content err.txt -Tail 25
           Pop-Location
           & "$llama\llama-completion.exe" --help | Select-String -Pattern 'no-cnv|display-prompt|jinja|single-turn|--file|reasoning'
+
+      - name: Missing a single DLL must invalidate the installation
+        shell: pwsh
+        run: |
+          $dll = Get-ChildItem -LiteralPath "$env:INSPIRATION_RUNTIME\whisper" -Filter '*.dll' | Select-Object -First 1
+          if (!$dll) { throw 'Test requires a real Whisper DLL' }
+          Remove-Item -LiteralPath $dll.FullName
+          python -B -c "import sys; sys.path.insert(0,'worker'); import models; assert not models.windows_inventory()['models']['speech']['ready']"
+
+  ocr:
+    runs-on: windows-2025
+    timeout-minutes: 10
+    env:
+      PYTHONUTF8: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: '3.13'
+      - name: 系统文字识别（Windows.Media.Ocr）
+        if: ${{ !cancelled() }}
+        shell: pwsh
+        run: |
+          Add-Type -AssemblyName System.Drawing
+          $image = "$env:RUNNER_TEMP\ocr-中文.png"
+          $bitmap = New-Object System.Drawing.Bitmap 900, 360
+          $graphics = [System.Drawing.Graphics]::FromImage($bitmap)
+          $graphics.Clear([System.Drawing.Color]::FromArgb(200, 255, 255, 255))
+          $graphics.TextRenderingHint = 'AntiAlias'
+          $big = New-Object System.Drawing.Font 'Microsoft YaHei', 48
+          $small = New-Object System.Drawing.Font 'Microsoft YaHei', 22
+          $graphics.DrawString('灵感库识字测试', $big, [System.Drawing.Brushes]::Black, 40, 60)
+          $graphics.DrawString('第二行：窗边布光的三个办法', $small, [System.Drawing.Brushes]::Black, 40, 220)
+          $bitmap.Save($image, [System.Drawing.Imaging.ImageFormat]::Png)
+          $graphics.Dispose()
+          $bitmap.Dispose()
+          $state = (Get-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0').State
+          "zh-CN OCR: $state"
+          if ($state -ne 'Installed') {
+            python -B worker/tests/windows_ci.py ocr-missing $image
+            if ($LASTEXITCODE) { exit 1 }
+          }
+      - name: Install missing Chinese OCR language only on CI
+        timeout-minutes: 4
+        run: |
+          if ((Get-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0').State -ne 'Installed') {
+            Add-WindowsCapability -Online -Name 'Language.OCR~~~zh-CN~0.0.1.0' | Out-Null
+          }
+      - name: Verify transparent PNG text with the installed language
+        run: |
+          $image = "$env:RUNNER_TEMP\ocr-中文.png"
+          python -B worker/tests/windows_ci.py ocr $image '灵感库'
+          if ($LASTEXITCODE) { exit 1 }

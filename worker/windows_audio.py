@@ -95,9 +95,19 @@ def transcribe(segments, cli, model):
     try:
         completed = subprocess.run(command, cwd=directory, shell=False,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                                   stderr=subprocess.DEVNULL, timeout=600)
+                                   # ffmpeg splits into consecutive 5-minute WAVs.
+                                   # Allow 1.5x real time on CPU, up to 90 min for an hour.
+                                   stderr=subprocess.PIPE, timeout=max(600, 450 * min(12, len(segments))))
+    except subprocess.TimeoutExpired:
+        raise ValueError('本机语音转写超时，请关闭高负载程序或分段转写。') from None
     except OSError:
         raise ValueError('无法运行 whisper-cli.exe，请检查架构、依赖库和执行权限。') from None
     if completed.returncode:
-        raise ValueError('whisper-cli 本机转写失败，请检查模型、依赖库及可用内存。')
+        # Never echo tool output: it may include the full path and transcript.
+        tail = (completed.stderr or b'')[-4096:].lower()
+        reason = next((label for tag, label in (
+            (b'out of memory', '可用内存不足'), (b'allocat', '内存分配失败'),
+            (b'load model', '模型加载失败'), (b'open wav', '无法读取音频'),
+            (b'.dll', '动态库加载失败')) if tag in tail), '请检查模型、依赖库及可用内存')
+        raise ValueError(f'whisper-cli 本机转写失败（退出码 {completed.returncode}），{reason}。')
     return [text for path in results for text in _texts(path)]

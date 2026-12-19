@@ -47,6 +47,10 @@ if (-not [Windows.Media.Ocr.OcrEngine]::IsLanguageSupported($language)) {
     exit 0
 }
 $engine = [Windows.Media.Ocr.OcrEngine]::TryCreateFromLanguage($language)
+if ($null -eq $engine) {
+    [Console]::Out.Write('{"language":false,"pages":[]}')
+    exit 0
+}
 $limit = [Windows.Media.Ocr.OcrEngine]::MaxImageDimension
 
 $pages = @()
@@ -54,27 +58,26 @@ foreach ($path in $args) {
     try {
         $file = Await ([Windows.Storage.StorageFile]::GetFileFromPathAsync($path)) ([Windows.Storage.StorageFile])
         $stream = Await ($file.OpenAsync([Windows.Storage.FileAccessMode]::Read)) ([Windows.Storage.Streams.IRandomAccessStream])
+        $bitmap = $null
         try {
             $decoder = Await ([Windows.Graphics.Imaging.BitmapDecoder]::CreateAsync($stream)) ([Windows.Graphics.Imaging.BitmapDecoder])
             $width = $decoder.PixelWidth
             $height = $decoder.PixelHeight
+            $transform = New-Object Windows.Graphics.Imaging.BitmapTransform
             if ($width -gt $limit -or $height -gt $limit) {
-                # Scale oversized pictures down to the engine limit, keeping the aspect ratio.
                 $scale = [Math]::Min($limit / $width, $limit / $height)
-                $transform = New-Object Windows.Graphics.Imaging.BitmapTransform
-                $transform.ScaledWidth = [uint32][Math]::Floor($width * $scale)
-                $transform.ScaledHeight = [uint32][Math]::Floor($height * $scale)
-                $bitmap = Await ($decoder.GetSoftwareBitmapAsync(
-                    [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,
-                    [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $transform,
-                    [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation,
-                    [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
-                $height = $transform.ScaledHeight
-            } else {
-                $bitmap = Await ($decoder.GetSoftwareBitmapAsync()) ([Windows.Graphics.Imaging.SoftwareBitmap])
+                $transform.ScaledWidth = [uint32][Math]::Max(1.0, [Math]::Floor($width * $scale))
+                $transform.ScaledHeight = [uint32][Math]::Max(1.0, [Math]::Floor($height * $scale))
             }
+            $bitmap = Await ($decoder.GetSoftwareBitmapAsync(
+                [Windows.Graphics.Imaging.BitmapPixelFormat]::Bgra8,
+                [Windows.Graphics.Imaging.BitmapAlphaMode]::Premultiplied, $transform,
+                [Windows.Graphics.Imaging.ExifOrientationMode]::RespectExifOrientation,
+                [Windows.Graphics.Imaging.ColorManagementMode]::DoNotColorManage)) ([Windows.Graphics.Imaging.SoftwareBitmap])
+            $height = $bitmap.PixelHeight
             $result = Await ($engine.RecognizeAsync($bitmap)) ([Windows.Media.Ocr.OcrResult])
         } finally {
+            if ($null -ne $bitmap) { $bitmap.Dispose() }
             $stream.Dispose()
         }
         $lines = @()

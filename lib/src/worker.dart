@@ -95,7 +95,7 @@ class LocalWorker {
     })));
     await proc.stdin.close();
     final result =
-        await proc.exitCode.timeout(const Duration(minutes: 45), onTimeout: () {
+        await proc.exitCode.timeout(Duration(minutes: Platform.isWindows ? 120 : 45), onTimeout: () {
       proc.kill();
       return -1;
     });

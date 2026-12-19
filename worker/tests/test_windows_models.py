@@ -208,6 +208,18 @@ class WindowsModelTests(unittest.TestCase):
         self.assertEqual(sorted(p.name for p in (self.runtime / 'llama').iterdir()),
                          ['ggml.dll', 'llama-completion.exe', 'llama-mtmd-cli.exe'])
 
+    def test_repair_missing_dll_and_truncated_cli(self):
+        self.assertEqual(self.run_cli('--install', 'speech')[0], 0)
+        for name in ('ggml.dll', 'whisper-cli.exe'):
+            victim = self.runtime / 'whisper' / name
+            if name.endswith('.dll'):
+                victim.unlink()
+            else:
+                victim.write_bytes(b'')
+            self.assertFalse(self.run_cli()[1][-1]['models']['speech']['ready'])
+            self.assertEqual(self.run_cli('--install', 'speech')[0], 0)
+            self.assertGreater(victim.stat().st_size, 0)
+
     def test_archive_entries_never_escape_the_runtime(self):
         code, events = self.run_cli('--install', 'speech')
         self.assertEqual(code, 0, events)

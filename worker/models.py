@@ -359,7 +359,34 @@ def _installed(entry, runtime):
     if 'name' in entry:
         target = folder / entry['name']
         return target.is_file() and not target.is_symlink() and target.stat().st_size == entry['size']
-    return all((folder / Path(pattern).name).is_file() for pattern in entry['extract'] if '*' not in pattern)
+    # This inventory is written only after a verified download. The wildcard
+    # may select several DLLs: one surviving match cannot stand for all of them.
+    record = _tool_record(entry, runtime)
+    try:
+        if not record.is_file() or record.is_symlink():
+            return False
+        files = json.loads(record.read_text(encoding='utf-8'))
+        if not isinstance(files, dict) or not files:
+            return False
+        if any(not isinstance(name, str) or Path(name).name != name
+               or not isinstance(size, int) or size <= 0 for name, size in files.items()):
+            return False
+        if not _covers(entry, files):
+            return False
+        return all((folder / name).is_file() and not (folder / name).is_symlink()
+                   and (folder / name).stat().st_size == size for name, size in files.items())
+    except (ValueError, OSError):
+        return False
+
+
+def _tool_record(entry, runtime):
+    return runtime / ('installed-' + entry['sha256'] + '.json')
+
+
+def _covers(entry, names):
+    import fnmatch
+    return all(any(fnmatch.fnmatchcase(name, Path(pattern).name) for name in names)
+               for pattern in entry['extract'])
 
 
 def windows_file(kind, index=0):
@@ -458,8 +485,7 @@ def _unpack(partial, entry, runtime):
                         or not any(fnmatch.fnmatchcase(info.filename, p) for p in entry['extract'])):
                     continue
                 chosen[parts[-1]] = info
-            required = {Path(p).name for p in entry['extract'] if '*' not in p}
-            if not chosen or not required <= set(chosen):
+            if not chosen or not _covers(entry, chosen) or any(not i.file_size for i in chosen.values()):
                 raise SetupError('下载的工具包内容不完整，未启用。请稍后重试。')
             for name, info in chosen.items():
                 with archive.open(info) as source, (staging / name).open('wb') as target:
@@ -468,6 +494,9 @@ def _unpack(partial, entry, runtime):
         # Libraries first; a program only appears once everything it loads is in place.
         for name in sorted(chosen, key=lambda n: n.lower().endswith('.exe')):
             os.replace(staging / name, folder / name)
+        record = staging / 'installed.json'
+        record.write_text(json.dumps({k: info.file_size for k, info in chosen.items()}), encoding='utf-8')
+        os.replace(record, _tool_record(entry, runtime))
     except (zipfile.BadZipFile, EOFError, OSError, ValueError):
         raise SetupError('工具包无法解压，未启用这次下载。请重试。') from None
     finally:
