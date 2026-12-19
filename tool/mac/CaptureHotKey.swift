@@ -74,12 +74,11 @@ final class CaptureHotKey {
         }, 1, &spec, me, &handler)
     }
 
-    private func fire() { fire { _, _ in } }
+    private func fire() { fire(from: .general) { _, _ in } }
 
     /// The real shortcut path. `done` reports the message shown and whether
     /// the sound played, for the startup check's hotkeyProbe.
-    func fire(done: @escaping (String, Bool) -> Void) {
-        let board = NSPasteboard.general
+    func fire(from board: NSPasteboard, done: @escaping (String, Bool) -> Void) {
         let text = board.string(forType: .string) ?? board.string(forType: .URL)
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             CaptureHUD.show("请先复制作品链接")
@@ -106,6 +105,26 @@ final class CaptureHotKey {
 enum CaptureHUD {
     private static var panel: NSPanel?
     private static var hide: DispatchWorkItem?
+    private static let hideAfterMs = 2500
+
+    /// Inspect the panel that AppKit actually ordered, including any adjustment
+    /// to its frame on the display it ended up on.
+    static func state() -> [String: Any] {
+        guard let panel else { return ["visible": false] }
+        let frame = panel.frame
+        let screen = panel.screen?.visibleFrame
+        let label = panel.contentView?.subviews.first { $0 is NSTextField } as? NSTextField
+        return [
+            "visible": panel.isVisible && !panel.isMiniaturized && panel.alphaValue > 0,
+            "noActivate": panel.styleMask.contains(.nonactivatingPanel) && !panel.isKeyWindow,
+            "topmost": panel.level.rawValue >= NSWindow.Level.statusBar.rawValue,
+            "clickThrough": panel.ignoresMouseEvents,
+            "hideAfterMs": hideAfterMs,
+            "text": label?.stringValue ?? "",
+            "centered": screen.map { abs($0.midX - frame.midX) <= 1 } ?? false,
+            "nearTop": screen.map { (0..<80).contains($0.maxY - frame.maxY) } ?? false
+        ]
+    }
 
     static func show(_ text: String) {
         let label = NSTextField(labelWithString: text)
@@ -139,6 +158,6 @@ enum CaptureHUD {
         hide?.cancel()
         let work = DispatchWorkItem { panel.orderOut(nil) }
         hide = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 2.5, execute: work)
+        DispatchQueue.main.asyncAfter(deadline: .now() + .milliseconds(hideAfterMs), execute: work)
     }
 }

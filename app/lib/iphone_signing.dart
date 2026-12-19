@@ -203,6 +203,9 @@ class SidelightSigning
         !await matches(tool, digest)) {
       throw const InstallIssue('验证组件或账户发生变化，已停止。请重新检查安装包。');
     }
+    final priorVault = revalidate
+        ? await sha256.bind(_account.openRead()).first
+        : null;
     final Process child;
     try {
       child = await Process.start(
@@ -244,6 +247,10 @@ class SidelightSigning
     await checkStorage();
     if (!await _account.exists()) {
       throw const InstallIssue('未确认登录资料保存成功，安装已停止。');
+    }
+    if (priorVault != null &&
+        await sha256.bind(_account.openRead()).first == priorVault) {
+      throw const InstallIssue('未确认账户重新验证成功，已保留原登录记录。');
     }
   }
 

@@ -18,7 +18,7 @@
 
 1. 用数据线只连接目标 iPhone，解锁并点“信任”。在 Mac 访达或 Windows 的 [Apple 设备](https://support.apple.com/zh-cn/guide/devices-windows/mchl388b22c3/windows) 中确认能看到手机。Windows 如果缺少 Apple 设备服务，需要先安装它。
 2. 打开电脑端“设置 → 设备连接 → 安装 iPhone 测试版”，阅读组件说明。如果只想安装一次，可以关闭“安装成功后自动续签”。确认同意后点“开始安装”。
-3. 在内置的 Sidelight 验证窗口输入测试用的 Apple 账户和账户密码。密码框会显示圆点，需要核对时可以点“显示”。点“继续验证”，如果 Apple 要求双重认证，请在同一个窗口输入六位验证码。详见[登录图解](docs/使用说明.md#验证-apple-账户)。
+3. 在内置的 Sidelight 验证窗口输入测试用的 Apple 账户和账户密码。密码框会显示圆点，需要核对时可以点“显示”。点“继续验证”，如果 Apple 要求双重认证，请在同一个窗口输入六位验证码。验证未完成时，可点“返回重新输入”修改账号或密码。详见[登录图解](docs/使用说明.md#验证-apple-账户)。
 4. 保持手机连接，等电脑显示安装结果。按 iPhone 的提示在“设置 → 隐私与安全性”中开启[开发者模式](https://developer.apple.com/documentation/xcode/enabling-developer-mode-on-a-device)，根据提示重启并确认。如果系统要求信任开发者，请核对显示的是自己的账户。
 
 ### 个人签名怎么续

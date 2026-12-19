@@ -116,6 +116,7 @@ void main() {
       expect(step['trial'], isNot(host.standard['label']));
       expect(step['taken'], isTrue);
       expect(step['restored'], host.standard['label']);
+      if (Platform.isMacOS) expect(host.clipboard, isEmpty);
       expect(host.combo, host.standard);
       expect(host.enabled, isTrue);
       final sets = [
@@ -228,7 +229,9 @@ class _Host {
         blocked = null;
         return {'ok': true};
       case 'hotkeyProbe':
-        final message = await model.captureFromHotkey(clipboard);
+        final message = await model.captureFromHotkey(
+          Platform.isMacOS ? args as String : clipboard,
+        );
         final saved = message.startsWith('已入库') || message.startsWith('已保存');
         return {
           'message': message,

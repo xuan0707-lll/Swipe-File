@@ -19,6 +19,7 @@ final class DiscoveryBridge {
 
     init(engine: FlutterEngine) {
         channel = FlutterMethodChannel(name: "inspiration.native", binaryMessenger: engine.binaryMessenger)
+        let diagnostics = CommandLine.arguments.contains { $0.hasPrefix("--startup-check=") }
         defer { _ = hotKey }
         channel.setMethodCallHandler { [weak self] call, result in
             guard let self else { result(FlutterMethodNotImplemented); return }
@@ -52,9 +53,28 @@ final class DiscoveryBridge {
                 result(self.hotKey.status())
             case "setHotkey":
                 result(self.hotKey.set(call.arguments))
-            case "hotkeyProbe" where CommandLine.arguments.contains(where: { $0.hasPrefix("--startup-check=") }):
-                // Startup check only: run the real shortcut path on the current clipboard.
-                self.hotKey.fire { message, sound in result(["message": message, "sound": sound]) }
+            case "hotkeyProbe" where diagnostics:
+                // Exercise the real reader without replacing the user's clipboard.
+                let board = NSPasteboard.withUniqueName()
+                defer { board.releaseGlobally() }
+                board.clearContents()
+                guard let text = call.arguments as? String, board.setString(text, forType: .string) else {
+                    result(FlutterError(code: "INVALID_ARGUMENTS", message: "无法准备快捷键自检内容。", details: nil))
+                    return
+                }
+                let foreground = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                let keyWindow = NSApp.keyWindow
+                self.hotKey.fire(from: board) { message, sound in
+                    // Let AppKit process the order-front and key-window changes.
+                    DispatchQueue.main.async {
+                        let current = NSWorkspace.shared.frontmostApplication?.processIdentifier
+                        let kept = foreground != nil && foreground == current && NSApp.keyWindow === keyWindow
+                        result(["message": message, "sound": sound,
+                                "foregroundKept": kept, "hud": CaptureHUD.state()])
+                    }
+                }
+            case "hudState" where diagnostics:
+                result(CaptureHUD.state())
             case "captureSoundEnabled":
                 result(self.hotKey.soundEnabled)
             case "playCaptureSound":

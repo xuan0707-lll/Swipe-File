@@ -57,7 +57,7 @@ fn classify(e: &Error) -> i32 {
 fn reason(code: i32) -> &'static str {
     match code {
         ACCOUNT => {
-            "Apple 未接受账户或密码。请在 iPhone 的“设置 → 你的名字 → 登录与安全性”核对账户。若使用手机号，可改用同一账户登记的邮箱。请勿连续重试。"
+            "Apple 未接受账户或密码。请在 iPhone 的“设置 → 你的名字 → 登录与安全性”核对账户。若使用手机号，可改用同一账户登记的邮箱。请核对后再试。"
         }
         LOCKED => "Apple 账户已锁定。请先在受信任的设备上恢复账户。",
         NETWORK => "无法连接验证服务。请检查网络，稍后再试。",
@@ -84,6 +84,7 @@ enum Msg {
         refused: bool,
     },
     Finish(i32),
+    BackToInput,
     Cancel,
 }
 impl std::fmt::Debug for Msg {
@@ -248,6 +249,7 @@ struct Panel {
     phones: Vec<(u32, String)>,
     notice: Option<&'static str>,
     stopped: bool,
+    can_go_back: bool,
 }
 
 impl Panel {
@@ -257,12 +259,27 @@ impl Panel {
                 self.answers = None;
                 return iced::exit();
             }
+            Msg::BackToInput if self.stopped && self.can_go_back && !self.busy => {
+                // Only an explicitly requested new attempt may start after
+                // the old worker has finished. Never replay a secret.
+                let email = std::mem::take(&mut self.email);
+                *self = Self {
+                    email,
+                    ..Self::default()
+                };
+                RESULT.store(CANCEL, Ordering::Relaxed);
+                return operation::focus("password");
+            }
             Msg::Finish(n) => {
                 self.password = Default::default();
                 self.code = Default::default();
                 self.answers = None;
                 self.busy = false;
                 self.stopped = true;
+                self.can_go_back = !matches!(n, 0 | LOCKED | CANCEL);
+                self.phones.clear();
+                self.sms = false;
+                self.reveal = false;
                 RESULT.store(n, Ordering::Relaxed);
                 if n == 0 {
                     return iced::exit();
@@ -360,7 +377,16 @@ impl Panel {
         .spacing(10)
         .align_y(iced::Center);
         if self.stopped {
-            body = body.push(small("本次不会继续安装，也不会自动尝试登录。"));
+            if self.can_go_back {
+                body = body.push(small("可以返回修改账户或密码。输入的密码和验证码已清空，只有你再次点击验证才会提交。"));
+                actions = actions.push(
+                    button(text("返回重新输入").size(15))
+                        .padding([10, 20])
+                        .on_press(Msg::BackToInput),
+                );
+            } else {
+                body = body.push(small("本次验证已停止，未继续安装。"));
+            }
         } else if self.busy {
             body=body.push(small("正在等待 Apple 回复，请保持联网。如果手机上出现登录请求，请先核对是否由本次操作发起。"));
         } else if self.answers.is_some() {
@@ -518,6 +544,51 @@ mod tests {
         assert!(matches!(rx.try_recv(), Ok(Ok(TwoFactorAction::SendSms(2)))));
         let _ = state.update(Msg::Cancel);
         assert!(state.answers.is_none());
+    }
+    #[test]
+    fn retry_is_explicit_and_returns_to_a_clean_form() {
+        for error in [ACCOUNT, CODE, NETWORK, MISMATCH, EXTRA, OTHER, STORE] {
+            let (tx, rx) = mpsc::channel();
+            let mut state = Panel {
+                email: "demo@example.invalid".into(),
+                password: Zeroizing::new("sample".into()),
+                code: Zeroizing::new("123456".into()),
+                phones: vec![(1, "23".into())],
+                answers: Some(tx),
+                busy: true,
+                sms: true,
+                reveal: true,
+                ..Default::default()
+            };
+            let _ = state.update(Msg::BackToInput);
+            assert!(state.busy && state.answers.is_some());
+            let _ = state.update(Msg::Finish(error));
+            assert!(state.stopped && state.can_go_back && state.notice.is_some());
+            assert!(state.phones.is_empty() && !state.sms && !state.reveal);
+            assert!(matches!(
+                rx.try_recv(),
+                Err(mpsc::TryRecvError::Disconnected)
+            ));
+            let _ = state.update(Msg::Next);
+            assert!(state.stopped && !state.busy);
+            let _ = state.update(Msg::BackToInput);
+            assert!(!state.stopped && !state.busy && !state.can_go_back && state.notice.is_none());
+            assert_eq!(state.email, "demo@example.invalid");
+            assert!(state.password.is_empty() && state.code.is_empty() && state.answers.is_none());
+            let _ = state.update(Msg::Email("corrected@example.invalid".into()));
+            let _ = state.update(Msg::Next);
+            assert_eq!(state.email, "corrected@example.invalid");
+            assert!(!state.busy && state.notice.is_some());
+            let _ = state.update(Msg::Password("replacement".into()));
+            assert!(state.notice.is_none() && !state.busy);
+        }
+    }
+    #[test]
+    fn locked_accounts_cannot_restart_in_the_window() {
+        let mut state = Panel::default();
+        let _ = state.update(Msg::Finish(LOCKED));
+        let _ = state.update(Msg::BackToInput);
+        assert!(state.stopped && !state.can_go_back && state.notice.is_some());
     }
     #[test]
     fn account_rejections_stop_and_show_specific_advice() {

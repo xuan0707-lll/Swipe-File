@@ -63,10 +63,7 @@ extension StartupCheck on LibraryModel {
         }
         return null;
       });
-      await Clipboard.setData(const ClipboardData(text: _probeShare));
-      final probe = (await native.invokeMapMethod<String, dynamic>(
-        'hotkeyProbe',
-      ))!;
+      final probe = await _captureProbe(_probeShare);
       final hud = Map<String, dynamic>.from(probe['hud'] as Map);
       final shown = {
         for (final k in ['visible', 'noActivate', 'topmost', 'clickThrough'])
@@ -119,6 +116,13 @@ extension StartupCheck on LibraryModel {
       flush: true,
     );
     return result;
+  }
+
+  // The macOS host reads a private pasteboard during the startup check.
+  Future<Map<String, dynamic>> _captureProbe(String share) async {
+    if (Platform.isMacOS) return _call('hotkeyProbe', share);
+    await Clipboard.setData(ClipboardData(text: share));
+    return _call('hotkeyProbe');
   }
 
   Future<Map<String, dynamic>> _call(String method, [Object? args]) async =>
@@ -196,9 +200,7 @@ extension StartupCheck on LibraryModel {
     }
     try {
       await native.invokeMethod<bool>('setCaptureSound', true);
-      await Clipboard.setData(const ClipboardData(text: '今天天气不错'));
-      final miss = await _call('hotkeyProbe');
-      await Clipboard.setData(const ClipboardData(text: _probeShare));
+      final miss = await _captureProbe('今天天气不错');
       final saved = RegExp('^已(入库|保存)').hasMatch('${miss['message']}');
       if (saved || miss['sound'] != false) {
         throw StateError('没有入库时仍有声音：$miss');
@@ -208,7 +210,7 @@ extension StartupCheck on LibraryModel {
       if (off != false || read != false) {
         throw StateError('提示音未能关闭：$off $read');
       }
-      final probe = await _call('hotkeyProbe');
+      final probe = await _captureProbe(_probeShare);
       if (!'${probe['message']}'.startsWith('已入库') || probe['sound'] != false) {
         throw StateError('关闭提示音后快捷键入库仍有声音：$probe');
       }

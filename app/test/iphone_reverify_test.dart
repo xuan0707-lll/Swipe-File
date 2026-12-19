@@ -91,5 +91,22 @@ exit 17
       ),
     );
     expect(vault.readAsBytesSync(), bytes);
+    // Closing a native window can exit 0 without saving a new session.
+    tool.writeAsStringSync('#!/bin/sh\nexit 0\n');
+    await expectLater(
+      signer.loginWithWindow(
+        tool,
+        sha256.convert(tool.readAsBytesSync()).toString(),
+        revalidate: true,
+      ),
+      throwsA(
+        isA<InstallIssue>().having(
+          (e) => e.message,
+          'unchanged',
+          contains('未确认账户重新验证成功'),
+        ),
+      ),
+    );
+    expect(vault.readAsBytesSync(), bytes);
   }, skip: Platform.isWindows);
 }
