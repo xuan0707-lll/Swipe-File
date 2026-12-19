@@ -23,6 +23,24 @@ const CODE: i32 = 13;
 const STORE: i32 = 14;
 const EXTRA: i32 = 15;
 const OTHER: i32 = 16;
+const MISMATCH: i32 = 17;
+
+fn revalidating() -> bool {
+    std::env::args().nth(1).as_deref() == Some("--swipe-revalidate")
+}
+
+fn matches_saved_account(
+    old: &sidelight_store::GsaAccount,
+    email: &str,
+    user: &str,
+    team: &str,
+) -> bool {
+    !user.is_empty()
+        && !team.is_empty()
+        && old.email().eq_ignore_ascii_case(email)
+        && old.adsid() == user
+        && old.team_id() == team
+}
 static RESULT: AtomicI32 = AtomicI32::new(CANCEL);
 
 fn classify(e: &Error) -> i32 {
@@ -44,6 +62,7 @@ fn reason(code: i32) -> &'static str {
         LOCKED => "Apple 账户已锁定。请先在受信任的设备上恢复账户。",
         NETWORK => "无法连接验证服务。请检查网络，稍后再试。",
         CODE => "验证码未通过或已过期，请稍后重新验证。",
+        MISMATCH => "请使用第一次安装时的 Apple 账户及个人团队。原有登录记录已保留。",
         STORE => "无法加密保存登录资料，安装已停止。请检查系统账户和存储权限。",
         EXTRA => "Apple 要求额外验证。请先在受信任的设备上检查 Apple 账户。",
         _ => "未能建立签名会话。请检查 Apple 开发者账户的状态和协议，稍后再试。",
@@ -112,6 +131,25 @@ fn begin(email: String, password: Zeroizing<String>, replies: mpsc::Receiver<Ans
                     .recv()
                     .unwrap_or_else(|_| Err("Window closed".into()))
             };
+            // A revalidation is an explicit action. A mismatched address must
+            // not even start a network request, or select another identity.
+            let Ok(mut store) = crate::commands::saved_accounts().await else {
+                return STORE;
+            };
+            let prior = if revalidating() {
+                let Some(active) = store.selected_account() else {
+                    return STORE;
+                };
+                if store.accounts().len() != 1 || !active.email().eq_ignore_ascii_case(&email) {
+                    return MISMATCH;
+                }
+                Some(active.clone())
+            } else {
+                if !store.accounts().is_empty() {
+                    return STORE;
+                }
+                None
+            };
             let session = Account::login(
                 || Ok((email.clone(), password.to_string())),
                 ask,
@@ -127,23 +165,71 @@ fn begin(email: String, password: Zeroizing<String>, replies: mpsc::Receiver<Ans
             if tx.is_closed() {
                 return CANCEL;
             }
-            let account = match sidelight_store::account_from_session(email, session).await {
-                Ok(a) => a,
-                Err(_) => return EXTRA,
+            let first_name = session.get_name().0;
+            let Ok(developer) =
+                sidelight_core::developer::DeveloperSession::using_account(session).await
+            else {
+                return EXTRA;
+            };
+            let Ok(teams) = developer.qh_list_teams().await else {
+                return EXTRA;
+            };
+            let [team] = teams.teams.as_slice() else {
+                return EXTRA;
+            };
+            let address = if let Some(ref old) = prior {
+                if !matches_saved_account(old, &email, developer.adsid(), &team.team_id) {
+                    return MISMATCH;
+                }
+                old.email().clone()
+            } else {
+                email
             };
             if tx.is_closed() {
                 return CANCEL;
             }
-            let Ok(mut store) = crate::commands::saved_accounts().await else {
-                return STORE;
-            };
-            if !store.accounts().is_empty() || store.accounts_add_sync(account).is_err() {
+            let account = sidelight_store::GsaAccount::new(
+                address,
+                first_name,
+                developer.adsid().clone(),
+                developer.xcode_gs_token().clone(),
+                team.team_id.clone(),
+            );
+            // Commit only a complete validated account. Keep the encrypted
+            // certificate keys; no certificate revocation or account deletion.
+            let previous = store.clone();
+            if store.accounts_add_sync(account).is_err() {
                 return STORE;
             }
-            match crate::commands::saved_accounts().await {
-                Ok(a) if a.selected_account().is_some() => 0,
-                _ => STORE,
+            // Validate the encrypted record before committing the new route.
+            // A failed first login must not leave behind an empty vault.
+            let verified = crate::commands::saved_accounts().await.is_ok_and(|a| {
+                a.selected_account().is_some_and(|saved| {
+                    saved.adsid() == developer.adsid()
+                        && saved.team_id() == &team.team_id
+                        && saved.xcode_gs_token() == developer.xcode_gs_token()
+                })
+            });
+            if !verified || tx.is_closed() || developer.swipe_save_route().await.is_err() {
+                let restored = if let Some(old) = prior {
+                    previous.save_sync().is_ok()
+                        && crate::commands::saved_accounts().await.is_ok_and(|a| {
+                            a.selected_account().is_some_and(|saved| {
+                                saved.adsid() == old.adsid()
+                                    && saved.xcode_gs_token() == old.xcode_gs_token()
+                            })
+                        })
+                } else {
+                    let file = crate::commands::data_folder().join("accounts.vault");
+                    std::fs::remove_file(&file).is_ok() && !file.exists()
+                };
+                return if restored && tx.is_closed() {
+                    CANCEL
+                } else {
+                    STORE
+                };
             }
+            0
         });
         let _ = tx.unbounded_send(Msg::Finish(end));
     });
@@ -307,7 +393,7 @@ impl Panel {
                     .on_press_maybe((self.code.len() == 6).then_some(Msg::Submit)),
             );
         } else {
-            body=body.push(small("仅用于给自己的 iPhone 签名。建议使用专用测试账户。"))
+            body=body.push(small(if revalidating() { "请用原 Apple 账户重新验证。取消会保留原登录记录。" } else { "仅用于给自己的 iPhone 签名。建议使用专用测试账户。" }))
                 .push(column![
                     text("Apple 账户").size(15),
                     text_input("优先使用登录邮箱",&self.email).id("email").size(16).padding(11).on_input(Msg::Email).on_submit(Msg::Next)
@@ -363,6 +449,30 @@ pub fn run() -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn revalidation_requires_the_original_identity_and_team() {
+        let old = sidelight_store::GsaAccount::new(
+            "owner@example.invalid".into(),
+            "".into(),
+            "owner".into(),
+            "".into(),
+            "team".into(),
+        );
+        assert!(matches_saved_account(
+            &old,
+            "OWNER@example.invalid",
+            "owner",
+            "team"
+        ));
+        for (email, user, team) in [
+            ("other@example.invalid", "owner", "team"),
+            ("owner@example.invalid", "other", "team"),
+            ("owner@example.invalid", "owner", "other"),
+            ("owner@example.invalid", "", "team"),
+        ] {
+            assert!(!matches_saved_account(&old, email, user, team));
+        }
+    }
     #[test]
     fn no_secrets_in_event_debug_output() {
         for m in [

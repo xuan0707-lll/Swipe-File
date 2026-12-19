@@ -1,0 +1,51 @@
+name: iPhone checks on Windows
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  synthetic:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    env:
+      FLUTTER_VERSION: 3.50.3
+      FLUTTER_COMMIT: 493b58a7f990b9f69491a0116208c713946ece77
+      CI: 'true'
+      FLUTTER_SUPPRESS_ANALYTICS: 'true'
+      DART_SUPPRESS_ANALYTICS: 'true'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Flutter ${{ env.FLUTTER_VERSION }}
+        run: |
+          $sdk = Join-Path $env:RUNNER_TEMP 'flutter'
+          git clone --depth 1 --branch $env:FLUTTER_VERSION https://github.com/flutter/flutter.git $sdk
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          $head = git -C $sdk rev-parse HEAD
+          if ($head -ne $env:FLUTTER_COMMIT) { throw "Unexpected Flutter commit $head" }
+          Add-Content $env:GITHUB_PATH (Join-Path $sdk 'bin')
+      - run: flutter --version
+      - name: Resolve app dependencies
+        working-directory: app
+        run: flutter pub get
+      - name: Run synthetic iPhone tests
+        working-directory: app
+        run: >-
+          flutter test --no-pub --reporter expanded
+          test/iphone_core_device_test.dart
+          test/iphone_discovery_test.dart
+          test/iphone_failover_test.dart
+          test/iphone_install_test.dart
+          test/iphone_recovery_test.dart
+          test/iphone_reverify_test.dart
+          test/iphone_signed_bridge_test.dart
+          test/iphone_schedule_test.dart
+          test/iphone_service_route_test.dart
+          test/iphone_windows_test.dart

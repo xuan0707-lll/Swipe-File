@@ -10,7 +10,22 @@ import 'iphone_device.dart';
 class InstallIssue implements Exception {
   final String message;
   final bool retry;
-  const InstallIssue(this.message, {this.retry = false});
+  final bool canRevalidate;
+  const InstallIssue(
+    this.message, {
+    this.retry = false,
+    this.canRevalidate = false,
+  });
+}
+
+/// The secondary transport can only look up a previously enrolled phone.
+abstract interface class PairedPhoneDiscovery {
+  Future<PhoneTarget?> findPaired(String expectedKey);
+}
+
+/// Reauthentication must always be initiated by the user in the app.
+abstract interface class AccountRevalidation {
+  Future<void> verifyOriginalAccount();
 }
 
 abstract interface class PersonalSigning {
@@ -34,6 +49,9 @@ class IphoneInstall extends ChangeNotifier {
   bool _closed = false;
   bool busy = false, automatic = false, paused = false;
   String status = '';
+  bool _offerVerification = false;
+  bool get canRevalidate =>
+      installed && signing is AccountRevalidation && _offerVerification;
   String? _key, suffix, _package;
   DateTime? expires;
   File get _receipt => File(p.join(directory.path, 'receipt.json'));
@@ -53,6 +71,9 @@ class IphoneInstall extends ChangeNotifier {
       paused = json['paused'] == true;
       automatic = json['enabled'] == true;
       if (paused) status = '上次未能确认续签，请连接原手机，手动重试。';
+      _offerVerification = json['verify'] == true;
+      if (_offerVerification && paused)
+        status = '请用首次安装的 Apple 账户重新验证，无需清除登录记录。';
       if (_package != signing.packageKey) {
         paused = true;
         status = '电脑端的 iPhone 包有变化，请核对后手动更新。';
@@ -99,6 +120,7 @@ class IphoneInstall extends ChangeNotifier {
         'schema': 1,
         'enabled': automatic,
         'paused': paused,
+        if (_offerVerification) 'verify': true,
         'device': _key,
         'suffix': suffix,
         'package': _package,
@@ -125,6 +147,40 @@ class IphoneInstall extends ChangeNotifier {
     _notify();
   }
 
+  Future<List<PhoneTarget>> _matchingPhones() async {
+    final saved = _key;
+    final service = signing;
+    final canRecover =
+        saved != null &&
+        expires != null &&
+        _package == service.packageKey &&
+        service is PairedPhoneDiscovery;
+    try {
+      final phones = await service.discover();
+      final found = phones
+          .where((d) => saved == null ? d.usb && !d.coreDevice : d.key == saved)
+          .toList();
+      if (found.isNotEmpty || !canRecover) return found;
+    } on InstallIssue catch (error) {
+      if (!error.retry || !canRecover) rethrow;
+    }
+    if (_closed || service is! PairedPhoneDiscovery) return [];
+    final device = await (service as PairedPhoneDiscovery).findPaired(saved);
+    if (device == null ||
+        device.key != saved ||
+        !device.coreDevice ||
+        device.usb)
+      return [];
+    return [
+      PhoneTarget(
+        device.serial,
+        usb: false,
+        coreDevice: true,
+        previousExpiry: expires,
+      ),
+    ];
+  }
+
   Future<void> run({bool background = false, bool enableAfter = false}) async {
     if (_closed || busy || !available) return;
     if (background &&
@@ -138,10 +194,7 @@ class IphoneInstall extends ChangeNotifier {
 
     report('正在查找 iPhone…');
     try {
-      final phones = await signing.discover();
-      final match = phones
-          .where((d) => _key == null ? d.usb : d.key == _key)
-          .toList();
+      final match = await _matchingPhones();
       if (match.length != 1) {
         throw InstallIssue(
           _key != null
@@ -169,6 +222,7 @@ class IphoneInstall extends ChangeNotifier {
           (expires != null && !until.isAfter(expires!))) {
         throw const InstallIssue('签名有效期没有延长，未确认续签。请检查手机和 Apple 账户后重试。');
       }
+      _offerVerification = false;
       final first = !installed;
       _key = device.key;
       suffix = device.suffix;
@@ -179,6 +233,7 @@ class IphoneInstall extends ChangeNotifier {
       _save();
       status = first ? '安装服务已完成，请在手机上打开灵感库，再扫码配对。' : '已续签，新的到期时间已核对。';
     } on InstallIssue catch (error) {
+      _offerVerification = error.canRevalidate && (!background || !error.retry);
       paused = installed && (!error.retry || _package != signing.packageKey);
       status = automatic && !paused && error.retry
           ? '${error.message}将在 15 分钟后重试。'
@@ -209,6 +264,27 @@ class IphoneInstall extends ChangeNotifier {
     }
   }
 
+  Future<void> verifyAndRenew() async {
+    if (_closed || busy || !canRevalidate) return;
+    busy = true;
+    status = '请在独立窗口里验证原 Apple 账户。';
+    _notify();
+    try {
+      await (signing as AccountRevalidation).verifyOriginalAccount();
+      _offerVerification = false;
+    } on InstallIssue catch (error) {
+      status = error.message;
+      return;
+    } catch (_) {
+      status = '未能完成验证，请稍后重试。';
+      return;
+    } finally {
+      busy = false;
+      _notify();
+    }
+    await run();
+  }
+
   Future<void> forget() async {
     if (_closed || busy) return;
     if (installed) setAutomatic(false);
@@ -219,7 +295,7 @@ class IphoneInstall extends ChangeNotifier {
       if (await _receipt.exists()) await _receipt.delete();
       _package = _key = suffix = null;
       expires = null;
-      paused = automatic = false;
+      _offerVerification = paused = automatic = false;
       status = '已清除本机签名材料与登录记录。手机和文案库均保留。';
     } catch (_) {
       status = '清理未完成，请退出验证窗口后重试。';

@@ -11,7 +11,14 @@ import 'package:xml/xml.dart';
 class PhoneTarget {
   final String serial;
   final bool usb;
-  const PhoneTarget(this.serial, {required this.usb});
+  final bool coreDevice;
+  final DateTime? previousExpiry;
+  const PhoneTarget(
+    this.serial, {
+    required this.usb,
+    this.coreDevice = false,
+    this.previousExpiry,
+  });
   String get key =>
       sha256.convert(utf8.encode(serial.toLowerCase())).toString();
   String get suffix => serial.substring(serial.length - 4);
@@ -94,7 +101,32 @@ Future<List<PhoneTarget>> connectedPhones() async {
 /// iOS validates signatures at install. Read *both* dates from that run's
 /// archived result for scheduling, never infer success by adding seven days.
 DateTime installedExpiry(Uint8List ipa, String serial) {
-  final archive = ZipDecoder().decodeBytes(ipa);
+  if (ipa.length > 128 * 1024 * 1024) throw const FormatException();
+  final decoder = ZipDecoder();
+  final archive = decoder.decodeBytes(ipa);
+  // A signed result may be unpacked by the system's archive tool on Mac.
+  // Validate the directory before passing it across that boundary.
+  final seen = <String>{};
+  var total = 0;
+  for (final entry in decoder.directory.fileHeaders) {
+    final name = entry.filename;
+    final path = name.endsWith('/') ? name.substring(0, name.length - 1) : name;
+    final kind = ((entry.externalFileAttributes ?? 0) >> 16) & 0xf000;
+    total += entry.uncompressedSize ?? 0;
+    if (!seen.add(path.toLowerCase()) ||
+        seen.length > 20000 ||
+        total > 512 * 1024 * 1024 ||
+        (kind != 0 && kind != 0x4000 && kind != 0x8000) ||
+        path.contains('\\') ||
+        path.contains(':') ||
+        path.contains('\x00') ||
+        (path != 'Payload' &&
+            path != 'Payload/Runner.app' &&
+            !path.startsWith('Payload/Runner.app/')) ||
+        path.split('/').any((v) => v.isEmpty || v == '.' || v == '..')) {
+      throw const FormatException();
+    }
+  }
   const base = 'Payload/Runner.app/';
   const profiles = [
     '${base}embedded.mobileprovision',

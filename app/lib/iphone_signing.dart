@@ -7,7 +7,9 @@ import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:path/path.dart' as p;
 
+import 'iphone_core_device.dart';
 import 'iphone_device.dart';
+import 'iphone_service_route.dart';
 import 'iphone_install.dart';
 
 // Keep the subprocess and its pipes outside the isolate closure.
@@ -16,10 +18,23 @@ Future<DateTime> _readResult(String path, String serial) =>
 
 // Only the bundled vault-enabled helper is allowed. Never download a CLI
 // that writes Apple accounts or developer private keys as plain files.
-class SidelightSigning implements PersonalSigning {
+class SidelightSigning
+    implements PersonalSigning, PairedPhoneDiscovery, AccountRevalidation {
   static const _url = String.fromEnvironment('IPHONE_IPA_URL');
   final Directory directory;
-  SidelightSigning(this.directory);
+  final CoreDeviceBridge bridge;
+  final SigningServiceRoute routes;
+  SidelightSigning(
+    this.directory, {
+    CoreDeviceBridge? bridge,
+    SigningServiceRoute? routes,
+  }) : bridge = bridge ?? CoreDeviceBridge(),
+       routes = routes ?? SigningServiceRoute();
+
+  @override
+  Future<PhoneTarget?> findPaired(String expectedKey) =>
+      bridge.findPaired(expectedKey);
+
   @override
   String get packageKey => const String.fromEnvironment('IPHONE_IPA_SHA256');
   bool get _win => Platform.isWindows;
@@ -172,16 +187,27 @@ class SidelightSigning implements PersonalSigning {
 
   // Sidelight owns the secure fields, 2FA and the encrypted session.
   // The desktop only receives a bounded result code, never prompt text.
-  Future<void> loginWithWindow(File tool, String digest) async {
+  @override
+  Future<void> verifyOriginalAccount() => routes.withLoginLock(
+    _home,
+    () => loginWithWindow(_tool, _digest, revalidate: true),
+  );
+
+  Future<void> loginWithWindow(
+    File tool,
+    String digest, {
+    bool revalidate = false,
+  }) async {
     await checkStorage();
-    if (await _account.exists() || !await matches(tool, digest)) {
+    if ((await _account.exists()) != revalidate ||
+        !await matches(tool, digest)) {
       throw const InstallIssue('验证组件或账户发生变化，已停止。请重新检查安装包。');
     }
     final Process child;
     try {
       child = await Process.start(
         tool.path,
-        const ['--swipe-login'],
+        [revalidate ? '--swipe-revalidate' : '--swipe-login'],
         workingDirectory: directory.path,
         environment: {_win ? 'APPDATA' : 'XDG_CONFIG_HOME': directory.path},
       );
@@ -209,6 +235,7 @@ class SidelightSigning implements PersonalSigning {
         12 => '暂时无法连接验证服务，请检查网络后再试。',
         13 => '验证码未通过或已过期，请稍后重新验证。',
         14 => '无法加密保存签名资料，请检查系统账户和存储权限。',
+        17 => '请使用第一次安装时的 Apple 账户和个人团队。已保留原登录记录。',
         15 => 'Apple 要求额外验证，请先在受信任的设备上检查账户。',
         -1 => '验证超时，已停止安装。',
         _ => '未完成 Apple 账户验证，安装已停止。',
@@ -248,7 +275,8 @@ class SidelightSigning implements PersonalSigning {
     if (!await _account.exists()) {
       if (automatic) throw const InstallIssue('登录已失效，请手动验证。');
       report('请在 Sidelight 验证窗口中登录。完成后会自动继续安装。');
-      await loginWithWindow(_tool, _digest);
+      await _home.create();
+      await routes.withLoginLock(_home, () => loginWithWindow(_tool, _digest));
       await checkStorage();
     }
     report('正在为尾号 ${target.suffix} 的设备签名并安装…');
@@ -256,6 +284,28 @@ class SidelightSigning implements PersonalSigning {
   }
 
   Future<DateTime> runVerified(
+    PhoneTarget target,
+    File tool,
+    String toolDigest,
+    File ipa,
+    String ipaDigest,
+  ) async {
+    if (target.coreDevice) {
+      if (target.previousExpiry == null || target.usb) {
+        throw const InstallIssue('首次安装时，请用数据线连接 iPhone。');
+      }
+      await bridge.preflight(target);
+    }
+    Future<DateTime> signOnce() =>
+        _submit(target, tool, toolDigest, ipa, ipaDigest);
+    // Only a signed-in account uses the saved-session transport. The
+    // independent login window has its own route negotiation.
+    if (!await _account.exists()) return signOnce();
+    await checkStorage();
+    return routes.withAvailableService(_home, signOnce);
+  }
+
+  Future<DateTime> _submit(
     PhoneTarget target,
     File tool,
     String toolDigest,
@@ -275,9 +325,11 @@ class SidelightSigning implements PersonalSigning {
           '--apple-id',
           '--package',
           ipa.path,
-          '--udid',
-          target.serial,
-          '--register-and-install',
+          if (!target.coreDevice) ...[
+            '--udid',
+            target.serial,
+            '--register-and-install',
+          ],
           '--output',
           output.path,
         ],
@@ -294,6 +346,7 @@ class SidelightSigning implements PersonalSigning {
       // Never store or forward raw tool output or account identifiers.
       var installed = false;
       var expired = false;
+      var missingAccount = false;
       var transient = false;
       var installing = false;
       var refused = false;
@@ -315,7 +368,8 @@ class SidelightSigning implements PersonalSigning {
       final permanentError = RegExp(
         r'account locked|too many requests|unauthorized|forbidden|'
         r'authentication failed|certificate has been revoked|'
-        r'limit on certificates|\b(?:401|403|429)\b',
+        r'limit on certificates|(?:\bhttp(?:/\d+(?:\.\d+)?)?|\bstatus(?: code)?)'
+        r'\s*[:=]?\s*(?:401|403|429)\b',
         caseSensitive: false,
       );
       Future<void> observe(Stream<List<int>> stream) async {
@@ -333,8 +387,8 @@ class SidelightSigning implements PersonalSigning {
           if (line.toLowerCase().contains('limit on certificates')) {
             certificateLimit = true;
           }
-          if (line.contains('No account selected') ||
-              line.toLowerCase().contains('session has expired')) {
+          if (line.contains('No account selected')) missingAccount = true;
+          if (line.toLowerCase().contains('session has expired')) {
             expired = true;
           }
         }
@@ -349,8 +403,12 @@ class SidelightSigning implements PersonalSigning {
         },
       );
       await drain.timeout(const Duration(seconds: 8));
+      if (missingAccount) throw const InstallIssue('未找到已选的签名账户。请检查原电脑上的安装记录。');
       if (expired)
-        throw const InstallIssue('登录已失效。请清除本机登录记录后，用原 Apple 账户重新验证。');
+        throw const InstallIssue(
+          '登录已失效，请用原 Apple 账户重新验证，无需清除登录记录。',
+          canRevalidate: true,
+        );
       if (rc > 0 && certificateLimit && !installing && !installed) {
         throw const InstallIssue('Apple 开发证书额度已满。为保护已安装的应用，本次没有撤销已有证书。');
       }
@@ -365,7 +423,32 @@ class SidelightSigning implements PersonalSigning {
         }
         throw const InstallIssue('暂时连不上签名服务。', retry: true);
       }
-      if (rc != 0 || !installed || !await output.exists()) {
+      if (target.coreDevice &&
+          rc == 0 &&
+          !installing &&
+          !installed &&
+          !refused) {
+        final DateTime expiry;
+        try {
+          if (await FileSystemEntity.type(output.path, followLinks: false) !=
+                  FileSystemEntityType.file ||
+              await output.length() > 128 * 1024 * 1024)
+            throw const FormatException();
+          expiry = await _readResult(output.path, target.serial);
+        } catch (_) {
+          throw const InstallIssue('无法核对手机和两个签名的有效期，已停止无线续签。');
+        }
+        if (!expiry.isAfter(target.previousExpiry!) ||
+            !expiry.isAfter(DateTime.now().toUtc())) {
+          throw const InstallIssue('有效期没有延长，未安装。请检查 Apple 账户。');
+        }
+        await bridge.installSigned(target, output, temp);
+        return expiry;
+      }
+      if (target.coreDevice ||
+          rc != 0 ||
+          !installed ||
+          !await output.exists()) {
         throw const InstallIssue('未能确认安装。请检查手机信任、网络、个人团队和签名额度。多团队账户暂不支持自动选择。');
       }
       try {

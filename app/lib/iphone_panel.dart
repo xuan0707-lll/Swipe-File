@@ -138,7 +138,7 @@ class _InstallDialogState extends State<_InstallDialog> {
                   value: model.installed ? model.automatic : enableAfter,
                   title: Text(model.installed ? '自动续签' : '安装成功后自动续签'),
                   subtitle: const Text(
-                    '免费签名通常有效 7 天，提前 3 天尝试续签。请保持电脑端运行并联网，无线识别不到原手机时请插线。',
+                    '免费签名通常有效 7 天，提前 3 天自动尝试。请保持电脑端运行并联网。无线连接不上时，插上数据线并解锁手机即可。',
                   ),
                   onChanged: model.busy
                       ? null
@@ -158,7 +158,7 @@ class _InstallDialogState extends State<_InstallDialog> {
                   ),
                   const SizedBox(height: 6),
                   Text(
-                    '第三方签名组件 Sidelight 在独立窗口处理 Apple 账户密码和验证码。验证服务会收到 IP 和设备验证数据。本机加密保存登录凭据和签名私钥，供后续续签使用。',
+                    '第三方签名组件 Sidelight 在独立窗口处理 Apple 账户密码和验证码。验证服务会收到 IP 和设备验证数据。首次验证时会自动选择可用服务。续签遇到网络故障会保留登录，稍后重试。本机加密保存登录凭据和签名私钥，供后续续签使用。',
                     style: style,
                   ),
                   const SizedBox(height: 6),
@@ -177,6 +177,13 @@ class _InstallDialogState extends State<_InstallDialog> {
                   ),
                 ],
               ],
+              if (model.canRevalidate)
+                TextButton(
+                  onPressed: model.busy
+                      ? null
+                      : () => unawaited(model.verifyAndRenew()),
+                  child: const Text('重新验证原账户并续签'),
+                ),
               if (model.busy) const LinearProgressIndicator(),
               if (model.status.isNotEmpty)
                 Padding(

@@ -221,7 +221,6 @@ void main() {
     expect(await SidelightSigning.matches(file, expected), false);
   });
   test('图形验证只给签名组件发送固定开关，凭据由独立窗口处理', () async {
-    if (Platform.isWindows) return;
     final root = Directory("${dir.path}/中文 a'b")..createSync();
     final tool = File('${root.path}/test signer');
     final service = SidelightSigning(root);
@@ -280,9 +279,8 @@ echo 'untrusted-diagnostic-do-not-display' >&2
     await login(r'''mkdir -p Sidelight
 printf 'SWIPE-VAULT\001simulated-ciphertext' > Sidelight/accounts.vault''');
     expect(root.listSync().where((f) => f.path.endsWith('.command')), isEmpty);
-  });
+  }, skip: Platform.isWindows);
   test('本地进程仅向指定手机发送本包，安装回执与输出包缺一不可', () async {
-    if (Platform.isWindows) return;
     final service = SidelightSigning(dir);
     final ipa = File('${dir.path}/测试 input.ipa')..writeAsBytesSync(receipt());
     final tool = File('${dir.path}/mock tool');
@@ -365,7 +363,7 @@ set -eu
       throwsA(isA<InstallIssue>()),
     );
     expect(dir.listSync().whereType<Directory>(), isEmpty);
-  });
+  }, skip: Platform.isWindows);
   testWidgets('仅查看引导不会触发安装，勾选同意后才可操作', (tester) async {
     await tester.pumpWidget(
       MaterialApp(home: Scaffold(body: IphoneInstallButton(model))),

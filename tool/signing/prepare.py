@@ -79,6 +79,24 @@ edit(cli+'main.rs', ('sidelight_utils::log_mask::init_logging("debug");', '''
         _ => {}
     }
     sidelight_utils::log_mask::init_logging("info");'''))
+# A manual revalidation must not erase the currently active machine state
+# before Apple accepts a new session for the same account.
+edit(core+'src/auth/account/login.rs', ('        routes::forget(&tried.config, &tried.route);', '''
+        if std::env::args().nth(1).as_deref() == Some("--swipe-revalidate") {
+            return Err(Error::SignInExpired);
+        }
+        routes::forget(&tried.config, &tried.route);'''))
+edit(core+'src/developer/session.rs', ('    pub async fn keep_route(&self) {', """
+    pub async fn swipe_save_route(&self) -> std::io::Result<()> {
+        let anisette = self.anisette.lock().await;
+        let dir = anisette.config.configuration_path();
+        if Routes::load(dir).active() != anisette.route {
+            Routes::remember(dir, &anisette.route)?;
+        }
+        Ok(())
+    }
+
+    pub async fn keep_route(&self) {"""))
 login = Path(__file__).with_name('swipe_login.rs')
 (ROOT / cli / 'swipe_login.rs').write_bytes(login.read_bytes())
 edit('apps/sidelight-cli/Cargo.toml', ('[dependencies]\n', '[dependencies]\niced = { version = "=0.14.0", default-features = false, features = ["tiny-skia", "thread-pool", "advanced-shaping", "crisp"] }\n'))
@@ -86,7 +104,7 @@ package = next(p for p in lock.split('[[package]]') if p.startswith('\nname = "s
 edit('Cargo.lock', (package, package.replace(' "idevice",', ' "iced",\n "idevice",')))
 edit(cli+'main.rs', ('mod commands;', '#![cfg_attr(windows, windows_subsystem = "windows")]\nmod commands;\nmod swipe_login;'),
      ('#[tokio::main]\nasync fn main()', '''fn main() -> anyhow::Result<()> {
-    if std::env::args().nth(1).as_deref()==Some("--swipe-login") {
+    if matches!(std::env::args().nth(1).as_deref(), Some("--swipe-login" | "--swipe-revalidate")) {
         std::process::exit(swipe_login::run());
     }
     run_cli()
