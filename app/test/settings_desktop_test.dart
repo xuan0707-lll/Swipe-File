@@ -182,6 +182,18 @@ void main() {
     File(p.join(source.path, 'page.js')).writeAsStringSync('v2');
     expect(prepareBrowserExtension(root, source).path, folder.path);
     expect(meta.existsSync(), isTrue);
+    // A previous rollout was interrupted after moving just page.js.
+    final record = File(p.join(folder.parent.path, '.inspiration-extension'));
+    final journal = File('${record.path}.pending');
+    final earlier = record.readAsLinesSync();
+    File(p.join(source.path, 'page.js')).writeAsStringSync('interrupted');
+    prepareBrowserExtension(root, source);
+    record.copySync(journal.path);
+    record.writeAsStringSync(earlier.join('\n'));
+    File(p.join(source.path, 'page.js')).writeAsStringSync('v2');
+    prepareBrowserExtension(root, source);
+    expect(journal.existsSync(), isFalse);
+    expect(File(p.join(folder.path, 'page.js')).readAsStringSync(), 'v2');
     final legacy = folder.renameSync(p.join(folder.parent.path, '灵感入库网页扩展'));
     File(p.join(source.path, 'manifest.json')).writeAsStringSync('v3');
     expect(prepareBrowserExtension(root, source).path, legacy.path);

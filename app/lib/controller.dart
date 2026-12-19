@@ -74,28 +74,49 @@ Directory prepareBrowserExtension(Directory root, Directory source) {
   }
   final expected = fingerprints(source);
   final existing = type(target) != FileSystemEntityType.notFound;
-  if (existing || type(record) != FileSystemEntityType.notFound) {
-    if (type(record) != FileSystemEntityType.file ||
-        record.lengthSync() != names.length * 65 - 1) {
+  // Keep the previous confirmed file set and the in-flight target. After a
+  // crash the directory may contain either version of each individual file.
+  final journal = File('${record.path}.pending');
+  List<String>? readRecord(File file) {
+    if (type(file) == FileSystemEntityType.notFound) return null;
+    if (type(file) != FileSystemEntityType.file ||
+        file.lengthSync() != names.length * 65 - 1)
       throw StateError(conflict);
-    }
-    final previous = record.readAsLinesSync();
-    if (previous.length != names.length ||
-        previous.any((value) => !RegExp(r'^[a-f0-9]{64}$').hasMatch(value))) {
+    final hashes = file.readAsLinesSync();
+    if (hashes.length != names.length ||
+        hashes.any((v) => !RegExp(r'^[a-f0-9]{64}$').hasMatch(v)))
       throw StateError(conflict);
+    return hashes;
+  }
+
+  void checkpoint(File file, List<String> hashes) {
+    final stamp = parent.createTempSync('.record-');
+    try {
+      File(p.join(stamp.path, 'files'))
+        ..writeAsStringSync(hashes.join('\n'), flush: true)
+        ..renameSync(file.path);
+    } finally {
+      stamp.deleteSync(recursive: true);
     }
-    if (existing) {
-      final current = fingerprints(target);
-      // A previous upgrade may have stopped between atomic replacements.
-      for (var i = 0; i < names.length; i++) {
-        if (current[i] != previous[i] && current[i] != expected[i]) {
-          throw StateError(conflict);
-        }
-      }
-      if (current.join() == expected.join() &&
-          current.join() == previous.join()) {
-        return target;
-      }
+  }
+
+  final previous = readRecord(record);
+  final interrupted = readRecord(journal);
+  if (existing) {
+    if (previous == null && interrupted == null) throw StateError(conflict);
+    final current = fingerprints(target);
+    for (var i = 0; i < names.length; i++) {
+      if (current[i] != previous?[i] &&
+          current[i] != interrupted?[i] &&
+          current[i] != expected[i])
+        throw StateError(conflict);
+    }
+    // Commit a verified mixture before allowing a later version to replace
+    // the journal, even if two consecutive upgrades are interrupted.
+    if (previous?.join() != current.join()) checkpoint(record, current);
+    if (current.join() == expected.join()) {
+      if (interrupted != null) journal.deleteSync();
+      return target;
     }
   }
   final stage = parent.createTempSync('.install-');
@@ -105,6 +126,7 @@ Directory prepareBrowserExtension(Directory root, Directory source) {
     }
     if (fingerprints(stage).join() != expected.join())
       throw StateError(conflict);
+    checkpoint(journal, expected);
     if (existing) {
       for (final name in names.reversed) {
         File(p.join(stage.path, name)).renameSync(p.join(target.path, name));
@@ -112,14 +134,8 @@ Directory prepareBrowserExtension(Directory root, Directory source) {
     } else {
       stage.renameSync(target.path);
     }
-    final stamp = parent.createTempSync('.record-');
-    try {
-      File(p.join(stamp.path, 'files'))
-        ..writeAsStringSync(expected.join('\n'), flush: true)
-        ..renameSync(record.path);
-    } finally {
-      stamp.deleteSync(recursive: true);
-    }
+    checkpoint(record, expected);
+    journal.deleteSync();
     return target;
   } finally {
     if (stage.existsSync()) stage.deleteSync(recursive: true);

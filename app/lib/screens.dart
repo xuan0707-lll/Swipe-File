@@ -1890,6 +1890,8 @@ class _LibraryScreenState extends State<LibraryScreen>
 }
 
 String _reason(Object error) {
+  if (error is PlatformException && error.message != null)
+    return error.message!;
   if (error is FormatException) return error.message;
   if (error is StateError) return error.message;
   return error.toString().replaceFirst(RegExp(r'^Exception: '), '');

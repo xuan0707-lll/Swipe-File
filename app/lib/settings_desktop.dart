@@ -171,22 +171,30 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
       if (Platform.isWindows)
         _note('接收开启时，关闭窗口后程序留在通知区域继续接收。在通知区域图标的菜单中选择“退出”或让电脑睡眠会暂停接收。'),
       Text('正在接收 · ${m._server!.address.address}'),
-      for (final id in m._server!.deviceHashes.keys)
-        Row(
-          children: [
-            Expanded(child: Text('设备 ${id.substring(0, 8)}')),
-            TextButton(
-              style: TextButton.styleFrom(
-                foregroundColor: InboxColors.alertText,
-              ),
-              onPressed: busy
-                  ? null
-                  : () => run(() async {
-                      m._server!.revoke(id);
-                    }),
-              child: const Text('解除配对'),
-            ),
-          ],
+      if (m._server!.deviceHashes.isNotEmpty)
+        Flexible(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              for (final id in m._server!.deviceHashes.keys)
+                Row(
+                  children: [
+                    Expanded(child: Text('设备 ${id.substring(0, 8)}')),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        foregroundColor: InboxColors.alertText,
+                      ),
+                      onPressed: busy
+                          ? null
+                          : () => run(() async {
+                              m._server!.revoke(id);
+                            }),
+                      child: const Text('解除配对'),
+                    ),
+                  ],
+                ),
+            ],
+          ),
         ),
       Align(
         alignment: Alignment.centerLeft,

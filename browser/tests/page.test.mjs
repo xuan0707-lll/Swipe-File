@@ -145,6 +145,10 @@ test('只滚动收藏内层，不越过当前收藏夹翻页', () => {
   const next = Object.assign(el('button', {}, '下一页'), {click() { clicks++; }});
   const list = Object.assign(el('section', {class:'fav-list-main'}, a(bili + '/video/BV17')), {
     scrollTop: 0, clientHeight: 320, scrollHeight: 700,
+    scrollTo(options) {
+      assert.equal(options.behavior, 'instant');
+      this.scrollTop = options.top;
+    },
   });
   const document = el('document', {}, el('main', {}, list, el('div', {class:'pagination'}, next)));
   const action = (mode, href) => runInNewContext('(' + injected + ')(mode, original)', {
@@ -158,6 +162,11 @@ test('只滚动收藏内层，不越过当前收藏夹翻页', () => {
   next.attrs.href = original.replace('56','57');
   assert.equal(action('next', original).moved, false);
   delete next.attrs.href;
+  for (const cls of ['be-pager-disabled', 'vui_button--disabled']) {
+    next.attrs.class = cls;
+    assert.equal(action('next', original).moved, false);
+  }
+  delete next.attrs.class;
   next.attrs.disabled = '';
   assert.equal(action('next', original).moved, false);
   assert.equal(clicks, 1);
