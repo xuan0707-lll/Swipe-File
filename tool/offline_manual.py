@@ -175,8 +175,14 @@ def embed_images(page, source, prefix):
         # disabled. The return anchor is outside the fixed-position image.
         wrapper = link.getparent()
         key = f'{prefix}-{path.stem}'
-        wrapper.set('class', 'plate')
-        wrapper.set('id', 'figure-' + key)
+        if len(wrapper.xpath('./a')) > 1:
+            box = html.Element('span', {'class': 'plate', 'id': 'figure-' + key})
+            link.addprevious(box)
+            box.append(link)
+            wrapper = box
+        else:
+            wrapper.set('class', 'plate')
+            wrapper.set('id', 'figure-' + key)
         link.set('id', 'zoom-' + key)
         link.set('class', 'expand')
         link.set('href', '#zoom-' + key)
