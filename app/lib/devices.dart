@@ -469,7 +469,7 @@ class _CaptureAlertsState extends State<_CaptureAlerts> {
         const SizedBox(height: 6),
         Text(
           enabled
-              ? '已允许灵感库显示横幅。保存失败时，通知会显示 App 图标和失败原因。'
+              ? '已允许灵感库显示横幅。灵感库会提示失败原因。系统运行提示由“快捷指令”管理。'
               : settings
               ? '请在系统设置中允许灵感库发送通知，并选中“横幅”。否则，错误由“快捷指令”显示。'
               : '开启后，保存失败时由灵感库显示带 App 图标的横幅。未开启时由“快捷指令”提示。',
@@ -817,17 +817,17 @@ class _SettingsState extends State<_Settings> {
   ];
 
   List<Widget> _controlCenter() => [
-    const Text('复制链接后，在控制中心运行“灵感库”快捷指令即可保存，原视频页面会保留。'),
+    const Text('复制链接后，在控制中心运行“存到灵感库”快捷指令即可保存，原视频页面会保留。'),
     const SizedBox(height: 14),
     _ShortcutSetup(m, connect: () => _open('连接电脑')),
     const Divider(height: 32, color: _line),
     const Text('添加到控制中心', style: TextStyle(fontWeight: FontWeight.w600)),
     const SizedBox(height: 6),
     const Text(
-      '在 iOS 18 及以上版本，轻点“＋” > “添加控制” > “快捷指令”，选取“灵感库”。若要更新旧指令的图标，请重新添加并确认替换。',
+      '在 iOS 18 及以上版本，轻点“＋” > “添加控制” > “快捷指令”，选取“存到灵感库”。已有指令可在“快捷指令”中直接修改名称和图标。',
     ),
     const SizedBox(height: 8),
-    const Text('直接搜索“灵感库”添加的是系统魔法棒按钮，点按会打开 App。后台快捷指令的按钮和灵动岛图标由 iOS 管理。'),
+    const Text('直接添加灵感库的原生按钮会打开 App。后台快捷指令的按钮和灵动岛图标由 iOS 管理。'),
     const Divider(height: 32, color: _line),
     const _CaptureAlerts(),
     const SizedBox(height: 8),

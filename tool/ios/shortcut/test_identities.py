@@ -35,10 +35,10 @@ class IdentityTests(unittest.TestCase):
     def generate(self, *args):
         with contextlib.redirect_stdout(io.StringIO()):
             draft.main([*args, "--out", str(self.out)])
-        return plistlib.loads((self.out / "灵感库.unsigned.shortcut").read_bytes())
+        return plistlib.loads((self.out / "存到灵感库.unsigned.shortcut").read_bytes())
 
     def check_actions(self, workflow, bundle):
-        self.assertEqual(workflow["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"], 61440)
+        self.assertEqual(workflow["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"], 59511)
         first, last = workflow["WFWorkflowActions"]
         self.assertEqual(first["WFWorkflowActionIdentifier"], "is.workflow.actions.getclipboard")
         self.assertEqual(last["WFWorkflowActionIdentifier"], bundle + ".SaveAndSendInspirationIntent")
@@ -88,7 +88,7 @@ class IdentityTests(unittest.TestCase):
     def test_ids_only_default_unsigned(self):
         args = ["--team", TEAM, "--bundle", PERSONAL]
         self.check_actions(self.generate(*args), PERSONAL)
-        self.assertFalse((self.out / "灵感库.shortcut").exists())
+        self.assertFalse((self.out / "存到灵感库.shortcut").exists())
         with self.assertRaisesRegex(SystemExit, "已存在"):
             self.generate(*args)
         self.command.assert_not_called()

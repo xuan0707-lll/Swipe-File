@@ -102,7 +102,11 @@ final class RunnerTests: XCTestCase {
                 // Exercise both routes without sending notifications to a tester.
                 do {
                     try await CaptureFailure.dispatch(error) { _ in true }
-                } catch is CancellationError {}
+                } catch let reported as NSError {
+                    XCTAssertEqual(reported.domain, NSCocoaErrorDomain)
+                    XCTAssertEqual(reported.code, NSUserCancelledError)
+                    XCTAssertEqual(reported.localizedDescription, error.localizedDescription)
+                }
                 do {
                     try await CaptureFailure.dispatch(error) { _ in false }
                 } catch let reported as CaptureError {

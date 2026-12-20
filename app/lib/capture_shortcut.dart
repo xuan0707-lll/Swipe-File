@@ -55,16 +55,16 @@ class CaptureShortcut {
       throw StateError('未能识别当前安装的灵感库，请检查 iPhone 安装版本。');
     }
     final key = sha256.convert(utf8.encode('$team/$bundle'));
-    // v1 explicitly forced a wand, including on the system progress UI.
-    final cache = File(p.join(_support.path, 'capture-shortcut-v2-$key'));
+    // v3 names the shortcut 存到灵感库 and uses the system magic wand.
+    final cache = File(p.join(_support.path, 'capture-shortcut-v3-$key'));
     final existing = await _cached(cache);
     if (existing != null) return existing;
     final Map<String, dynamic> result;
     try {
       result = await _request({
         'op': 'shortcut',
-        // An older Mac rejects extra fields instead of returning a v1 file.
-        'icon': 'app',
+        // An older Mac rejects extra fields instead of returning a stale template.
+        'icon': 'wand-v3',
         'team': team,
         'bundle': bundle,
       });
@@ -124,7 +124,7 @@ class CaptureShortcut {
     return switch (status) {
       'opened' => '请在系统页面确认“添加快捷指令”。已添加的指令可直接使用。',
       'choose' => '请选择“快捷指令”打开文件，并确认添加。',
-      'export' => '保存后在“文件”中打开“灵感库.shortcut”，确认添加。',
+      'export' => '保存后在“文件”中打开“存到灵感库.shortcut”，确认添加。',
       _ => throw StateError('无法打开导入页面，请将指令存到“文件”后打开。'),
     };
   }

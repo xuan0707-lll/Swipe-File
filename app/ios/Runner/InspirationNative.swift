@@ -197,7 +197,7 @@ private final class ShortcutHandoff: NSObject, @MainActor UIDocumentInteractionC
             reply(FlutterError(code: "busy", message: "请返回灵感库并关闭其他弹窗后重试。", details: nil))
             return
         }
-        let url = staging.appendingPathComponent("灵感库.shortcut")
+        let url = staging.appendingPathComponent("存到灵感库.shortcut")
         do {
             try FileManager.default.createDirectory(at: staging, withIntermediateDirectories: true)
             try data.write(to: url, options: [.atomic, .completeFileProtection])

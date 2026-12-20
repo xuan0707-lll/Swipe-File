@@ -17,7 +17,11 @@ enum CaptureFailure {
     static func dispatch(_ reason: CaptureError,
                          deliver: @Sendable (CaptureError) async -> Bool) async throws -> Never {
         guard await deliver(reason) else { throw reason }
-        throw CancellationError()
+        // The failure has already been presented. A raw CancellationError
+        // produces a second, misleading “operation cancelled” banner in
+        // Shortcuts. If the host still shows an error, preserve the reason.
+        throw NSError(domain: NSCocoaErrorDomain, code: NSUserCancelledError,
+                      userInfo: [NSLocalizedDescriptionKey: reason.localizedDescription])
     }
 }
 
@@ -120,8 +124,7 @@ struct InspirationShortcuts: AppShortcutsProvider {
                 "收藏到\(.applicationName)",
             ],
             shortTitle: "灵感库",
-            // This symbol belongs to the selectable App Shortcut. The signed
-            // two-step shortcut keeps the application icon for its progress UI.
+            // The two-step clipboard shortcut has its own signed icon.
             systemImageName: "wand.and.stars"
         )
     }

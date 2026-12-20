@@ -1,7 +1,7 @@
 part of 'controller.dart';
 
 /// Keep in step with `version:` in pubspec.yaml (checked by update_test).
-const appVersion = '0.4.6';
+const appVersion = '0.4.7';
 
 /// The helper only retires the previous bundle after this exact process
 /// opens the library and renders its first frame.

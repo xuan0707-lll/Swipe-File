@@ -18,7 +18,10 @@ import os
             precondition(CaptureError.activationTimeout.localizedDescription != CaptureError.emptyClipboard.localizedDescription)
             do {
                 try await CaptureFailure.dispatch(.noSupportedLink) { _ in true }
-            } catch is CancellationError {} // no successful result after an app notification
+            } catch let reported as NSError {
+                precondition(reported.domain == NSCocoaErrorDomain && reported.code == NSUserCancelledError)
+                precondition(reported.localizedDescription == CaptureError.noSupportedLink.localizedDescription)
+            }
             do {
                 try await CaptureFailure.dispatch(.cannotSave) { _ in false }
             } catch CaptureError.cannotSave {} // no silent loss when alerts are disabled

@@ -37,7 +37,7 @@ class ShortcutSigner {
   Future<Map<String, dynamic>> respond(Map<String, dynamic> data) async {
     final team = data['team'], bundle = data['bundle'];
     // Accept legacy clients, but never let the request customize the icon.
-    final fields = data['icon'] == 'app' ? 4 : 3;
+    final fields = data['icon'] == 'app' || data['icon'] == 'wand-v3' ? 4 : 3;
     if (data.length != fields ||
         data['op'] != 'shortcut' ||
         team is! String ||
@@ -129,8 +129,8 @@ class ShortcutSigner {
       if ((await dir.stat()).mode & 0x3f != 0)
         throw const FileSystemException();
       final json = File(p.join(dir.path, 'template.json'));
-      final input = File(p.join(dir.path, '灵感库.unsigned.shortcut'));
-      final output = File(p.join(dir.path, '灵感库.shortcut'));
+      final input = File(p.join(dir.path, '存到灵感库.unsigned.shortcut'));
+      final output = File(p.join(dir.path, '存到灵感库.shortcut'));
       await json.writeAsString(jsonEncode(_template(key, version)));
       await run('/usr/bin/plutil', [
         '-convert',
@@ -194,9 +194,8 @@ class ShortcutSigner {
       'WFWorkflowMinimumClientVersionString': '900',
       'WFWorkflowIcon': {
         'WFWorkflowIconStartColor': 4282601983,
-        // The system default lets Shortcuts use the app intent's icon.
-        // Reserve wand.and.stars for the separate native ControlWidget.
-        'WFWorkflowIconGlyphNumber': 61440,
+        // Use the system magic wand in Control Center.
+        'WFWorkflowIconGlyphNumber': 59511,
       },
       'WFWorkflowTypes': [],
       'WFQuickActionSurfaces': [],

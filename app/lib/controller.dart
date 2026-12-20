@@ -749,7 +749,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       _startInGuide = true;
     }
     final upgrade = !restore && library.hasSetting('guide.v2');
-    const shortcutGuide = 'guide.shortcut.v2';
+    const shortcutGuide = 'guide.shortcut.v3';
     if (upgrade && library.hasSetting(shortcutGuide)) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;
     if (!library.folderPaths.contains('使用指南')) library.createFolder('使用指南');

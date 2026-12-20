@@ -258,7 +258,8 @@ void main() {
     final calls = await _open(tester, alertStatus: () => status);
     await tester.tap(_row('从控制中心收藏'));
     await tester.pumpAndSettle();
-    expect(find.textContaining('魔法棒'), findsOneWidget);
+    expect(find.textContaining('选取“存到灵感库”'), findsOneWidget);
+    expect(find.textContaining("原生按钮会打开 App"), findsOneWidget);
     final open = find.text('前往通知设置');
     await tester.ensureVisible(open);
     await tester.tap(open);
@@ -299,7 +300,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.last.method, 'exportCaptureShortcut');
     expect(calls.last.arguments, bytes);
-    expect(find.textContaining('灵感库.shortcut'), findsOneWidget);
+    expect(find.textContaining('存到灵感库.shortcut'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

@@ -33,8 +33,8 @@ def main():
         out = Path(tmp) / "shortcut"
         result = run(app, out, *(["--sign"] if sign else []))
         check(result.returncode == 0, "生成快捷指令：" + result.stderr.strip())
-        template = plistlib.loads((out / "灵感库.unsigned.shortcut").read_bytes())
-        check(template["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"] == 61440, "后台收藏允许系统关联灵感库 App 图标")
+        template = plistlib.loads((out / "存到灵感库.unsigned.shortcut").read_bytes())
+        check(template["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"] == 59511, "后台收藏使用系统魔法棒图标")
         first, last = template["WFWorkflowActions"]
         params = last["WFWorkflowActionParameters"]
         ref = params["text"]["Value"]["attachmentsByRange"]["{0, 1}"]
@@ -49,7 +49,7 @@ def main():
         again = run(app, out)
         check(again.returncode != 0 and "已存在" in again.stderr, "目标已存在时停止，不覆盖")
         if sign:
-            signed = (out / "灵感库.shortcut").read_bytes()
+            signed = (out / "存到灵感库.shortcut").read_bytes()
             # Signed shortcuts are Apple Encrypted Archives.
             check(signed[:4] == b"AEA1", "签名输出包含 AEA1 文件头，尚未验证真机导入")
 

@@ -65,6 +65,7 @@ void main() {
         directories.add(input.parent);
         expect((await input.parent.stat()).mode & 0x3f, 0);
         expect(output.parent.path, input.parent.path);
+        expect(output.path.endsWith('存到灵感库.shortcut'), isTrue);
         expect(await output.exists(), false);
         final prefix = await input
             .openRead(0, 8)
@@ -88,13 +89,17 @@ void main() {
     for (final id in ['$_base.$_team', _base]) {
       expect(await signer.respond({..._request, 'bundle': id}), _success);
       expect(await directories.last.exists(), false);
-      // Existing phones and the new app-icon request must share one template.
+      // Both legacy and current clients receive a single fixed template.
       expect(
         await signer.respond({..._request, 'bundle': id, 'icon': 'app'}),
         _success,
       );
+      expect(
+        await signer.respond({..._request, 'bundle': id, 'icon': 'wand-v3'}),
+        _success,
+      );
       final template = templates.last;
-      expect(template['WFWorkflowIcon']['WFWorkflowIconGlyphNumber'], 61440);
+      expect(template['WFWorkflowIcon']['WFWorkflowIconGlyphNumber'], 59511);
       expect(
         template['WFWorkflowIcon']['WFWorkflowIconStartColor'],
         4282601983,

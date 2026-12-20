@@ -57,9 +57,8 @@ def template_for_identity(bundle, team, name="灵感库"):
         "WFWorkflowClientVersion": client_version(),
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
-        # Default glyph lets Shortcuts attribute the workflow to the single
-        # app intent. A custom wand overrides the app icon during execution.
-        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 61440},
+        # Use the built-in magic wand, matching the Control Center entry.
+        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59511},
         "WFWorkflowTypes": [],
         "WFQuickActionSurfaces": [],
         "WFWorkflowInputContentItemClasses": [],
@@ -124,8 +123,8 @@ def main(argv=None):
     ref = last["WFWorkflowActionParameters"]["text"]["Value"]["attachmentsByRange"]["{0, 1}"]
     if ref["OutputUUID"] != first["WFWorkflowActionParameters"]["UUID"]:
         raise ValueError("剪贴板变量与上一步输出不一致。")
-    out = args.out / "灵感库.unsigned.shortcut"
-    signed = args.out / "灵感库.shortcut"
+    out = args.out / "存到灵感库.unsigned.shortcut"
+    signed = args.out / "存到灵感库.shortcut"
     for target in (out, signed) if args.sign else (out,):
         if target.exists():
             sys.exit(f"{target.name} 已存在，未覆盖。")

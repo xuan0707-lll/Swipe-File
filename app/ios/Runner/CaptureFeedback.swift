@@ -72,7 +72,9 @@ enum CaptureFeedback {
         content.title = "未能保存到手机"
         content.body = text
         do {
-            try await center.add(UNNotificationRequest(identifier: "capture-failed", content: content, trigger: nil))
+            // Give the system action time to dismiss its progress UI first.
+            let trigger = UNTimeIntervalNotificationTrigger(timeInterval: 1, repeats: false)
+            try await center.add(UNNotificationRequest(identifier: "capture-failed", content: content, trigger: trigger))
             return true
         } catch { return false }
     }
