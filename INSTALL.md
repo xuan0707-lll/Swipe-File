@@ -6,17 +6,17 @@
 
 ## 选择安装包
 
-[0.4.10 公开预览版（构建 19）](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.10)的安装包可直接从下方下载。GitHub 的“Code” > “Download ZIP”和“Source code”仅提供源代码。发布页提供 [SHA-256 校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.10/SHA256SUMS.txt)，供下载后核对。
+[0.4.11（构建 20）](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.11)的安装包可直接从下方下载。GitHub 的“Code” > “Download ZIP”和“Source code”仅提供源代码。发布页提供 [SHA-256 校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SHA256SUMS.txt)，供下载后核对。
 
-**[Mac · Apple 芯片](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.10/SwipeFile-Mac-arm64-0.4.10.zip)**　需要 macOS 13 或更高版本。解压 ZIP，将“灵感库·预览版”移到“应用程序”文件夹。此版本采用本机签名，未经 Apple 公证。如系统提示无法验证开发者，请核对下载来源及校验值，并参阅 [Apple 的应用打开说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+**[Mac · Apple 芯片](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Mac-arm64-0.4.11.zip)**　需要 macOS 13 或更高版本。解压 ZIP，将应用移到“应用程序”文件夹。此版本采用本机签名，未经 Apple 公证。如系统提示无法验证开发者，请核对下载来源及校验值，并参阅 [Apple 的应用打开说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
-**[Windows · x64](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.10/SwipeFile-Windows-x64-0.4.10.zip)**　将 ZIP 完整解压到独立文件夹，打开其中的 `inspiration_next.exe`。请保留程序旁的文件清单及其他文件，个人资料另行存放。安装包未使用商业代码签名，系统可能提示未知发布者。
+**[Windows · x64](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Windows-x64-0.4.11.zip)**　将 ZIP 完整解压到独立文件夹，打开其中的 `inspiration_next.exe`。请保留程序旁的文件清单及其他文件，个人资料另行存放。安装包未使用商业代码签名，系统可能提示未知发布者。
 
-**[安卓 · APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.10/SwipeFile-Android-0.4.10.apk)**　在手机浏览器中下载并打开 APK，按系统提示安装。首次打开时，请先[配对电脑](#配对文案库)，再[添加下拉快捷按钮](#安卓快捷收藏)。安卓无需续签。如需允许当前来源安装应用，请先核对来源，安装后可关闭该权限。
+**[安卓 · APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Android-0.4.11.apk)**　在手机浏览器中下载并打开 APK，按系统提示安装。首次打开时，请先[配对电脑](#配对文案库)，再[添加下拉快捷按钮](#安卓快捷收藏)。安卓无需续签。如需允许当前来源安装应用，请先核对来源，安装后可关闭该权限。
 
 **[iPhone · 个人测试版](#首次安装)**　手机安装组件已包含在 Mac 和 Windows 桌面包内。请先在电脑安装灵感库，阅读[账户和设备授权说明](#使用前请了解)后再连接 iPhone。此版本未在 App Store 上架，无法从手机浏览器直接安装。安装后按引导[配对电脑](#配对文案库)，再[配置快捷指令](#从控制中心收藏)。
 
-**[Chrome 扩展 0.4.7](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.10/SwipeFile-Browser-0.4.7.zip)**　桌面版已内置扩展，无需重复下载。独立安装时先解压 ZIP，然后按[首次连接说明](browser/README.md#首次连接)操作。在作品页按 **Control + Shift + Y**（Mac）或 **Ctrl + Shift + Y**（Windows）直接收藏，无需复制链接。已有链接也可[手动添加](docs/使用说明.md#手动添加链接)。
+**[Chrome 扩展 0.4.7](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Browser-0.4.7.zip)**　桌面版已内置扩展，无需重复下载。独立安装时先解压 ZIP，然后按[首次连接说明](browser/README.md#首次连接)操作。在作品页按 **Control + Shift + Y**（Mac）或 **Ctrl + Shift + Y**（Windows）直接提交当前作品，无需复制链接。已有链接也可[手动添加](docs/使用说明.md#手动添加链接)。
 
 ## 更新已有版本
 
