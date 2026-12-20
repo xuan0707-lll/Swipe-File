@@ -224,11 +224,7 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
       // A failed check is never evidence of setup.
     }
     if (manual && mounted && !verified && id == generation) {
-      setState(
-        () => hint = widget.ios
-            ? '尚未检测到入口。已添加快捷指令时，请点“已添加，验证并继续”。'
-            : '没有检测到添加记录。请在下拉面板中添加“灵感库”。已有按钮可复制普通文字后轻点一次，再返回检查。',
-      );
+      setState(() => hint = '没有检测到添加记录。请在下拉面板中添加“灵感库”。已有按钮可复制普通文字后轻点一次，再返回检查。');
     }
   }
 
@@ -239,34 +235,21 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
       hint = '';
     });
     try {
-      if (widget.ios) {
-        final opened = await native
-            .invokeMethod<bool>('beginCaptureShortcutCheck')
-            .timeout(const Duration(seconds: 6));
-        if (!mounted || verified) return;
-        hint = opened == true
-            ? '请在“快捷指令”里允许运行，然后回到灵感库。若未运行，请在两分钟内手动点一次“存到灵感库”。'
-            : '请打开“快捷指令”，在两分钟内手动运行一次“存到灵感库”，再返回。';
-        await _check();
-      } else {
-        final result = await native
-            .invokeMethod<String>('requestCaptureTile')
-            .timeout(const Duration(seconds: 30));
-        if (!mounted || verified) return;
-        if (result == 'added' || result == 'alreadyAdded') {
-          _success();
-          return;
-        }
-        hint = switch (result) {
-          'declined' => '还未添加。请重新点按，在系统窗口中选择“添加”。',
-          'busy' => '系统正在处理上次请求，请稍后重试。',
-          _ => '请下拉两次打开快捷设置，点“编辑”，把“灵感库”拖到常用区域，再返回检查。',
-        };
+      final result = await native
+          .invokeMethod<String>('requestCaptureTile')
+          .timeout(const Duration(seconds: 30));
+      if (!mounted || verified) return;
+      if (result == 'added' || result == 'alreadyAdded') {
+        _success();
+        return;
       }
+      hint = switch (result) {
+        'declined' => '还未添加。请重新点按，在系统窗口中选择“添加”。',
+        'busy' => '系统正在处理上次请求，请稍后重试。',
+        _ => '请下拉两次打开快捷设置，点“编辑”，把“灵感库”拖到常用区域，再返回检查。',
+      };
     } catch (_) {
-      hint = widget.ios
-          ? '未能打开快捷指令，请返回重试或在控制中心添加灵感库控件。'
-          : '请在下拉面板的“编辑”中手动添加“灵感库”，再返回检查。';
+      hint = '请在下拉面板的“编辑”中手动添加，返回后检查是否已添加。';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -277,23 +260,16 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
     mainAxisSize: MainAxisSize.min,
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      if (!verified || widget.onVerified == null) ...[
-        if (widget.ios)
-          OutlinedButton.icon(
-            onPressed: busy ? null : _request,
-            icon: const Icon(Icons.check_circle_outline, size: 18),
-            label: const Text('已添加，验证并继续'),
-          )
-        else
-          FilledButton.icon(
-            onPressed: busy ? null : _request,
-            icon: const Icon(Icons.add_rounded, size: 20),
-            label: const Text('添加灵感库快捷按钮'),
-          ),
+      if (!widget.ios && (!verified || widget.onVerified == null)) ...[
+        FilledButton.icon(
+          onPressed: busy ? null : _request,
+          icon: const Icon(Icons.add_rounded, size: 20),
+          label: const Text('添加灵感库快捷按钮'),
+        ),
         if (widget.onVerified != null)
           TextButton(
             onPressed: busy ? null : () => _check(manual: true),
-            child: Text(widget.ios ? '重新检测控制中心' : '检查是否已添加'),
+            child: const Text('检查是否已添加'),
           ),
       ],
       if (hint.isNotEmpty)
@@ -316,7 +292,18 @@ class _Welcome extends StatefulWidget {
 class _WelcomeState extends State<_Welcome> {
   int index = 0;
   bool verified = false;
+  // Never mark the shortcut as verified simply because iOS opened a file.
+  bool returnedFromImport = false;
   late bool wasPaired;
+
+  void _reviewImport() {
+    if (!mounted || !m.paired || index != 2) return;
+    setState(() {
+      returnedFromImport = true;
+      index = 3;
+    });
+  }
+
   LibraryModel get m => widget.model;
 
   @override
@@ -335,11 +322,17 @@ class _WelcomeState extends State<_Welcome> {
       setState(() {
         index = 1;
         verified = false;
+        returnedFromImport = false;
       });
   }
 
   void _back() {
-    if (index > 0) setState(() => index--);
+    if (index > 0) {
+      setState(() {
+        returnedFromImport = false;
+        index--;
+      });
+    }
   }
 
   @override
@@ -375,7 +368,7 @@ class _WelcomeState extends State<_Welcome> {
         (
           ios ? '从控制中心收藏' : '设置下拉快捷收藏',
           ios
-              ? '在控制中心添加“快捷指令”，选取“存到灵感库”。已有指令可直接验证，验证会替换剪贴板并打开快捷指令，不会添加文案。'
+              ? '在系统页面添加“存到灵感库”，回到这里会自动进入下一步。在控制中心添加“快捷指令”控件，选取“存到灵感库”。'
               : '将“灵感库”添加到下拉快捷设置，复制作品分享链接后轻点这个按钮，就能留在原页面收藏。',
           ios
               ? Icons.control_point_duplicate_rounded
@@ -384,7 +377,12 @@ class _WelcomeState extends State<_Welcome> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               if (ios && !verified) ...[
-                _ShortcutSetup(m),
+                _ShortcutSetup(m, onImportReturn: _reviewImport),
+                if (requiredSetup)
+                  TextButton(
+                    onPressed: _reviewImport,
+                    child: const Text('之前已添加过'),
+                  ),
                 const SizedBox(height: 8),
               ],
               _CaptureConfiguration(
@@ -422,7 +420,7 @@ class _WelcomeState extends State<_Welcome> {
         (
           '开始收藏',
           ios
-              ? '在作品页复制分享链接，从控制中心运行“存到灵感库”。确认已保存后，收起控制中心就能继续看视频。电脑离线时，链接保存在“待处理”中。'
+              ? '${returnedFromImport ? "请确认已添加“存到灵感库”。如果刚才取消了，请点“上一步”重新添加。\n\n" : ""}在作品页复制分享链接，从控制中心运行“存到灵感库”。确认已保存后，收起控制中心就能继续看视频。电脑离线时，链接保存在“待处理”中。'
               : '复制一条作品分享链接，下拉快捷设置并轻点“灵感库”。在支持系统分享的应用中，也可以直接分享给灵感库。电脑离线时，链接保存在“待处理”中。',
           Icons.check_circle_outline_rounded,
           const _CaptureAlerts(),
@@ -477,7 +475,9 @@ class _WelcomeState extends State<_Welcome> {
         !requiredSetup ||
         index == 0 ||
         (index == 1 && m.paired) ||
-        (index >= 2 && m.paired && verified);
+        (index >= 2 &&
+            m.paired &&
+            (verified || (ios && last && returnedFromImport)));
     final dialog = Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 30),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -576,7 +576,9 @@ class _WelcomeState extends State<_Welcome> {
                     FilledButton(
                       onPressed: () {
                         if (last && requiredSetup) {
-                          if (verified && m.paired) m._finishPhoneSetup();
+                          if (m.paired &&
+                              (verified || (ios && returnedFromImport)))
+                            m._finishPhoneSetup();
                         } else if (last) {
                           Navigator.pop(context);
                         } else {

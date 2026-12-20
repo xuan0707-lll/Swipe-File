@@ -68,24 +68,16 @@ def _trusted_media(url):
         return ''
 
 
-def _original_title(data, caption='', douyin=False):
-    """Preserve publisher text, excluding extractor defaults and copied captions."""
+def _original_title(data):
+    """Keep the platform value even if the description starts with it."""
     for key in ('item_title', 'itemTitle', 'title'):
         value = data.get(key)
         if not isinstance(value, str) or not value.strip():
             continue
-        value = value.strip()
-        if key == 'title':
-            # yt-dlp synthesizes "Extractor video #ID" when fulltitle is empty.
-            if 'fulltitle' in data and not data['fulltitle']:
-                continue
-            if douyin and caption:
-                # The public player often echoes the entire multi-paragraph
-                # description as title with only the trailing hashtags removed.
-                text, title = ' '.join(caption.split()), ' '.join(value.split())
-                if text == title or (text.startswith(title) and text[len(title):].lstrip().startswith('#')):
-                    continue
-        return value
+        # yt-dlp synthesizes "Extractor video #ID" when fulltitle is empty.
+        if key == 'title' and 'fulltitle' in data and not data['fulltitle']:
+            continue
+        return value.strip()
     return ''
 
 
@@ -200,7 +192,7 @@ def public_douyin_metadata(url):
     if forbidden or str(video.get('gid')) != video_id or not isinstance(streams, list):
         raise ValueError('抖音公开播放页没有返回这条视频。')
     description = video.get('abstract') or video.get('desc') or ''
-    title = _original_title(video, description, douyin=True)
+    title = _original_title(video)
     for stream in streams:
         media = stream.get('main_url', '') if isinstance(stream, dict) else ''
         parts = urlsplit(media)
@@ -260,7 +252,7 @@ def extract_metadata(url):
     if platform == 'B 站':
         _prepare_bilibili(info, url)
     info['description'] = info.get('description') or ''
-    info['original_title'] = _original_title(info, info['description'], douyin=platform == '抖音')
+    info['original_title'] = _original_title(info)
     info['title'] = info['original_title']
     info['thumbnail'] = _trusted_media(info.get('thumbnail'))
     return info
@@ -735,8 +727,8 @@ def markdown(url, info, cues, source, intent, entry, visual_capture=False, media
         '来源': url, '平台': get_platform(url), '标题': title,
         '作者': info.get('uploader') or info.get('channel') or '',
         '时长秒': info.get('original_duration') or info.get('duration'), '口播来源': source, '入口': entry,
-        '视频编号': video_identity(info, url), '原视频标题': material.original_title(info),
-        '标题来源': '原发布标题' if material.original_title(info) else ('正文概括' if info.get('_digest') else '待概括'),
+        '视频编号': video_identity(info, url), '原视频标题': info['_published_title'],
+        '标题来源': info['_title_source'],
     }
     if info.get('shared_url') and info['shared_url'] != url:
         fields['原分享链接'] = info['shared_url']
@@ -797,7 +789,7 @@ def image_post_markdown(url, info, intent, followed, *, visual_only=False):
         title, blocks = material.details(info, paras, images[0])
     fields = {'来源': url, '原分享链接': info['shared_url'], '平台': get_platform(url),
               '标题': title, '作者': info.get('uploader') or '', '视频编号': video_identity(info, url),
-              '标题来源': '原发布标题' if material.original_title(info) else ('正文概括' if info.get('_digest') else '待概括'),
+              '标题来源': info['_title_source'],
               '内容类型': '图文', '入口': '特别关注' if followed else '手动分享'}
     lines = ['---', *(f'{key}: {json.dumps(value, ensure_ascii=False)}'
                       for key, value in fields.items()), '---', '']

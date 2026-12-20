@@ -20,15 +20,11 @@ struct SaveInspirationIntent: AppIntent {
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
         do {
-            // Older workflows used the local-only action with a note. Verify
-            // them without changing how ordinary captures retain their notes.
-            if text.hasPrefix(CaptureShortcutCheck.prefix) {
-                return .result(value: try await SaveAndSendInspirationIntent.save(text: text))
-            }
             try save()
         }
         catch { try await CaptureFailure.finish(error) }
         #if os(iOS)
+        await CaptureShortcutCheck.current.verified()
         await CaptureFeedback.didSave()
         await CaptureSound.play()
         #endif

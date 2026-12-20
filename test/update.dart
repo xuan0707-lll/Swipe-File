@@ -57,6 +57,11 @@ Future<void> main() async {
   Map<String, Object> latestJson() => {
         'version': latestVersion,
         'notes': '新增 Windows 版',
+        'sizes': {
+          'android': {'appBytes':129700000,'downloadBytes':60907899,
+            'previousBytes':126300000,'previousVersion':'0.2.2'},
+          'macos': {'appBytes': -1, 'downloadBytes':'invalid'},
+        },
         'assets': {
           'windows': {'url': '$base/dl/InspirationNext-win-x64.zip', 'sha256': digest},
           'macos': {'url': '$base/dl/InspirationNext-mac.zip', 'sha256': digest},
@@ -125,6 +130,12 @@ Future<void> main() async {
     check(mac.download.toString().endsWith('InspirationNext-mac.zip'), 'Mac 选中 Mac 包');
     final android = (await checker('android').check())!;
     check(android.download.toString().endsWith('.apk'), '安卓选中 APK');
+    final restored = UpdateOffer.fromJson(android.toJson())!;
+    check(restored.appBytes == 129700000 && restored.downloadBytes == 60907899 &&
+        restored.previousBytes == 126300000 && restored.previousVersion == '0.2.2',
+        '从版本文件分别解析新旧软件的展开大小和实际下载字节数，缓存后保留');
+    check(mac.appBytes == null && mac.downloadBytes == null && windows.appBytes == null,
+        '旧清单缺少大小或大小不合法时仍可检查，不凭空显示数字');
     final ios = (await checker('ios').check())!;
     check(!ios.installable && ios.version == '0.3.0' && ios.page.host == 'github.com',
         'iPhone 只提示新版本并给出说明页，不下载');
@@ -147,6 +158,15 @@ Future<void> main() async {
     check(file.path == target.path && sha256.convert(file.readAsBytesSync()).toString() == digest,
         '下载完成并通过 SHA-256 校验');
     check(progress.length > 1 && progress.last == payload.length, '下载过程报告进度');
+    final apk = UpdateOffer(version: windows.version, notes:'', platform:'android',
+        download:windows.download,sha256:windows.sha256,page:windows.page);
+    final beforeApk = hits.length;
+    await checker('android').download(apk, target);
+    check(hits.length == beforeApk, '安卓从授权页回来重试时先验签名摘要，复用已下载的包');
+    target.writeAsStringSync('changed');
+    await checker('android').download(apk, target);
+    check(hits.length > beforeApk && sha256.convert(target.readAsBytesSync()).toString()==digest,
+        '已下载的包被改动后重新下载并校验');
     target.deleteSync();
     final forged = UpdateOffer(
       version: '0.3.0',
@@ -164,6 +184,33 @@ Future<void> main() async {
     final cancelled = checker('windows').download(windows, target,
         cancel: cancel, onProgress: (got, _) => cancel.cancel());
     check(await fails(cancelled, '取消') && !target.existsSync(), '下载可取消，取消后不留文件');
+
+    // Mobile should never miss the next day or count an offline launch as
+    // having checked successfully. Use a real HTTP response and an app restart.
+    for (final platform in ['ios', 'android']) {
+      final saved = now;
+      now = DateTime(2026, 12, 20, 23, 57);
+      latestVersion = '0.2.2';
+      check(await checker(platform).check() == null, '$platform 首次检查无新版');
+      now = DateTime(2026, 12, 20, 23, 58);
+      latestVersion = '0.2.3';
+      check((await checker(platform).checkAutomatically())?.version == '0.2.3',
+          '$platform 上午检查过，发版后当天再次打开也能发现更新');
+      now = DateTime(2026, 12, 21, 0, 2);
+      latestVersion = '0.3.0';
+      serverDown = true;
+      final before = hits.length;
+      check(await checker(platform).checkAutomatically() == null &&
+              checker(platform).savedOffer?.version == '0.2.3' &&
+              checker(platform, current: '0.2.3').savedOffer == null,
+          '$platform 断网只保留未升级的红点，不触发旧弹窗');
+      check(hits.length > before,
+          '$platform 跨天重新检查，离线时不弹错');
+      serverDown = false;
+      check((await checker(platform).checkAutomatically())?.version == '0.3.0',
+          '$platform 恢复联网后能自动发现新版本，不用手动检查');
+      now = saved;
+    }
 
     // Automatic checks: at most once per 24 hours, silent on failure.
     // Start from a fresh install: manual checks above also recorded a time.

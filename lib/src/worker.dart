@@ -253,8 +253,12 @@ extension Processing on Library {
             if (outcome['message'] is String) reason = outcome['message'];
             throw StateError(reason);
           }
-          final title = _requiredString(outcome, 'title', 1024),
-              text = _withCover(outcome);
+          var title = _requiredString(outcome, 'title', 1024);
+          var text = _withCover(outcome);
+          if (_captureTitle(title, text) case (final name, final source)) {
+            title = name;
+            text = text.replaceFirst('标题来源: "待概括"', '标题来源: "$source"');
+          }
           if (text.trim().isEmpty || plainCopy(text).isEmpty)
             throw const FormatException('没有文案');
           _store(item.key, title, destinationFor(_header(text, '平台') ?? ''),

@@ -27,7 +27,38 @@ Future<(LibraryModel, Library)> _open(WidgetTester tester) async {
 }
 
 void main() {
-  testWidgets('每行两行：平台图标、标题、日期 / 作者，不显示摘要和平台名', (tester) async {
+  testWidgets('旧记录按发布文案补标题，保留手改标题和原文件', (tester) async {
+    final (model, library) = await _open(tester);
+    const header = '---\n平台: "抖音"\n标题来源: "待概括"\n---\n\n';
+    const body =
+        '$header## 我的备注\n\n不要把备注当作标题。\n\n'
+        '## 发布文案\n\n#拍摄 在家录制vlog怎么布光 #拍摄 #vlog#布光#镜头\n\n'
+        '## 视频文案转写\n\n你好，今天聊聊布光。';
+    final id = library.create('未命名', body);
+    final before = library.get(id)!;
+    final manual = library.create('我的标题', body);
+    final blank = library.create('未命名', '手动创建的空白文案');
+    final cover = library.create(
+      '未命名',
+      '$header## 封面标题\n\n旧封面文字\n\n## 发布文案\n\n#话题 https://example.org/test',
+    );
+    final speech = library.create(
+      '未命名',
+      '$header## 发布文案\n\n#话题\n\n## 视频文案转写\n\n雨声为什么能帮助专注？这是第二句话。',
+    );
+    model.refresh();
+    await tester.pumpWidget(InboxApp(model: model));
+    await tester.pumpAndSettle();
+    expect(_inList(find.text('在家录制vlog怎么布光')), findsOneWidget);
+    expect(Entry.doc(library.get(manual)!).title, '我的标题');
+    expect(Entry.doc(library.get(blank)!).title, '未命名');
+    expect(Entry.doc(library.get(cover)!).title, '旧封面文字');
+    expect(Entry.doc(library.get(speech)!).title, '雨声为什么能帮助专注');
+    expect(library.get(id)!.revision, before.revision);
+    expect(library.get(id)!.title, '未命名');
+  });
+
+  testWidgets('标题独占首行，图标与作者在同一行', (tester) async {
     final (model, library) = await _open(tester);
     library.create(
       '抖音的一条笔记',
@@ -41,7 +72,10 @@ void main() {
     final author = _inList(find.text('某位作者'));
     expect(title, findsOneWidget);
     for (final target in [find.text('全部文案').first, title]) {
-      final material = find.ancestor(of: target, matching: find.byType(Material));
+      final material = find.ancestor(
+        of: target,
+        matching: find.byType(Material),
+      );
       final tint = tester.widget<Material>(material.first).color!;
       expect(tint.b, greaterThan(tint.r));
     }
@@ -51,12 +85,16 @@ void main() {
     expect(_inList(find.text('今天')), findsOneWidget);
     final icon = _inList(find.byKey(const ValueKey('抖音图标')));
     expect(icon, findsOneWidget);
-    // Icon and date share the title line; the author is the line below.
+    // Date stays beside the title. Source and author share the next line.
     final line = tester.getCenter(title).dy;
-    expect(tester.getCenter(icon).dy, closeTo(line, 3));
+    expect(tester.getCenter(icon).dy, closeTo(tester.getCenter(author).dy, 2));
     expect(tester.getCenter(_inList(find.text('今天'))).dy, closeTo(line, 3));
-    expect(tester.getTopLeft(author).dy, greaterThan(tester.getBottomLeft(title).dy - 1));
-    expect(tester.getTopLeft(icon).dx, lessThan(tester.getTopLeft(title).dx));
+    expect(
+      tester.getTopLeft(author).dy,
+      greaterThan(tester.getBottomLeft(title).dy - 1),
+    );
+    expect(tester.getTopLeft(icon).dx, closeTo(tester.getTopLeft(title).dx, 1));
+    expect(tester.getTopRight(icon).dx, lessThan(tester.getTopLeft(author).dx));
     expect(tester.takeException(), isNull);
   });
 

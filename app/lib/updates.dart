@@ -1,7 +1,7 @@
 part of 'controller.dart';
 
 /// Keep in step with `version:` in pubspec.yaml (checked by update_test).
-const appVersion = '0.4.9';
+const appVersion = '0.4.10';
 
 /// The helper only retires the previous bundle after this exact process
 /// opens the library and renders its first frame.
@@ -53,10 +53,65 @@ class AppUpdates {
   final UpdateChecker? checker;
   UpdateOffer? offer;
   String message = '';
+  bool _networkFailed = false;
+  int _received = 0;
+  int? _total;
+
+  String get transferLabel {
+    final total = _total ?? offer?.downloadBytes;
+    final size = total == null ? '' : ' / ${_formatMB(total)}';
+    return '已下载 ${_formatMB(_received)}$size';
+  }
+
+  // Only offer the exact project release asset. Never send a failed
+  // signature check or an arbitrary manifest URL to an external browser.
+  Uri? get browserDownload {
+    final item = offer;
+    if (!_networkFailed || item == null || _updatePlatform != 'android')
+      return null;
+    final version = item.version.replaceFirst(RegExp('^[vV]'), '');
+    if (!RegExp(r'^\d+\.\d+\.\d+([-+][0-9A-Za-z.-]+)?$').hasMatch(version))
+      return null;
+    final official = Uri.https(
+      'github.com',
+      '/$updateRepository/releases/download/v$version/SwipeFile-Android-$version.apk',
+    );
+    return official == item.download ? official : null;
+  }
+
+  Future<void> openBrowserDownload() async {
+    final url = browserDownload;
+    if (url == null || downloading) return;
+    try {
+      if (await native.invokeMethod<bool>('openUrl', url.toString()) == false) {
+        throw const FormatException();
+      }
+    } catch (_) {
+      message = '未能打开浏览器，请在灵感库的 GitHub 发布页下载安卓 APK。';
+      _m._notify();
+    }
+  }
+
   bool checking = false, upToDate = false;
   double? progress;
   UpdateCancel? _cancel;
-  AppUpdates(this._m, this.checker);
+  bool _notesPending = false;
+  AppUpdates(this._m, this.checker) {
+    if (_m.preview || !_m.automaticUpdates || _notesVersion != appVersion)
+      return;
+    final db = _m.library;
+    final seen = db.setting(_seenVersionKey);
+    // 0.4.9 and earlier had no version marker. Check durable local setup
+    // BEFORE start() creates the first guide or phone onboarding finishes.
+    final legacy =
+        db.hasSetting('welcome.v2') ||
+        db.hasSetting(db.desktop ? 'guide.v2' : 'phone.setup.v1');
+    if (seen == null && !legacy) {
+      db.setSetting(_seenVersionKey, appVersion);
+    } else {
+      _notesPending = seen == null || compareVersions(appVersion, seen) > 0;
+    }
+  }
 
   bool get downloading => _cancel != null;
 
@@ -71,24 +126,40 @@ class AppUpdates {
       return;
     _started = true;
     unawaited(autoCheck());
-    if (!_m.preview) {
+    if (_notesPending) _m._notify();
+    if (_m.library.desktop && !_m.preview) {
       _m._timers.add(
         Timer.periodic(UpdateChecker.interval, (_) => unawaited(autoCheck())),
       );
     }
   }
 
+  void returnedToForeground() {
+    if (_started && !_m._closed && !_m.library.desktop && !_pending) {
+      unawaited(autoCheck());
+    }
+  }
+
   bool _pending = false, _showing = false;
-  bool get promptPending => _pending && canInstall && !checking && !downloading;
+  // The iPhone package is installed from its paired computer. It has a
+  // release page but no standalone download and still deserves an alert.
+  bool get _canNotify =>
+      offer != null && (canInstall || _updatePlatform == 'ios');
+  bool get promptPending =>
+      !_showing &&
+      !downloading &&
+      ((_started && _notesPending) || (_pending && _canNotify && !checking));
 
   // Remember presentation across restarts, even if another build arrives today.
   bool _recentlyShown() {
     final stamp = _m.library.setting('update.lastPrompt');
     final then = DateTime.tryParse(stamp ?? '');
     final now = checker!.clock();
-    return then != null &&
-        !then.isAfter(now) &&
-        now.difference(then) < UpdateChecker.interval;
+    if (then == null || then.isAfter(now)) return false;
+    if (!_m.library.desktop) {
+      return DateUtils.isSameDay(then.toLocal(), now.toLocal());
+    }
+    return now.difference(then) < UpdateChecker.interval;
   }
 
   void _remember() {
@@ -103,11 +174,17 @@ class AppUpdates {
     if (c == null || checking || downloading || _showing) return;
     checking = true;
     try {
+      // Do not stack an offer for the next release on top of this one.
+      // Keep its settings badge and allow the next foreground check.
+      final showingNotes = _notesPending;
       final found = await c.checkAutomatically();
       if (!_m._closed) {
-        offer = found;
+        // A failed check keeps the last known badge. Only a fresh response
+        // may interrupt the main screen with a phone update prompt.
+        offer = found ?? (_m.library.desktop ? null : c.savedOffer);
         upToDate = false;
-        _pending = canInstall && !_recentlyShown();
+        _pending =
+            !showingNotes && found != null && _canNotify && !_recentlyShown();
       }
     } on UpdateException {
       // A background check must not interrupt work when offline.
@@ -119,16 +196,54 @@ class AppUpdates {
 
   Future<void> showPrompt(BuildContext context) async {
     if (!promptPending) return;
+    if (_notesPending) {
+      _showing = true;
+      try {
+        final read = await showDialog<bool>(
+          context: context,
+          barrierDismissible: false,
+          builder: (_) =>
+              const PopScope(canPop: false, child: _InstalledRelease()),
+        );
+        if (read == true && !_m._closed) {
+          _m.library.setSetting(_seenVersionKey, appVersion);
+          _notesPending = false;
+        }
+      } finally {
+        _showing = false;
+        _m._notify();
+      }
+      return;
+    }
     _pending = false;
     final item = offer!;
     _showing = true;
     message = '';
     try {
-      await showDialog<void>(
+      final showInstructions = await showDialog<bool>(
         context: context,
         barrierDismissible: false,
         builder: (_) => _UpdatePrompt(this, item),
       );
+      if (showInstructions == true && context.mounted && !_m._closed) {
+        await showDialog<void>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            scrollable: true,
+            title: const Text('更新 iPhone 上的灵感库'),
+            content: Text(
+              '请先把原电脑上的灵感库更新到 ${item.version}，再到电脑的“设置 → 设备连接”打开 iPhone 续签管理，沿用原账户点“手动续签”。请保留手机上的旧版和文案。',
+            ),
+            actions: [
+              TextButton(onPressed: openNotes, child: const Text('查看更新说明')),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx),
+                child: const Text('知道了'),
+              ),
+            ],
+          ),
+        );
+      }
     } finally {
       _showing = false;
       if (!_m._closed) _remember();
@@ -141,11 +256,12 @@ class AppUpdates {
     _pending = false;
     checking = true;
     message = '';
+    _networkFailed = false;
     upToDate = false;
     _m._notify();
     try {
       offer = await c.check();
-      if (!_m._closed && offer != null) _remember();
+      if (!_m._closed && _m.library.desktop && offer != null) _remember();
       upToDate = offer == null;
     } on UpdateException catch (e) {
       message = e.message;
@@ -187,6 +303,10 @@ class AppUpdates {
     bool handedOff = false;
     final cancel = _cancel = UpdateCancel();
     message = '';
+    _networkFailed = false;
+    _received = 0;
+    _total = target.downloadBytes;
+    bool handedToAndroid = false;
     progress = 0;
     _m._notify();
     try {
@@ -210,18 +330,25 @@ class AppUpdates {
         File(p.join(folder.path, name)),
         cancel: cancel,
         onProgress: (got, total) {
-          progress = total == null || total == 0 ? null : got / total;
+          _received = got;
+          _total = total ?? target.downloadBytes;
+          progress = _total == null || _total! <= 0
+              ? null
+              : (got / _total!).clamp(0.0, 1.0);
           _m._notify();
         },
       );
       switch (_updatePlatform) {
         case 'android':
+          handedToAndroid = true;
           final action = await native.invokeMethod<String>(
             'installUpdate',
             file.path,
           );
           if (action == 'settings') {
             message = '请在系统设置中开启“允许来自此来源”，然后返回灵感库再点“立即更新”。';
+          } else if (action != 'installer') {
+            message = '安装包已下载，未能打开系统安装器。请重试。';
           }
         case 'windows':
           await _replaceWindows(file, relaunch: relaunch);
@@ -231,10 +358,22 @@ class AppUpdates {
       }
     } on UpdateException catch (e) {
       message = e.message;
+      _networkFailed = e.canUseBrowser;
+    } on FileSystemException {
+      message = '无法保存安装包，请检查设备可用空间后重试。';
     } on PlatformException catch (e) {
-      message = e.message ?? '未能打开安装程序。';
+      message = switch (e.code) {
+        'signature' => '安装包签名与当前应用不一致。请保留原应用，使用原安装渠道更新。',
+        'package' => '安装包与当前应用不匹配。已停止更新，请保留原应用。',
+        'invalid' => '系统无法识别这个安装包，请重新下载。',
+        _ => e.message ?? '系统未能打开安装器，请重试。',
+      };
     } catch (_) {
-      message = '未能完成更新，原版本不受影响。';
+      message = _updatePlatform != 'android'
+          ? '未能完成更新，原版本不受影响。'
+          : handedToAndroid
+          ? '安装包已下载，系统未能打开安装器。请重试。'
+          : '未能准备安装包，请检查可用空间及网络后重试。';
     } finally {
       if (!handedOff && const {'windows', 'macos'}.contains(_updatePlatform)) {
         try {
@@ -528,6 +667,58 @@ exit 1
   ...open,
 ], mode: ProcessStartMode.detached);
 
+String _formatMB(int bytes) {
+  if (bytes > 0 && bytes < 10000) return '< 0.01 MB';
+  final n = (bytes / 1000000)
+      .toStringAsFixed(2)
+      .replaceFirst(RegExp(r'\.?0+$'), '');
+  return '$n MB';
+}
+
+class _VersionSummary extends StatelessWidget {
+  final UpdateOffer item;
+  final bool settings;
+  const _VersionSummary(this.item, {this.settings = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final old = item.previousVersion == appVersion ? item.previousBytes : null;
+    const sub = TextStyle(fontSize: 13, height: 1.45, color: Color(0xff58595e));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            Text(
+              '当前版本 $appVersion',
+              style: sub.copyWith(decoration: TextDecoration.lineThrough),
+            ),
+            Text(
+              settings ? '有新版本 ${item.version}' : '灵感库 ${item.version}',
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
+            ),
+          ],
+        ),
+        if (item.appBytes != null || item.downloadBytes != null) ...[
+          const SizedBox(height: 8),
+          if (item.appBytes case final int size)
+            Text(
+              old == null
+                  ? '新版展开约 ${_formatMB(size)}'
+                  : '展开大小  ${_formatMB(old)} → ${_formatMB(size)}',
+              style: sub,
+            ),
+          if (item.downloadBytes case final int bytes)
+            Text('需下载 ${_formatMB(bytes)}', style: sub),
+        ],
+      ],
+    );
+  }
+}
+
 class _UpdatePrompt extends StatelessWidget {
   const _UpdatePrompt(this.updates, this.item);
   final AppUpdates updates;
@@ -564,10 +755,11 @@ class _UpdatePrompt extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(
-                '灵感库 ${item.version}　·　当前版本 $appVersion',
-                style: const TextStyle(fontSize: 14, color: Color(0xff58595e)),
-              ),
+              _VersionSummary(item),
+              if (_updatePlatform == 'ios') ...[
+                const SizedBox(height: 10),
+                const Text('需要在原电脑上安装，点“立即更新”查看步骤。'),
+              ],
               if (item.notes.trim().isNotEmpty) ...[
                 const SizedBox(height: 14),
                 Text(
@@ -580,9 +772,8 @@ class _UpdatePrompt extends StatelessWidget {
                 LinearProgressIndicator(value: progress),
                 const SizedBox(height: 8),
                 Text(
-                  progress == null
-                      ? '正在下载…'
-                      : '正在下载 ${(progress * 100).round()}%',
+                  updates.transferLabel,
+                  style: const TextStyle(fontSize: 13),
                 ),
               ],
               if (updates.message.isNotEmpty) ...[
@@ -595,6 +786,11 @@ class _UpdatePrompt extends StatelessWidget {
             ],
           ),
           actions: [
+            if (!busy && updates.browserDownload != null)
+              TextButton(
+                onPressed: updates.openBrowserDownload,
+                child: const Text('用浏览器下载'),
+              ),
             if (busy)
               TextButton(onPressed: updates.cancel, child: const Text('取消下载'))
             else ...[
@@ -604,6 +800,10 @@ class _UpdatePrompt extends StatelessWidget {
               ),
               FilledButton(
                 onPressed: () async {
+                  if (_updatePlatform == 'ios') {
+                    Navigator.pop(context, true);
+                    return;
+                  }
                   await updates.install();
                   if (context.mounted &&
                       updates.message.isEmpty &&

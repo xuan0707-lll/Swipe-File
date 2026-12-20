@@ -122,7 +122,7 @@ Widget _queueStatus(Entry item, {bool compact = false}) {
   );
 }
 
-/// A list row: platform icon, title and date, then the author. A note being
+/// Keep the first line for the title and date. A note being
 /// transcribed shows a small red dot and 转写中, never a percentage.
 List<Widget> _rowLines(Entry e, bool mobile) {
   final source = _entrySource(e);
@@ -130,10 +130,6 @@ List<Widget> _rowLines(Entry e, bool mobile) {
   return [
     Row(
       children: [
-        if (source.isNotEmpty) ...[
-          _platformIcon(source, size: mobile ? 16 : 15),
-          const SizedBox(width: 6),
-        ],
         Expanded(
           child: Text(
             e.title,
@@ -152,10 +148,16 @@ List<Widget> _rowLines(Entry e, bool mobile) {
       ],
     ),
     const SizedBox(height: 4),
-    if (e.pending && e.processing)
-      Row(
-        children: [
-          if (e.author.isNotEmpty) ...[
+    Row(
+      children: [
+        if (source.isNotEmpty) ...[
+          _platformIcon(source, size: mobile ? 15 : 14),
+          const SizedBox(width: 5),
+        ],
+        if (e.pending && !e.processing)
+          Expanded(child: _queueStatus(e, compact: true))
+        else ...[
+          if (!e.processing || e.author.isNotEmpty)
             Flexible(
               child: Text(
                 e.author,
@@ -164,30 +166,23 @@ List<Widget> _rowLines(Entry e, bool mobile) {
                 overflow: TextOverflow.ellipsis,
               ),
             ),
-            const SizedBox(width: 8),
-          ],
-          Container(
-            key: const ValueKey('转写中标记'),
-            width: 5.5,
-            height: 5.5,
-            decoration: const BoxDecoration(
-              color: _danger,
-              shape: BoxShape.circle,
+          if (e.pending && e.processing) ...[
+            if (e.author.isNotEmpty) const SizedBox(width: 8),
+            Container(
+              key: const ValueKey('转写中标记'),
+              width: 5.5,
+              height: 5.5,
+              decoration: const BoxDecoration(
+                color: _danger,
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
-          const SizedBox(width: 5),
-          Text('转写中', style: _type(small.fontSize!, color: _dangerText)),
+            const SizedBox(width: 5),
+            Text('转写中', style: _type(small.fontSize!, color: _dangerText)),
+          ],
         ],
-      )
-    else if (e.pending)
-      _queueStatus(e, compact: true)
-    else
-      Text(
-        e.author,
-        style: small,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+      ],
+    ),
   ];
 }
 
@@ -309,9 +304,17 @@ class _LibraryScreenState extends State<LibraryScreen>
     super.dispose();
   }
 
+  bool _backgrounded = false;
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _considerUpdate();
+    if (state == AppLifecycleState.paused) _backgrounded = true;
+    if (state != AppLifecycleState.resumed) return;
+    // System overlays briefly set the app inactive. Only a real background
+    // transition counts as a new visit to the library.
+    if (_backgrounded) model.updates.returnedToForeground();
+    _backgrounded = false;
+    _considerUpdate();
   }
 
   // PhoneStartup mounts this screen only after pairing and shortcut setup.

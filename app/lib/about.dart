@@ -1,8 +1,8 @@
 part of 'controller.dart';
 
 const _creatorPage = 'https://github.com/xuan0707-lll';
+const _repositoriesPage = '$_creatorPage?tab=repositories';
 const _projectPage = 'https://github.com/$updateRepository';
-const _licensePage = '$_projectPage/blob/main/LICENSE';
 
 /// These destinations are fixed, not taken from shared notes or a server.
 class _ProductInfo extends StatelessWidget {
@@ -125,8 +125,15 @@ class _ProductInfo extends StatelessWidget {
             spacing: 20,
             children: [
               destination('制作者', '我萱布', _creatorPage, '我萱布的 GitHub 个人主页'),
-              destination('GitHub', '项目仓库', _projectPage, '灵感库的 GitHub 项目仓库'),
-              destination('开源协议', 'GPL-3.0', _licensePage, 'GNU 通用公共许可证第 3 版'),
+              if (desktop)
+                destination('GitHub', '项目仓库', _projectPage, '灵感库的 GitHub 项目仓库')
+              else
+                destination(
+                  'GitHub',
+                  '全部仓库',
+                  _repositoriesPage,
+                  '我萱布的 GitHub 全部仓库',
+                ),
             ],
           ),
         ],

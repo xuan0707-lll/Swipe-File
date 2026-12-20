@@ -118,13 +118,18 @@ class CaptureShortcut {
     return bytes;
   }
 
-  Future<String> present(Uint8List bytes, {bool export = false}) async {
+  Future<String> present(
+    Uint8List bytes, {
+    bool export = false,
+    void Function()? onOpened,
+  }) async {
     final status = await _channel.invokeMethod<String>(
       export ? 'exportCaptureShortcut' : 'openCaptureShortcut',
       bytes,
     );
+    if (status == 'opened' && !export) onOpened?.call();
     return switch (status) {
-      'opened' => '请在系统页面确认添加“存到灵感库”。若已安装同名指令，可直接验证原指令，无需替换。',
+      'opened' => '请在系统页面确认添加“存到灵感库”。若已有同名指令，无需替换。',
       'choose' => '请选择“快捷指令”打开文件，并确认添加。',
       'export' => '保存后在“文件”中打开“存到灵感库.shortcut”，确认添加。',
       _ => throw StateError('无法打开导入页面，请将指令存到“文件”后打开。'),

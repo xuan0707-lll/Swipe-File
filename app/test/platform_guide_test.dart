@@ -26,6 +26,34 @@ Entry _capture(LibraryModel model) => model.items.singleWhere(
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   tearDown(() => debugDefaultTargetPlatformOverride = null);
+  test('旧版 iPhone 升级后内置说明移除复制验证文字，保留手改页', () {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    for (final edited in [false, true]) {
+      final dir = Directory.systemTemp.createTempSync('upgrade-iphone-guide-');
+      final db = Library.open(dir, desktop: false);
+      final app = LibraryModel(db, preview: true);
+      addTearDown(() {
+        app.dispose();
+        db.close();
+        dir.deleteSync(recursive: true);
+      });
+      if (!db.folderPaths.contains('使用指南')) db.createFolder('使用指南');
+      db.setSetting('guide.v2', '1');
+      db.setSetting('guide.platform.v4', '1');
+      db.create(
+        '一键收藏视频和图文',
+        '旧版复制验证文字',
+        folder: '使用指南',
+        seedKey: 'guide-capture',
+      );
+      final item = db.get(Library.guideId('guide-capture'))!;
+      if (edited) db.edit(item.id, item.revision, item.title, '我的操作笔记');
+      app.installGuide();
+      app.refresh();
+      expect(_capture(app).markdown, contains(edited ? '我的操作笔记' : '自动进入下一步'));
+      expect(_capture(app).markdown, isNot(contains('旧版复制验证文字')));
+    }
+  });
   for (final platform in [
     TargetPlatform.android,
     TargetPlatform.iOS,
@@ -68,7 +96,8 @@ void main() {
         case TargetPlatform.iOS:
           expect(text, isNot(matches(RegExp('Android|安卓|下拉快捷'))));
           expect(text, contains('存到灵感库'));
-          expect(text, contains('复制验证文字'));
+          expect(text, contains('自动进入下一步'));
+          expect(text, isNot(contains('验证文字')));
         case TargetPlatform.macOS:
           expect(text, isNot(matches(RegExp('Windows|Ctrl'))));
           expect(text, contains('Control + Shift + Y'));

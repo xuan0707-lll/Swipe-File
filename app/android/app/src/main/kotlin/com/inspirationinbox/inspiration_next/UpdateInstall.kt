@@ -51,16 +51,21 @@ internal object UpdateInstall {
             grantRead or newTask)
     }
 
-    /** Returns "installer", "settings", or throws [IllegalArgumentException] with a reason. */
-    fun start(context: Context, path: String): String {
+    /** Parse the APK and compare packages and signatures off the UI thread. */
+    fun prepare(context: Context, path: String): Plan {
         val pm = context.packageManager
         val self = signers(pm.getPackageInfo(context.packageName, signingFlags()))
             ?: throw IllegalArgumentException("signature")
         val canInstall = Build.VERSION.SDK_INT < 26 || pm.canRequestPackageInstalls()
-        return when (val plan = plan(path, context.filesDir, context.cacheDir, self, canInstall) {
+        return plan(path, context.filesDir, context.cacheDir, self, canInstall) {
             @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(it.path, signingFlags())?.let(::signers)
-        }) {
+        }
+    }
+
+    /** Only the foreground activity launches the platform permission UI or installer. */
+    fun launch(context: Context, plan: Plan): String {
+        return when (plan) {
             is Plan.Install -> {
                 val uri = FileProvider.getUriForFile(context, plan.authority, plan.file)
                 context.startActivity(Intent(plan.action).setDataAndType(uri, plan.mimeType).addFlags(plan.flags))

@@ -68,9 +68,14 @@ class MainActivity : FlutterActivity() {
                     }
                     // Parsing the APK can take a moment; never on the UI thread.
                     keyExecutor.execute {
-                        val result = runCatching { UpdateInstall.start(this, path) }
+                        val result = runCatching { UpdateInstall.prepare(this, path) }
                         runOnUiThread {
-                            result.fold({ reply.success(it) }, { e ->
+                            if (isFinishing || isDestroyed ||
+                                !lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+                                reply.error("background", "安装包已下载，请回到灵感库再点“立即更新”。", null)
+                                return@runOnUiThread
+                            }
+                            result.mapCatching { UpdateInstall.launch(this, it) }.fold({ reply.success(it) }, { e ->
                                 val reason = (e as? IllegalArgumentException)?.message
                                 reply.error(reason ?: "install", when (reason) {
                                     "package", "signature" -> "安装包与当前应用不一致，已取消更新。"

@@ -139,7 +139,7 @@ String _label(WidgetTester tester) => tester
 
 void main() {
   for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
-    testWidgets('关于页显示作者主页、项目仓库和开源协议 $platform', (tester) async {
+    testWidgets('关于页显示作者主页、项目仓库，协议仅留在 GitHub $platform', (tester) async {
       await _open(tester, platform: platform);
       await _openSettings(tester);
       await tester.tap(_category('关于'));
@@ -150,8 +150,6 @@ void main() {
         '制作者',
         '我萱布',
         '项目仓库',
-        '开源协议',
-        'GPL-3.0',
       ]) {
         expect(
           find.descendant(of: find.byKey(_content), matching: find.text(text)),
@@ -159,7 +157,8 @@ void main() {
         );
       }
       expect(find.bySemanticsLabel('我萱布的 GitHub 个人主页'), findsOneWidget);
-      expect(find.widgetWithText(TextButton, 'GPL-3.0'), findsOneWidget);
+      expect(find.text('GPL-3.0'), findsNothing);
+      expect(find.text('开源协议'), findsNothing);
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });

@@ -16,7 +16,8 @@ Uri latestManifestUri([String repository = updateRepository]) =>
 
 class UpdateException implements Exception {
   final String message;
-  const UpdateException(this.message);
+  final bool canUseBrowser;
+  const UpdateException(this.message, {this.canUseBrowser = false});
   @override
   String toString() => message;
 }
@@ -60,12 +61,21 @@ int compareVersions(String a, String b) {
   return ap.length.compareTo(bp.length);
 }
 
+int? _bytes(Object? value) =>
+    value is int && value > 0 && value <= 1 << 43 ? value : null;
+
 class UpdateOffer {
+  final int? appBytes, downloadBytes, previousBytes;
+  final String? previousVersion;
   final String version, notes, platform;
   final Uri? download;
   final String? sha256;
   final Uri page;
   const UpdateOffer({
+    this.appBytes,
+    this.downloadBytes,
+    this.previousVersion,
+    this.previousBytes,
     required this.version,
     required this.notes,
     required this.platform,
@@ -84,6 +94,10 @@ class UpdateOffer {
         'download': download?.toString(),
         'sha256': sha256,
         'page': page.toString(),
+        if (appBytes != null) 'appBytes': appBytes,
+        if (downloadBytes != null) 'downloadBytes': downloadBytes,
+        if (previousBytes != null) 'previousBytes': previousBytes,
+        if (previousVersion != null) 'previousVersion': previousVersion,
       };
 
   static UpdateOffer? fromJson(Object? json) {
@@ -96,6 +110,10 @@ class UpdateOffer {
         download: json['download'] == null ? null : Uri.parse(json['download'] as String),
         sha256: json['sha256'] as String?,
         page: Uri.parse(json['page'] as String),
+        appBytes: _bytes(json['appBytes']),
+        downloadBytes: _bytes(json['downloadBytes']),
+        previousBytes: _bytes(json['previousBytes']),
+        previousVersion: json['previousVersion'] is String ? json['previousVersion'] : null,
       );
     } catch (_) {
       return null;
@@ -183,19 +201,29 @@ class UpdateChecker {
     }
   }
 
-  /// At most once every 24 hours; failures are silent and also count.
-  /// Within the interval the last result is reused if it is still newer.
+  /// Used only for the settings badge when a phone cannot reach the server.
+  /// A stale entry alone must never cause a prompt.
+  UpdateOffer? get savedOffer => _newerOffer(_load());
+
+  UpdateOffer? _newerOffer(Map<String, dynamic> state) {
+    final cached = UpdateOffer.fromJson(state['offer']);
+    return cached != null &&
+            cached.platform == platform &&
+            compareVersions(cached.version, currentVersion) > 0
+        ? cached
+        : null;
+  }
+
+  /// Phone checks are driven by opening the app. An older "no update" or
+  /// failed check must not hide a release published later that day.
+  /// Desktops keep their existing 24-hour schedule.
   Future<UpdateOffer?> checkAutomatically() async {
     final state = _load();
     final last = DateTime.tryParse('${state['checked']}');
     final now = clock();
-    if (last != null && !last.isAfter(now) && now.difference(last) < interval) {
-      final cached = UpdateOffer.fromJson(state['offer']);
-      return cached != null &&
-              cached.platform == platform &&
-              compareVersions(cached.version, currentVersion) > 0
-          ? cached
-          : null;
+    final phone = platform == 'android' || platform == 'ios';
+    if (!phone && last != null && !last.isAfter(now) && now.difference(last) < interval) {
+      return _newerOffer(state);
     }
     try {
       return await check();
@@ -216,22 +244,19 @@ class UpdateChecker {
       if (compareVersions(version, currentVersion) <= 0) return null;
       final page = Uri.https('github.com', '/$updateRepository/releases/tag/v$tag');
       final notes = latest['notes'] as String? ?? '';
-      if (platform == 'ios') {
-        return UpdateOffer(
-          version: version,
-          notes: notes,
-          platform: platform,
-          download: null,
-          sha256: null,
-          page: page,
-        );
-      }
-      final file = (latest['assets'] as Map?)?[platform];
-      if (file is! Map) return null;
-      final url = Uri.tryParse('${file['url']}');
-      final hash = '${file['sha256']}'.toLowerCase();
-      if (!_allowed(url) || url!.userInfo.isNotEmpty || !_hex.hasMatch(hash)) {
-        throw const UpdateException('更新文件信息无效。');
+      final sizes = latest['sizes'];
+      final entry = sizes is Map ? sizes[platform] : null;
+      final size = entry is Map ? entry : const {};
+      Uri? url;
+      String? hash;
+      if (platform != 'ios') {
+        final file = (latest['assets'] as Map?)?[platform];
+        if (file is! Map) return null;
+        url = Uri.tryParse('${file['url']}');
+        hash = '${file['sha256']}'.toLowerCase();
+        if (!_allowed(url) || url!.userInfo.isNotEmpty || !_hex.hasMatch(hash)) {
+          throw const UpdateException('更新文件信息无效。');
+        }
       }
       return UpdateOffer(
         version: version,
@@ -240,6 +265,10 @@ class UpdateChecker {
         download: url,
         sha256: hash,
         page: page,
+        appBytes: _bytes(size['appBytes']),
+        downloadBytes: url == null ? null : _bytes(size['downloadBytes']),
+        previousBytes: _bytes(size['previousBytes']),
+        previousVersion: size['previousVersion'] is String ? size['previousVersion'] : null,
       );
     } finally {
       client.close(force: true);
@@ -281,16 +310,31 @@ class UpdateChecker {
       throw const UpdateException('这个平台需要按原方式重新安装。');
     }
     target.parent.createSync(recursive: true);
+    // Returning from the Android permission panel must not download the
+    // entire APK again. Always re-check its bytes before giving it to Android.
+    if (platform == 'android' && offer.platform == 'android' &&
+        FileSystemEntity.typeSync(target.path, followLinks:false) == FileSystemEntityType.file) {
+      final digest = await sha256.bind(target.openRead()).first;
+      if (cancel?.cancelled == true) throw const UpdateException('已取消下载。');
+      if (digest.toString() == offer.sha256) {
+        final length = target.lengthSync();
+        onProgress?.call(length, length);
+        return target;
+      }
+    }
     final part = File('${target.path}.part');
+    if (FileSystemEntity.isLinkSync(part.path)) {
+      throw const UpdateException('下载目录不可用，请检查本机存储后重试。');
+    }
     final client = _client();
     IOSink? sink;
     try {
       final response = await _request(client, offer.download!);
       if (response.statusCode != 200) {
         await response.drain<void>();
-        throw const UpdateException('下载失败，请稍后再试。');
+        throw UpdateException('下载服务器返回 ${response.statusCode}，请稍后重试。', canUseBrowser:true);
       }
-      final total = response.contentLength >= 0 ? response.contentLength : null;
+      final total = response.contentLength >= 0 ? response.contentLength : offer.downloadBytes;
       final output = AccumulatorSink<Digest>();
       final hasher = sha256.startChunkedConversion(output);
       sink = part.openWrite();
@@ -314,12 +358,26 @@ class UpdateChecker {
       return part.renameSync(target.path);
     } on UpdateException {
       rethrow;
+    } on FileSystemException {
+      throw const UpdateException('安装包写入失败，请检查设备的可用空间后重试。');
+    } on TimeoutException {
+      throw const UpdateException('下载超时，请切换网络后重试。', canUseBrowser: true);
+    } on IOException {
+      throw const UpdateException('未能完整下载安装包，请检查网络后重试。', canUseBrowser: true);
     } catch (_) {
-      throw const UpdateException('下载失败，请稍后再试。');
+      throw const UpdateException('下载失败，请稍后再试。', canUseBrowser: true);
     } finally {
-      await sink?.close();
       client.close(force: true);
-      if (part.existsSync()) part.deleteSync();
+      try {
+        await sink?.close();
+      } on FileSystemException {
+        // Preserve the original failure.
+      }
+      try {
+        if (part.existsSync()) part.deleteSync();
+      } on FileSystemException {
+        // Cleanup is best effort. The incomplete file is never installed.
+      }
     }
   }
 }

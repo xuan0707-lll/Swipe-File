@@ -46,45 +46,20 @@ import os
             let defaults = UserDefaults(suiteName: suite)!
             defer { defaults.removePersistentDomain(forName: suite) }
             let state = CaptureShortcutCheck(defaults: defaults)
-            let expired = state.begin(now: Date().addingTimeInterval(-121))
-            do {
-                try state.confirm(expired)
-                preconditionFailure("expired challenge accepted")
-            } catch CaptureError.checkExpired {}
-            let token = state.begin()
-            do {
-                try state.confirm(expired)
-                preconditionFailure("stale challenge accepted")
-            } catch CaptureError.checkExpired {}
             precondition(!state.ready)
             do {
                 _ = try await SaveAndSendInspirationIntent.captureAndSend(
-                    text: token, support: support, verify: { try state.confirm($0) }
-                ) { nil }
-                preconditionFailure("unpaired verification accepted")
-            } catch CaptureError.pairingRequired {}
-            precondition(!state.ready)
-            do {
-                _ = try await SaveAndSendInspirationIntent.captureAndSend(
-                    text: token, support: support, backgroundShortcut: false,
-                    verify: { try state.confirm($0) }
+                    text: "灵感库快捷收藏验证 old", support: support,
+                    onSaved: { preconditionFailure("an obsolete test string must not create a note") }
                 ) { input }
-                preconditionFailure("foreground widget incorrectly confirmed a background shortcut")
-            } catch CaptureError.backgroundShortcutRequired {}
+                preconditionFailure("invalid content accepted")
+            } catch CaptureError.noSupportedLink {}
             precondition(!state.ready)
-            let result = try await SaveAndSendInspirationIntent.captureAndSend(
-                text: token, support: support,
-                onSaved: { preconditionFailure("verification must not import a link") },
-                verify: { try state.confirm($0) }
-            ) { input }
+            state.verified()
             precondition(CaptureShortcutCheck(defaults: defaults).ready)
-            do {
-                try state.confirm(token)
-                preconditionFailure("challenge replayed")
-            } catch CaptureError.checkExpired {}
             state.reset()
             precondition(!state.ready)
-            print(result)
+            print("no-pasteboard")
             return
         }
         if text == "--blocked" {

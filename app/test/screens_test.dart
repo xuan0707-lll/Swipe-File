@@ -182,7 +182,7 @@ void main() {
     }
     expect(find.text('我萱布'), findsOneWidget);
     expect(find.text('项目仓库'), findsOneWidget);
-    expect(find.text('GPL-3.0'), findsOneWidget);
+    expect(find.text('GPL-3.0'), findsNothing);
   });
 
   testWidgets('iPhone 可查看首次配对说明，取消后不读取剪贴板，后台收藏不再要求手动拼接动作', (tester) async {

@@ -123,13 +123,14 @@ void main() {
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
-    testWidgets('手机关于页分别打开作者主页、项目仓库和开源协议 $platform', (tester) async {
+    testWidgets('手机关于页分别打开作者主页、全部仓库，协议仅留在 GitHub $platform', (tester) async {
       final calls = await _open(tester, platform: platform);
+      expect(find.text('开源协议'), findsNothing);
+      expect(find.text('GPL-3.0'), findsNothing);
+      expect(find.text('项目仓库'), findsNothing);
       const urls = {
         '我萱布': 'https://github.com/xuan0707-lll',
-        '项目仓库': 'https://github.com/xuan0707-lll/inspiration-next',
-        'GPL-3.0':
-            'https://github.com/xuan0707-lll/inspiration-next/blob/main/LICENSE',
+        '全部仓库': 'https://github.com/xuan0707-lll?tab=repositories',
       };
       expect(find.text('Swipe File'), findsOneWidget);
       for (final item in urls.entries) {
@@ -148,7 +149,7 @@ void main() {
       await _open(tester, platform: platform, textScale: 1.4);
       tester.view.physicalSize = const Size(320, 640);
       await tester.pumpAndSettle();
-      for (final text in ['我萱布', '项目仓库', 'GPL-3.0']) {
+      for (final text in ['我萱布', '全部仓库']) {
         final link = find.widgetWithText(TextButton, text);
         await tester.ensureVisible(link);
         await tester.pumpAndSettle();

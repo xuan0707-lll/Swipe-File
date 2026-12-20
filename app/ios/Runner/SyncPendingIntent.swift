@@ -5,19 +5,14 @@ import InspirationCapture
 @preconcurrency import WidgetKit
 #endif
 
-/// Verification lives in Runner, never in the synced library or in the
-/// signed template. Only a real invocation can return the random text.
+/// Keep evidence of a real background capture local to this installation.
+/// Returning from the import sheet never records a successful capture.
 @MainActor
 struct CaptureShortcutCheck {
     static var onVerified: (@MainActor () -> Void)?
     static let current = CaptureShortcutCheck(defaults: .standard)
-    static let lifetime: TimeInterval = 120
-    nonisolated static let prefix = "灵感库快捷收藏验证 "
     let defaults: UserDefaults
     private let verifiedKey = "capture.verified.v1"
-    private let pendingKey = "capture.challenge.v1"
-    private let expiryKey = "capture.challengeExpiry.v1"
-
     var ready: Bool { defaults.bool(forKey: verifiedKey) }
 
     func isConfigured() async -> Bool {
@@ -33,31 +28,13 @@ struct CaptureShortcutCheck {
         return ready
     }
 
-    func begin(now: Date = Date()) -> String {
-        let text = Self.prefix + UUID().uuidString
-        defaults.set(text, forKey: pendingKey)
-        defaults.set(now.addingTimeInterval(Self.lifetime), forKey: expiryKey)
-        return text
-    }
-
-    func confirm(_ text: String, now: Date = Date()) throws {
-        guard let expiry = defaults.object(forKey: expiryKey) as? Date,
-              now < expiry, expiry.timeIntervalSince(now) <= Self.lifetime,
-              defaults.string(forKey: pendingKey) == text else { throw CaptureError.checkExpired }
-        verified()
-    }
-
     func verified() {
         defaults.set(true, forKey: verifiedKey)
-        defaults.removeObject(forKey: pendingKey)
-        defaults.removeObject(forKey: expiryKey)
         Self.onVerified?()
     }
 
     func reset() {
         defaults.removeObject(forKey: verifiedKey)
-        defaults.removeObject(forKey: pendingKey)
-        defaults.removeObject(forKey: expiryKey)
     }
 }
 
@@ -145,24 +122,15 @@ struct SaveAndSendInspirationIntent: AppIntent {
             if backgroundShortcut { CaptureShortcutCheck.current.verified() }
             CaptureFeedback.didSave()
             #endif
-        }, backgroundShortcut: backgroundShortcut) {
+        }) {
             try DeviceKeychain().read()
         }
     }
 
     static func captureAndSend(text: String, support: URL,
                                onSaved: @MainActor @Sendable () -> Void = {},
-                               backgroundShortcut: Bool = true,
                                previouslyPaired: Bool = UserDefaults.standard.bool(forKey: CapturePairing.pairedKey),
-                               verify: @MainActor @Sendable (String) throws -> Void = { try CaptureShortcutCheck.current.confirm($0) },
                                readCredential: @Sendable () throws -> String?) async throws -> String {
-        if text.hasPrefix(CaptureShortcutCheck.prefix) {
-            guard backgroundShortcut else { throw CaptureError.backgroundShortcutRequired }
-            guard try CapturePairing.device(previouslyPaired: previouslyPaired, read: readCredential) != nil
-            else { throw CaptureError.pairingLocked }
-            try await verify(text)
-            return "快捷收藏验证成功"
-        }
         let entry = try Capture(text: text)
         let device = try CapturePairing.device(previouslyPaired: previouslyPaired, read: readCredential)
         // A sleeping computer must not delay a local write. Only notify the

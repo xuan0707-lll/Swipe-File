@@ -39,20 +39,6 @@ final class InspirationNative {
             Task { @MainActor in
                 reply(await CaptureShortcutCheck.current.isConfigured())
             }
-        case "beginCaptureShortcutCheck":
-            guard UIApplication.shared.applicationState == .active else { reply(false); return }
-            let text = CaptureShortcutCheck.current.begin()
-            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [
-                .localOnly: true,
-                .expirationDate: Date().addingTimeInterval(CaptureShortcutCheck.lifetime),
-            ])
-            // The user explicitly requested a test. Never run a shortcut on resume.
-            var url = URLComponents()
-            url.scheme = "shortcuts"
-            url.host = "run-shortcut"
-            url.queryItems = [URLQueryItem(name: "name", value: "存到灵感库")]
-            guard let target = url.url else { reply(false); return }
-            UIApplication.shared.open(target) { opened in reply(opened) }
         case "captureFailureAlertStatus":
             Task { @MainActor in
                 let status = await CaptureFeedback.failureAlerts()
@@ -209,6 +195,7 @@ private final class ShortcutHandoff: NSObject, @MainActor UIDocumentInteractionC
         .appendingPathComponent(UUID().uuidString, isDirectory: true)
     private var opening = false
     private var menu: UIDocumentInteractionController?
+    private var menuReply: FlutterResult?
 
     private var presenter: UIViewController? {
         let scene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
@@ -246,11 +233,11 @@ private final class ShortcutHandoff: NSObject, @MainActor UIDocumentInteractionC
             let controller = UIDocumentInteractionController(url: url)
             controller.delegate = self
             menu = controller
+            menuReply = reply
             let anchor = CGRect(x: root.view.bounds.midX, y: root.view.bounds.midY, width: 1, height: 1)
-            if controller.presentOpenInMenu(from: anchor, in: root.view, animated: true) {
-                reply("choose")
-            } else {
+            if !controller.presentOpenInMenu(from: anchor, in: root.view, animated: true) {
                 menu = nil
+                menuReply = nil
                 showExport(url, from: root, reply: reply)
             }
         }
@@ -261,8 +248,22 @@ private final class ShortcutHandoff: NSObject, @MainActor UIDocumentInteractionC
         root.present(picker, animated: true) { reply("export") }
     }
 
+    // Presenting a menu isn't an import. Only arm the return transition when
+    // iOS hands the file to Shortcuts. Cancel and export stay on this page.
+    func documentInteractionController(_ controller: UIDocumentInteractionController,
+                                       willBeginSendingToApplication application: String?) {
+        guard menu === controller else { return }
+        let reply = menuReply
+        menuReply = nil
+        reply?(application == "com.apple.shortcuts" ? "opened" : "choose")
+    }
+
     func documentInteractionControllerDidDismissOpenInMenu(_ controller: UIDocumentInteractionController) {
-        if menu === controller { menu = nil }
+        guard menu === controller else { return }
+        let reply = menuReply
+        menuReply = nil
+        menu = nil
+        reply?("choose")
     }
 }
 

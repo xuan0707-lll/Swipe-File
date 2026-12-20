@@ -92,7 +92,9 @@ class ExtractorTests(unittest.TestCase):
         state = {'data': {'storeState': {'detail': {'videoData': {'result': item}}}}}
         url = 'https://www.douyin.com/video/23'
         info = self.materialize(url, '_SSR_DATA', state)
-        self.assertEqual(info['original_title'], '')
+        self.assertEqual(info['original_title'], copied)
+        _, md = engine.markdown(url, dict(info, thumbnail=''), ['转写。'], '字幕', '', '手动分享')
+        self.assertNotIn('## 发布标题', md)  # Do not repeat the whole post.
         self.assertEqual(info['description'], item['abstract'])
         self.assertEqual(info['thumbnail'], item['cover_image_url'])
         item['item_title'] = '原来的作品标题'
@@ -103,6 +105,35 @@ class ExtractorTests(unittest.TestCase):
         item.pop('item_title')
         item['title'] = '作者写的标题'
         self.assertEqual(self.materialize(url, '_SSR_DATA', state)['original_title'], item['title'])
+
+    def test_repeated_platform_title_survives_without_a_model(self):
+        url = 'https://www.douyin.com/video/23'
+        item = {'gid': '23', 'video_model': json.dumps({'video_list': [
+            {'main_url': 'https://media.douyinvod.com/clip'}]})}
+        state = {'data': {'storeState': {'detail': {'videoData': {'result': item}}}}}
+        short = '从窗边 和 AI 交流'
+        long = short + ' 以前每次调整位置都费半天时间，我找到了新方法。' + '\n\n接着演示工具。' * 8
+        for raw, expected, source in [(short, short, '原发布标题'),
+                                      (long, short, '平台标题摘录')]:
+            with self.subTest(source=source):
+                item.update(title=raw, abstract=raw+' #工具 #演示')
+                info = self.materialize(url, '_SSR_DATA', state)
+                self.assertEqual(info['original_title'], raw)
+                with patch.dict('os.environ', {'INSPIRATION_TEXT_MODEL': ''}):
+                    name, md = engine.markdown(url, info, ['完整转写。'], '字幕', '', '手动分享')
+                self.assertEqual(name, expected)
+                self.assertIn('标题来源: "' + source + '"', md)
+                self.assertIn('原视频标题: ' + json.dumps(raw, ensure_ascii=False), md)
+                self.assertIn('## 发布文案\n\n' + item['abstract'], md)
+                if source == '平台标题摘录':
+                    self.assertNotIn('## 发布标题', md)
+        # A true standalone item_title wins even if it repeats the caption.
+        item.update(item_title='这是独立标题', abstract='这是独立标题 #工具')
+        with patch('material.digest', return_value=('模型改写', '', [], True)):
+            info = self.materialize(url, '_SSR_DATA', state)
+            name, md = engine.markdown(url, info, ['正文'], '字幕', '', '手动分享')
+        self.assertEqual(name, item['item_title'])
+        self.assertIn('## 发布标题\n\n这是独立标题', md)
 
     def test_generated_title_is_not_an_original(self):
         self.assertEqual(engine._original_title({'title': 'BiliBili video #abc', 'fulltitle': ''}), '')

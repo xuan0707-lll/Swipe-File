@@ -355,7 +355,8 @@ extension DeviceLink on LibraryModel {
 /// Shared by onboarding and settings. Leaving the page before signing finishes
 /// must never take the user into Shortcuts later.
 class _ShortcutSetup extends StatefulWidget {
-  const _ShortcutSetup(this.model, {this.connect});
+  const _ShortcutSetup(this.model, {this.connect, this.onImportReturn});
+  final VoidCallback? onImportReturn;
   final LibraryModel model;
   final VoidCallback? connect;
 
@@ -366,6 +367,30 @@ class _ShortcutSetup extends StatefulWidget {
 class _ShortcutSetupState extends State<_ShortcutSetup> {
   bool busy = false, canExport = false;
   String hint = '';
+
+  // Opening a file and completing its import are separate events. Only an
+  // actual round trip advances the guide. The last page remains reversible.
+  AppLifecycleListener? _lifecycle;
+  bool _opened = false, _left = false, _returned = false;
+
+  void _stopTracking() {
+    _lifecycle?.dispose();
+    _lifecycle = null;
+    _opened = _left = _returned = false;
+  }
+
+  void _importReturned() {
+    if (!mounted || !_opened || !_returned) return;
+    _stopTracking();
+    if (ModalRoute.of(context)?.isCurrent == true)
+      widget.onImportReturn?.call();
+  }
+
+  @override
+  void dispose() {
+    _stopTracking();
+    super.dispose();
+  }
 
   Future<void> _add({bool export = false}) async {
     if (busy) return;
@@ -382,7 +407,26 @@ class _ShortcutSetupState extends State<_ShortcutSetup> {
         hint = '指令已准备好，返回后请再次点按添加。';
         return;
       }
-      hint = await setup.present(bytes, export: export);
+      _stopTracking();
+      if (widget.onImportReturn != null && !export) {
+        _lifecycle = AppLifecycleListener(
+          onPause: () => _left = true,
+          onResume: () {
+            if (!_left) return;
+            _returned = true;
+            _importReturned();
+          },
+        );
+      }
+      hint = await setup.present(
+        bytes,
+        export: export,
+        onOpened: () {
+          if (!mounted || _lifecycle == null) return;
+          _opened = true;
+          _importReturned();
+        },
+      );
     } on StateError catch (e) {
       hint = e.message;
     } on PlatformException catch (e) {
@@ -394,6 +438,7 @@ class _ShortcutSetupState extends State<_ShortcutSetup> {
     } catch (_) {
       hint = '无法连接配对的 Mac。请确认电脑端正在运行，两台设备已接入同一局域网。';
     } finally {
+      if (!_opened) _stopTracking();
       if (mounted) setState(() => busy = false);
     }
   }
@@ -749,7 +794,7 @@ class _SettingsState extends State<_Settings> {
         _row(
           CupertinoIcons.desktopcomputer,
           '连接电脑',
-          secondary: m._client == null ? '未配对' : '已配对',
+          secondary: m.paired ? '已配对' : '未配对',
           onTap: () => _open('连接电脑'),
         ),
       ]),
@@ -1106,8 +1151,11 @@ class _UpdateSection extends StatelessWidget {
       children: [
         const Text('软件更新', style: TextStyle(fontWeight: FontWeight.w600)),
         const SizedBox(height: 4),
-        Text('当前版本 $appVersion'),
-        if (_updatePlatform == 'ios' && u.checker == null) ...[
+        if (offer == null)
+          Text('当前版本 $appVersion')
+        else
+          _VersionSummary(offer, settings: true),
+        if (_updatePlatform == 'ios') ...[
           const SizedBox(height: 8),
           const Text(
             '用电脑端安装的个人测试版，请在原电脑的“设置 → 设备连接”里管理续签。通过其他渠道安装的版本，请沿用原渠道更新。',
@@ -1116,7 +1164,6 @@ class _UpdateSection extends StatelessWidget {
         ],
         if (offer != null) ...[
           const SizedBox(height: 6),
-          Text('有新版本 ${offer.version}'),
           if (offer.notes.isNotEmpty)
             Text(
               offer.notes,
@@ -1125,6 +1172,7 @@ class _UpdateSection extends StatelessWidget {
           if (u.downloading) ...[
             const SizedBox(height: 6),
             LinearProgressIndicator(value: u.progress),
+            Text(u.transferLabel),
             TextButton(onPressed: u.cancel, child: const Text('取消')),
           ] else if (u.canInstall)
             FilledButton(onPressed: u.install, child: const Text('立即更新'))
@@ -1133,6 +1181,11 @@ class _UpdateSection extends StatelessWidget {
         ] else if (u.upToDate)
           const Text('已是最新版本'),
         if (u.message.isNotEmpty) Text(u.message),
+        if (!u.downloading && u.browserDownload != null)
+          TextButton(
+            onPressed: u.openBrowserDownload,
+            child: const Text('用浏览器下载'),
+          ),
         if (u.checker != null)
           TextButton(
             onPressed: u.checking || u.downloading ? null : u.checkNow,

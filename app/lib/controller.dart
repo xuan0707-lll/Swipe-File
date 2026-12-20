@@ -26,6 +26,7 @@ part 'setup.dart';
 part 'model_setup.dart';
 part 'startup_check.dart';
 part 'updates.dart';
+part 'release_notes.dart';
 part 'settings_desktop.dart';
 
 const native = MethodChannel('inspiration.native');
@@ -163,7 +164,7 @@ class Entry {
   Entry._display(Document d, this.revision)
     : id = d.id,
       documentId = d.id,
-      title = d.title,
+      title = d.displayTitle,
       platform = d.field('平台'),
       author = d.field('作者'),
       url = d.field('来源'),
@@ -320,7 +321,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     updates = AppUpdates(
       this,
       updateChecker ??
-          (preview || _updatePlatform == 'ios'
+          (preview
               ? null
               : UpdateChecker(
                   currentVersion: appVersion,
@@ -771,7 +772,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       _startInGuide = true;
     }
     final upgrade = !restore && library.hasSetting('guide.v2');
-    const shortcutGuide = 'guide.platform.v4';
+    const shortcutGuide = 'guide.platform.v5';
     if (upgrade && library.hasSetting(shortcutGuide)) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;
     if (!library.folderPaths.contains('使用指南')) library.createFolder('使用指南');

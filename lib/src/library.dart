@@ -73,6 +73,52 @@ String _stamp(String body, String id, String title) {
   ].join('\n');
 }
 
+// Use the same reading order when saving a finished job and when opening
+// unedited placeholders from older computers. A display fallback must never
+// change the file revision used for sync.
+(String, String)? _captureTitle(String title, String markdown) {
+  if (title.trim() != '未命名' || _header(markdown, '标题来源') != '待概括') {
+    return null;
+  }
+  final parts = <String, String>{};
+  final lines = markdown.replaceAll('\r\n', '\n');
+  final headings = RegExp(r'^##[ \t]+(.+)$', multiLine: true)
+      .allMatches(lines).toList();
+  for (var i = 0; i < headings.length; i++) {
+    final h = headings[i];
+    final name = NoteFormat.canonical(h[1]!);
+    if (name == null || parts.containsKey(name)) continue;
+    final end = i + 1 == headings.length ? lines.length : headings[i + 1].start;
+    parts[name] = lines.substring(h.end, end).trim();
+  }
+  for (final key in ['publish_title', 'caption', 'cover_title', 'transcript', 'recording', 'ocr']) {
+    final source = NoteFormat.name(key);
+    final text = parts[source];
+    if (text == null || text.isEmpty) continue;
+    final clean = text
+        .replaceAll(RegExp(r'https?://\S+|www\.\S+', caseSensitive: false), ' ')
+        .replaceAll(RegExp(r'[#＃][^\s#＃]*'), ' ')
+        .replaceAll(RegExp(r'[\x00-\x09\x0b-\x1f]+'), ' ');
+    for (final line in clean.split(RegExp(r'[\n。！？!?；;]+'))) {
+      final value = line.replaceAll(RegExp(r'\s+'), ' ').trim();
+      if (value == '未命名' || value == '无标题' || value == '未识别到文字' ||
+          !RegExp(r'\p{L}|\p{N}', unicode: true).hasMatch(value)) continue;
+      final split = RegExp(r'(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff]{3})')
+          .firstMatch(value);
+      if (split != null && split.start >= 5 && value.length - split.start >= 8) {
+        return (String.fromCharCodes(value.substring(0, split.start).runes.take(36)), source);
+      }
+      var result = String.fromCharCodes(value.runes.take(36)).trimRight();
+      if (result.length < value.length) {
+        final stop = result.lastIndexOf(RegExp(r'[，,、 ]'));
+        if (stop >= 8) result = result.substring(0, stop);
+      }
+      return (result, source);
+    }
+  }
+  return null;
+}
+
 class Document {
   final String id, title, folder, markdown, path;
   final DateTime modified;
@@ -86,6 +132,7 @@ class Document {
   // The wire form stays on one canonical level for old paired devices.
   String get _syncText => _atDepth(_stamp(markdown, id, title), 1);
   String get _syncRevision => _digest(_syncText);
+  String get displayTitle => _captureTitle(title, markdown)?.$1 ?? title;
   String get text => plainCopy(markdown);
   String field(String name) => _header(markdown, name) ?? '';
   String get annotation {

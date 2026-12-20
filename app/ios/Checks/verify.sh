@@ -3,6 +3,13 @@
 # No Flutter scene, connected device, system clipboard, or real pairing involved.
 set -euo pipefail
 cd "$(dirname "$0")/../../.."
+# Setup must never inspect or replace the user's pasteboard, or execute an
+# arbitrary shortcut by name. The user's actual capture action is separate.
+if grep -En 'UIPasteboard|beginCaptureShortcutCheck|run-shortcut' app/ios/Runner/InspirationNative.swift ||
+   grep -En 'beginCaptureShortcutCheck|Clipboard[.]|run-shortcut' app/lib/{setup,capture_shortcut}.dart; then
+    echo "Unexpected pasteboard or Shortcuts invocation in setup" >&2
+    exit 1
+fi
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/inspiration-one-tap.XXXXXXXX")
 trap 'rm -rf "$tmp"' EXIT
 export CLANG_MODULE_CACHE_PATH="$tmp/modules"

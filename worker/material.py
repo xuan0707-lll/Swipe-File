@@ -61,9 +61,7 @@ def _without_tags(value):
 
 
 def original_title(info):
-    """The publisher's own title. Platforms often fill the title with the
-    caption or a run of hashtags; treat those as missing so the local model
-    writes one instead."""
+    """A standalone heading suitable for display in full."""
     raw = info.get('original_title', info.get('title'))
     value = clean(raw, 256)
     if re.fullmatch(r'(?:未命名|无标题|视频灵感|小红书图文|Untitled|https?://\S+|(?:BV\w+|av\d+)|(?:www\.)?(?:xhslink\.com|b23\.tv))', value, re.I):
@@ -75,9 +73,36 @@ def original_title(info):
     if len(tags) >= 3 or (tags and len(rest) < sum(len(t) for t in tags)):
         return ''
     caption = _without_tags(info.get('description') or '')
-    if rest and caption and rest == caption:
+    if not rest or (isinstance(raw, str) and '\n' in raw.strip()):
+        return ''
+    if not info.get('original_title') and rest == caption:
         return ''
     return value
+
+
+def _platform_excerpt(info):
+    # Some Douyin titles include the entire post. Retain the raw value in
+    # front matter, and take a heading from it without inventing a new title.
+    raw = info.get('original_title')
+    if not isinstance(raw, str) or not raw.strip():
+        return ''
+    if len(raw) <= TITLE_LIMIT and not re.search(r'[\n#＃]', raw):
+        return ''
+    text = re.sub(r'https?://\S+|www\.\S+|[#＃][^\s#＃]*', ' ', raw, flags=re.I)
+    for line in re.split(r'[\n。！？!?；;]', text):
+        value = clean(line, 512)
+        if not re.search(r'[^\W_]', value) or value in ('未命名', '无标题', 'Untitled'):
+            continue
+        # When a short heading precedes prose, keep spaces inside the
+        # heading (including mixed Chinese and English words).
+        prefix = re.split(r'(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff]{3})', value, 1)[0]
+        if len(prefix) >= 5 and len(value) - len(prefix) >= 8:
+            value = prefix
+        if len(value) > 36:
+            stop = max(value.rfind(c, 8, 36) for c in '，,、 ')
+            value = value[:stop if stop >= 8 else 36]
+        return value.strip()
+    return ''
 
 
 def _groups(paras, size=3600):
@@ -233,8 +258,13 @@ def cover(info, image=None):
 def details(info, paras, image=None):
     report('digest')
     original = original_title(info)
-    title, summary, bullets, generated = digest(paras, original)
-    title = original or title
+    excerpt = '' if original else _platform_excerpt(info)
+    published = original or excerpt
+    title, summary, bullets, generated = digest(paras, published)
+    title = published or title
+    info['_published_title'] = (info.get('original_title') or original)[:4096] if published else ''
+    info['_title_source'] = ('原发布标题' if original else '平台标题摘录' if excerpt
+                             else '正文概括' if generated else '待概括')
     blocks = digest_blocks(summary, bullets)
     info['_digest'] = generated
     if original:

@@ -15,6 +15,7 @@ import 'package:path/path.dart' as p;
 class FakeChecker extends UpdateChecker {
   UpdateOffer? offer;
   bool failCheck = false, failDownload = false;
+  bool offline = false;
   int checks = 0;
   FakeChecker(Directory root)
     : super(
@@ -40,6 +41,8 @@ class FakeChecker extends UpdateChecker {
     UpdateCancel? cancel,
   }) async {
     onProgress?.call(50, 100);
+    if (offline)
+      throw const UpdateException('无法连接下载服务器，请检查网络。', canUseBrowser: true);
     if (failDownload) throw const UpdateException('下载的文件未通过校验，未安装。');
     onProgress?.call(100, 100);
     target.parent.createSync(recursive: true);
@@ -49,9 +52,17 @@ class FakeChecker extends UpdateChecker {
 
 UpdateOffer offer({bool installable = true}) => UpdateOffer(
   version: '0.5.0',
+  appBytes: 129700000,
+  downloadBytes: installable ? 60907899 : null,
+  previousVersion: appVersion,
+  previousBytes: 126300000,
   notes: '新增 Windows 版',
   platform: 'test',
-  download: installable ? Uri.parse('https://example.org/app.apk') : null,
+  download: installable
+      ? Uri.parse(
+          'https://github.com/$updateRepository/releases/download/v0.5.0/SwipeFile-Android-0.5.0.apk',
+        )
+      : null,
   sha256: installable ? 'a' * 64 : null,
   page: Uri.parse('https://github.com/OWNER/REPO/releases/tag/v0.5.0'),
 );
@@ -89,7 +100,7 @@ void main() {
     expect(appVersion, version);
   });
 
-  test('iOS 正常启动不访问 GitHub 更新仓库', () {
+  test('两端启动时 iOS 正式应用也会检查更新', () {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     final root = Directory.systemTemp.createTempSync('ios-update-');
     final lib = Library.open(root, desktop: false);
@@ -100,7 +111,7 @@ void main() {
       lib.close();
       root.deleteSync(recursive: true);
     });
-    expect(app.updates.checker, isNull);
+    expect(app.updates.checker?.platform, 'ios');
   });
 
   late Directory tmp;
@@ -128,14 +139,16 @@ void main() {
     );
     if (!firstRun) library.create('我的文案', '草稿');
     checker = FakeChecker(tmp);
-    if (newVersion) checker.offer = offer();
+    if (newVersion) {
+      checker.offer = offer(installable: platform != TargetPlatform.iOS);
+    }
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     model = LibraryModel(library, preview: true, updateChecker: checker);
     calls.clear();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(native, (call) async {
       calls.add(call);
-      return null;
+      return call.method == 'installUpdate' ? 'installer' : null;
     });
     addTearDown(() {
       messenger.setMockMethodCallHandler(native, null);
@@ -157,6 +170,61 @@ void main() {
     await tester.tap(find.text('软件更新'));
     await tester.pumpAndSettle();
   }
+
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    testWidgets('从后台打开时发现刚发布的新版，短暂失焦不重新请求 $platform', (tester) async {
+      await open(tester, platform: platform);
+      expect(checker.checks, 1);
+      checker.offer = offer(installable: platform == TargetPlatform.android);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(checker.checks, 1);
+      for (final state in [
+        AppLifecycleState.inactive,
+        AppLifecycleState.hidden,
+        AppLifecycleState.paused,
+        AppLifecycleState.hidden,
+        AppLifecycleState.inactive,
+        AppLifecycleState.resumed,
+      ]) {
+        tester.binding.handleAppLifecycleStateChanged(state);
+      }
+      await tester.pumpAndSettle();
+      expect(checker.checks, 2);
+      expect(find.text('发现新版本'), findsOneWidget);
+      await tester.tap(find.text('稍后提醒'));
+      await tester.pumpAndSettle();
+      debugDefaultTargetPlatformOverride = null;
+    });
+
+    testWidgets('两端启动后在主界面直接显示更新，稍后提醒保留红点 $platform', (tester) async {
+      await open(tester, platform: platform, newVersion: true);
+      expect(checker.checks, 1);
+      expect(find.text('发现新版本'), findsOneWidget);
+      expect(find.text('立即更新'), findsOneWidget);
+      expect(find.text('稍后提醒'), findsOneWidget);
+      expect(calls.where((call) => call.method == 'installUpdate'), isEmpty);
+      await tester.tap(find.text('稍后提醒'));
+      await tester.pumpAndSettle();
+      expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('发现新版本'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
+  testWidgets('两端启动后 iPhone 的立即更新提供电脑端步骤，不调用安卓安装器', (tester) async {
+    await open(tester, platform: TargetPlatform.iOS, newVersion: true);
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('手动续签'), findsOneWidget);
+    expect(calls.where((c) => c.method == 'installUpdate'), isEmpty);
+    expect(find.text('发现新版本'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
 
   testWidgets('设置页可检查更新：没有新版本时显示「已是最新版本」', (tester) async {
     await open(tester, platform: TargetPlatform.android);
@@ -198,6 +266,54 @@ void main() {
       File(install.single.arguments as String).readAsStringSync(),
       'package',
     );
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('主界面和设置均划去旧版本，分别显示新版展开大小与下载量', (t) async {
+    await open(t, platform: TargetPlatform.android, newVersion: true);
+    void verifySizes() {
+      final old = t.widget<Text>(find.text('当前版本 $appVersion'));
+      expect(old.style?.decoration, TextDecoration.lineThrough);
+      expect(find.textContaining('126.3 MB'), findsOneWidget);
+      expect(find.textContaining('129.7 MB'), findsOneWidget);
+      expect(find.textContaining('60.91 MB'), findsOneWidget);
+    }
+
+    verifySizes();
+    await t.tap(find.text('稍后提醒'));
+    await t.pumpAndSettle();
+    await settings(t);
+    verifySizes();
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('安卓网络失败时点浏览器下载打开同一官方 APK，不自动安装', (t) async {
+    await open(t, platform: TargetPlatform.android, newVersion: true);
+    checker.offline = true;
+    await t.tap(find.text('立即更新'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('无法连接下载服务器'), findsOneWidget);
+    expect(calls.where((c) => c.method == 'installUpdate'), isEmpty);
+    await t.tap(find.text('用浏览器下载'));
+    await t.pumpAndSettle();
+    expect(calls.last.method, 'openUrl');
+    expect(calls.last.arguments, checker.offer!.download.toString());
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('安卓系统拒绝签名冲突时保留原应用，不引导绕过校验', (t) async {
+    await open(t, platform: TargetPlatform.android, newVersion: true);
+    t.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      if (call.method == 'installUpdate')
+        throw PlatformException(code: 'signature');
+      return null;
+    });
+    await t.tap(find.text('立即更新'));
+    await t.pumpAndSettle();
+    expect(find.textContaining('签名'), findsOneWidget);
+    expect(find.text('用浏览器下载'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
   });
 

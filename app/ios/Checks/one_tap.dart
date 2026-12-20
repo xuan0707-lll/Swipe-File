@@ -90,10 +90,10 @@ Future<void> main(List<String> args) async {
       '手机无法写入时动作失败，不发出成功回调，也不提交到电脑',
     );
     check(
-      await send(credential, '--verify') == '快捷收藏验证成功' &&
+      await send(credential, '--verify') == 'no-pasteboard' &&
           inbox.listSync().isEmpty &&
           requests.isEmpty,
-      '快捷指令验证需要真实配对和有效的一次性验证文字，不入库也不提交电脑',
+      '设置无需剪贴板，旧验证文字不再触发验证或生成文案',
     );
     final response = await send(credential);
     check(
