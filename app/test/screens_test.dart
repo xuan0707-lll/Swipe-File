@@ -225,13 +225,16 @@ void main() {
     expect(find.text('开启入库提示'), findsNothing);
     expect(find.textContaining('灵动岛'), findsOneWidget);
     await _snapshot(tester, 'iphone-shortcut');
-    expect(actions.where((a) => a != 'captureSoundEnabled'), isEmpty);
+    expect(actions.where((a) => a != 'captureSoundEnabled'), [
+      'captureFailureAlertStatus',
+    ]);
     await tester.runAsync(() async {
       await tester.tap(find.text('添加后台收藏快捷指令'));
       await Future<void>.delayed(const Duration(milliseconds: 80));
     });
     await tester.pumpAndSettle();
     expect(actions.where((a) => a != 'captureSoundEnabled'), [
+      'captureFailureAlertStatus',
       'shortcutIdentity',
     ]);
     expect(find.textContaining('请先在“设置 → 连接电脑”中完成配对'), findsOneWidget);

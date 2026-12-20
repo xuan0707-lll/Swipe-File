@@ -21,20 +21,41 @@ enum CaptureFeedback {
         if CaptureEarcon.plays(for: message) { await CaptureSound.play() }
     }
 
-    // Ask only after an explicit tap in the app, never during a Shortcut.
+    // A notification may be authorized while banners are turned off.
+    // Use the same test both in Settings and when reporting a failed save.
+    enum FailureAlerts: String {
+        case request, settings, ready
+
+        init(authorization: UNAuthorizationStatus, alerts: UNNotificationSetting, style: UNAlertStyle) {
+            if authorization == .notDetermined {
+                self = .request
+            } else if authorization == .authorized && alerts == .enabled && style != .none {
+                self = .ready
+            } else {
+                self = .settings
+            }
+        }
+    }
+
+    static func failureAlerts() async -> FailureAlerts {
+        let status = await UNUserNotificationCenter.current().notificationSettings()
+        return FailureAlerts(authorization: status.authorizationStatus,
+                             alerts: status.alertSetting, style: status.alertStyle)
+    }
+
+    // Only a tap on the notification button may prompt or open Settings.
     static func enableFailureAlerts() async -> Bool {
-        let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        if settings.authorizationStatus == .notDetermined {
-            return (try? await center.requestAuthorization(options: [.alert])) == true
+        switch await failureAlerts() {
+        case .ready: return true
+        case .request:
+            _ = try? await UNUserNotificationCenter.current().requestAuthorization(options: [.alert])
+            return await failureAlerts() == .ready
+        case .settings:
+            if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
+                _ = await UIApplication.shared.open(url)
+            }
+            return false
         }
-        if settings.authorizationStatus == .authorized && settings.alertSetting == .enabled {
-            return true
-        }
-        if let url = URL(string: UIApplication.openNotificationSettingsURLString) {
-            _ = await UIApplication.shared.open(url)
-        }
-        return false
     }
 
     // Shortcuts controls its own execution UI. Only an app-originated local
@@ -46,10 +67,7 @@ enum CaptureFeedback {
             return true
         }
         let center = UNUserNotificationCenter.current()
-        let settings = await center.notificationSettings()
-        guard settings.authorizationStatus == .authorized, settings.alertSetting == .enabled else {
-            return false
-        }
+        guard await failureAlerts() == .ready else { return false }
         let content = UNMutableNotificationContent()
         content.title = "未能保存到手机"
         content.body = text

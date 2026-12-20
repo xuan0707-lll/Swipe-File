@@ -8,7 +8,7 @@
 
 电脑换了局域网地址时，主应用同步失败后会调用 `discover` 通道（`InboxDiscovery.kt`，NsdManager）：查找服务类型 `_inspire-inbox._tcp`、名称为 `Inbox-` 加证书指纹前 20 位的服务，只取私有 IPv4（优先）或 IPv6 ULA 地址和端口，5 秒内找不到就放弃。仍用原证书指纹连接，网络上的结果不会改变指纹。
 
-磁贴图标 `res/drawable/ic_collect.xml` 取自 iOS 控制中心的品牌符号（四根竖线 + 三根横线）；桌面快捷方式用同一符号的彩色版 `ic_shortcut_capture`（图标里的蓝色与墨色，衬图标卡片底色）。桌面图标由 `python3 tool/android/icons.py` 从 `app/assets/icon.png` 生成（自适应图标 + 主题单色图层 + 旧版 PNG）。
+桌面图标、长按快捷方式和系统分享入口共用 `@mipmap/ic_launcher`。彩色图标由 `python3 tool/android/icons.py` 从 `app/assets/icon.png` 生成，保留白底、红色声波和深色文字线条。快捷设置磁贴和桌面主题图标使用同一组透明底单色路径，由系统着色。收藏结果通过系统 Toast 显示，应用不另发状态栏通知。
 
 ## 发布签名与软件内更新
 

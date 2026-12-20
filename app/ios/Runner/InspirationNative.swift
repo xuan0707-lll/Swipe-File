@@ -32,6 +32,11 @@ final class InspirationNative {
         let invalid = FlutterError(code: "invalid", message: "请检查传入的内容。", details: nil)
         switch call.method {
         case "pickImage": picker.present(reply)
+        case "captureFailureAlertStatus":
+            Task { @MainActor in
+                let status = await CaptureFeedback.failureAlerts()
+                reply(status.rawValue)
+            }
         case "enableCaptureFailureAlerts":
             Task { @MainActor in
                 let enabled = await CaptureFeedback.enableFailureAlerts()

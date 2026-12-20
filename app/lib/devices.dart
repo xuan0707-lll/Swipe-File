@@ -386,6 +386,104 @@ class _ShortcutSetupState extends State<_ShortcutSetup> {
   );
 }
 
+/// Check the banner permission when the user returns from iOS Settings.
+/// Viewing this page never asks for permission or starts a capture.
+class _CaptureAlerts extends StatefulWidget {
+  const _CaptureAlerts();
+
+  @override
+  State<_CaptureAlerts> createState() => _CaptureAlertsState();
+}
+
+class _CaptureAlertsState extends State<_CaptureAlerts> {
+  late final AppLifecycleListener lifecycle;
+  String? status;
+  bool busy = false;
+  int generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(onResume: _refresh);
+    unawaited(_refresh());
+  }
+
+  @override
+  void dispose() {
+    lifecycle.dispose();
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    final id = ++generation;
+    String? current;
+    try {
+      current = await native.invokeMethod<String>('captureFailureAlertStatus');
+    } on PlatformException {
+      // Keep the permission button available if the status cannot be read.
+    } on MissingPluginException {
+      // Older hosts only provide the explicit enable action.
+    }
+    if (mounted && generation == id) setState(() => status = current);
+  }
+
+  Future<void> _enable() async {
+    if (busy) return;
+    setState(() => busy = true);
+    try {
+      await native.invokeMethod<bool>('enableCaptureFailureAlerts');
+      if (mounted) await _refresh();
+    } on PlatformException {
+      if (mounted) setState(() => status = 'settings');
+    } on MissingPluginException {
+      if (mounted) setState(() => status = 'settings');
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final enabled = status == 'ready';
+    final settings = status == 'settings';
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Image.asset(
+              'assets/icon.png',
+              width: 32,
+              height: 32,
+              excludeFromSemantics: true,
+            ),
+            const SizedBox(width: 6),
+            const Expanded(
+              child: Text(
+                '保存失败通知',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+            ),
+          ],
+        ),
+        const SizedBox(height: 6),
+        Text(
+          enabled
+              ? '已允许灵感库显示横幅。保存失败时，通知会显示 App 图标和失败原因。'
+              : settings
+              ? '请在系统设置中允许灵感库发送通知，并选中“横幅”。否则，错误由“快捷指令”显示。'
+              : '开启后，保存失败时由灵感库显示带 App 图标的横幅。未开启时由“快捷指令”提示。',
+        ),
+        if (!enabled)
+          TextButton(
+            onPressed: busy ? null : _enable,
+            child: Text(settings ? '前往通知设置' : '开启保存失败通知'),
+          ),
+      ],
+    );
+  }
+}
+
 class _Settings extends StatefulWidget {
   final LibraryModel model;
   const _Settings(this.model);
@@ -719,35 +817,21 @@ class _SettingsState extends State<_Settings> {
   ];
 
   List<Widget> _controlCenter() => [
-    const Text('复制链接后，从控制中心运行指令即可保存，原视频页面会保留。已有指令可继续使用。'),
+    const Text('复制链接后，在控制中心运行“灵感库”快捷指令即可保存，原视频页面会保留。'),
     const SizedBox(height: 14),
     _ShortcutSetup(m, connect: () => _open('连接电脑')),
     const Divider(height: 32, color: _line),
     const Text('添加到控制中心', style: TextStyle(fontWeight: FontWeight.w600)),
     const SizedBox(height: 6),
     const Text(
-      '在 iOS 18 及以上版本，打开控制中心，轻点“＋ → 添加控制 → 快捷指令 → 选取”，选择刚添加的“灵感库”。直接添加灵感库的原生控件会打开应用。',
+      '在 iOS 18 及以上版本，轻点“＋” > “添加控制” > “快捷指令”，选取“灵感库”。若要更新旧指令的图标，请重新添加并确认替换。',
     ),
+    const SizedBox(height: 8),
+    const Text('直接搜索“灵感库”添加的是系统魔法棒按钮，点按会打开 App。后台快捷指令的按钮和灵动岛图标由 iOS 管理。'),
     const Divider(height: 32, color: _line),
-    const Text('保存提示', style: TextStyle(fontWeight: FontWeight.w600)),
-    const SizedBox(height: 6),
-    const Text('开启通知后，保存失败时由灵感库提示原因。未授权时由快捷指令显示错误。'),
-    TextButton(
-      onPressed: busy
-          ? null
-          : () => run(() async {
-              final enabled = await native.invokeMethod<bool>(
-                'enableCaptureFailureAlerts',
-              );
-              hint = enabled == true
-                  ? '已允许灵感库发送保存失败通知。'
-                  : '请在系统设置中为灵感库允许通知并打开横幅。';
-            }),
-      child: const Text('开启保存失败通知'),
-    ),
-    const Text(
-      '灵动岛或屏幕顶部会显示系统运行进度。快捷指令成功结束表示链接已存到手机。电脑离线时，点首页的“待处理”就能看到，重新连接后会自动补传。',
-    ),
+    const _CaptureAlerts(),
+    const SizedBox(height: 8),
+    const Text('快捷指令成功结束表示链接已保存到手机。电脑离线时，可在“待处理”中查看，重新连接后会自动补传。'),
   ];
 
   List<Widget> _documents() => [

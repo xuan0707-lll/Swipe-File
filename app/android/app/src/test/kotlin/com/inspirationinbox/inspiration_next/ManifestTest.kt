@@ -42,6 +42,7 @@ class ManifestTest {
     }
 
     private val manifest by lazy { xml(File(main, "AndroidManifest.xml")) }
+    private val appIcon by lazy { manifest.children("application").single().attr("icon") }
 
     private fun component(tag: String, name: String) =
         manifest.children(tag).single { it.attr("name") == name || it.attr("name") == ".$name" }
@@ -52,6 +53,21 @@ class ManifestTest {
         assertEquals(description, text(tile.attr("description")))
     }
 
+    @Test fun tileAndThemedIconUseOnlyTheSameSevenTransparentBackgroundStrokes() {
+        assertEquals("@drawable/ic_collect", component("service", "CollectTile").attr("icon"))
+        val adaptive = xml(File(main, "res/mipmap-anydpi-v26/ic_launcher.xml"))
+        assertEquals("@drawable/ic_collect_monochrome", adaptive.children("monochrome").single().attr("drawable"))
+        fun strokes(name: String): List<String> {
+            val icon = xml(File(main, "res/drawable/$name.xml"))
+            assertEquals("vector", icon.tagName)
+            val paths = icon.children("path")
+            assertEquals(7, paths.size)
+            assertTrue(paths.all { it.attr("fillColor") == "#FFFFFFFF" })
+            return paths.map { it.attr("pathData") }
+        }
+        assertEquals(strokes("ic_collect"), strokes("ic_collect_monochrome"))
+    }
+
     @Test fun launcherShortcutCapturesTheClipboardUnderTheSameName() {
         val launcher = component("activity", "MainActivity")
         val meta = launcher.children("meta-data").single { it.attr("name") == "android.app.shortcuts" }
@@ -59,17 +75,7 @@ class ManifestTest {
         val shortcut = shortcuts.children("shortcut").single()
         assertEquals(title, text(shortcut.attr("shortcutShortLabel")))
         assertEquals(title, text(shortcut.attr("shortcutLongLabel")))
-        // Launchers draw shortcut icons as they are: the white tile glyph would vanish.
-        // Brand mark in the app icon's red and ink, on an adaptive canvas from API 26.
-        assertEquals("@drawable/ic_shortcut_capture", shortcut.attr("icon"))
-        val adaptive = xml(File(main, "res/drawable-anydpi-v26/ic_shortcut_capture.xml"))
-        assertEquals("adaptive-icon", adaptive.tagName)
-        val mark = adaptive.children("foreground").single().attr("drawable")
-        for (file in listOf(File(main, "res/drawable/" + mark.removePrefix("@drawable/") + ".xml"),
-                File(main, "res/drawable/ic_shortcut_capture.xml"))) {
-            val fills = xml(file).children("path").map { it.attr("fillColor").uppercase() }.toSet()
-            assertEquals(file.path, setOf("#FFFF382A", "#FF232429"), fills)
-        }
+        assertEquals(appIcon, shortcut.attr("icon"))
         val intent = shortcut.children("intent").single()
         assertEquals("com.inspirationinbox.inspiration_next", intent.attr("targetPackage"))
         assertEquals("com.inspirationinbox.inspiration_next.CollectActivity", intent.attr("targetClass"))
@@ -83,6 +89,7 @@ class ManifestTest {
             }
         }
         val share = entries.single()
+        assertEquals(appIcon, share.attr("icon"))
         assertEquals(title, text(share.attr("label")))
         assertEquals(".CollectActivity", share.attr("targetActivity"))
         assertEquals("true", share.attr("exported"))
@@ -99,6 +106,7 @@ class ManifestTest {
     }
 
     @Test fun launcherIconIsTheRedArtworkOnTheAdaptiveCanvas() {
+        assertEquals("@mipmap/ic_launcher", appIcon)
         val adaptive = xml(File(main, "res/mipmap-anydpi-v26/ic_launcher.xml"))
         assertEquals("@color/ic_launcher_background", adaptive.children("background").single().attr("drawable"))
         assertEquals("@mipmap/ic_launcher_foreground", adaptive.children("foreground").single().attr("drawable"))
@@ -108,16 +116,19 @@ class ManifestTest {
 
         // The first red bar sits at (290, 510) of 1024 in the artwork; tool/android/icons.py
         // centres the artwork on a 1413 px canvas for the adaptive foreground.
-        fun isRed(file: File, x: Double, y: Double) {
+        fun checkArtwork(file: File, canvas: Int = 1024, inset: Int = 0) {
             val image = Rgba.read(file)
-            val (r, g, b) = image.pixel((x * image.width).toInt(), (y * image.height).toInt())
-            assertTrue("${file.path} at ($x, $y) is rgb($r, $g, $b)", r > 200 && r - b > 120 && r - g > 100)
+            fun sample(x: Int, y: Int) = image.pixel((x + inset) * image.width / canvas, (y + inset) * image.height / canvas)
+            val (r, g, b) = sample(290, 510)
+            assertTrue("${file.path} red waveform", r > 200 && r - b > 120 && r - g > 100)
+            assertTrue("${file.path} ink", sample(638, 510).toList().all { it < 70 })
+            assertTrue("${file.path} white background", sample(511, 148).toList().all { it > 240 })
         }
-        isRed(File("../../assets/icon.png"), 290.0 / 1024, 510.0 / 1024)
+        checkArtwork(File("../../assets/icon.png"))
         for (density in listOf("mdpi", "hdpi", "xhdpi", "xxhdpi", "xxxhdpi")) {
             val folder = File(main, "res/mipmap-$density")
-            isRed(File(folder, "ic_launcher.png"), 290.0 / 1024, 510.0 / 1024)
-            isRed(File(folder, "ic_launcher_foreground.png"), (194 + 290.0) / 1413, (194 + 510.0) / 1413)
+            checkArtwork(File(folder, "ic_launcher.png"))
+            checkArtwork(File(folder, "ic_launcher_foreground.png"), canvas = 1413, inset = 194)
         }
     }
 }

@@ -184,6 +184,17 @@ void main() {
       'ios/InspirationControl/Control.swift',
     ).readAsStringSync();
     expect(control, contains('systemImage: "wand.and.stars"'));
+    final actions = File(
+      'ios/Runner/SyncPendingIntent.swift',
+    ).readAsStringSync();
+    expect(actions, contains('systemImageName: "wand.and.stars"'));
+    const assets = 'ios/Runner/Assets.xcassets';
+    expect(
+      File('$assets/CaptureMark.imageset/CaptureMark.png').readAsBytesSync(),
+      File(
+        '$assets/AppIcon.appiconset/Icon-App-60x60@3x.png',
+      ).readAsBytesSync(),
+    );
   });
 
   test('iOS AppIcon 尺寸齐全且由源图生成', () async {

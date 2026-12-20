@@ -10,7 +10,7 @@
     <key>CFBundleDisplayName</key><string>灵感库·预览版</string>
     <key>CFBundleIconFile</key><string>AppIcon.icns</string>
     <key>CFBundleShortVersionString</key><string>0.4.6</string>
-    <key>CFBundleVersion</key><string>13</string>
+    <key>CFBundleVersion</key><string>14</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>

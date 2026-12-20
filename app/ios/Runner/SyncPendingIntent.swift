@@ -120,7 +120,9 @@ struct InspirationShortcuts: AppShortcutsProvider {
                 "收藏到\(.applicationName)",
             ],
             shortTitle: "灵感库",
-            systemImageName: "tray.and.arrow.down"
+            // This symbol belongs to the selectable App Shortcut. The signed
+            // two-step shortcut keeps the application icon for its progress UI.
+            systemImageName: "wand.and.stars"
         )
     }
 }

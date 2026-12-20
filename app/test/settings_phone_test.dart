@@ -39,6 +39,7 @@ Future<List<MethodCall>> _open(
   TargetPlatform platform = TargetPlatform.iOS,
   double textScale = 1,
   Completer<Uint8List>? shortcut,
+  String Function()? alertStatus,
 }) async {
   debugDefaultTargetPlatformOverride = platform;
   tester.view.devicePixelRatio = 1;
@@ -46,6 +47,7 @@ Future<List<MethodCall>> _open(
   tester.platformDispatcher.textScaleFactorTestValue = textScale;
   final calls = <MethodCall>[];
   var sound = true;
+  var authorized = false;
   final messenger = tester.binding.defaultBinaryMessenger;
   messenger.setMockMethodCallHandler(native, (call) async {
     calls.add(call);
@@ -54,7 +56,10 @@ Future<List<MethodCall>> _open(
         return 'opened';
       case 'exportCaptureShortcut':
         return 'export';
+      case 'captureFailureAlertStatus':
+        return alertStatus?.call() ?? (authorized ? 'ready' : 'request');
       case 'enableCaptureFailureAlerts':
+        authorized = true;
         return true;
       case 'captureSoundEnabled':
         return sound;
@@ -248,6 +253,28 @@ void main() {
     );
     expect(find.textContaining('已允许灵感库'), findsOneWidget);
   });
+  testWidgets('横幅关闭时不声称已开启，返回后重新读取权限且不会要求重新授权', (tester) async {
+    var status = 'settings';
+    final calls = await _open(tester, alertStatus: () => status);
+    await tester.tap(_row('从控制中心收藏'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('魔法棒'), findsOneWidget);
+    final open = find.text('前往通知设置');
+    await tester.ensureVisible(open);
+    await tester.tap(open);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已允许灵感库'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    status = 'ready';
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.textContaining('已允许灵感库'), findsOneWidget);
+    expect(open, findsNothing);
+    expect(
+      calls.where((c) => c.method == 'enableCaptureFailureAlerts'),
+      hasLength(1),
+    );
+  });
   testWidgets('后台收藏只请求一次系统导入，不运行指令或虚报安装成功，可导出备用文件', (tester) async {
     final ready = Completer<Uint8List>();
     final calls = await _open(tester, shortcut: ready);
@@ -262,6 +289,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls.map((c) => c.method), [
       'captureSoundEnabled',
+      'captureFailureAlertStatus',
       'openCaptureShortcut',
     ]);
     expect(calls.last.arguments, bytes);
@@ -287,7 +315,10 @@ void main() {
     await tester.pumpAndSettle();
     ready.complete(Uint8List(64));
     await tester.pumpAndSettle();
-    expect(calls.map((c) => c.method), ['captureSoundEnabled']);
+    expect(calls.map((c) => c.method), [
+      'captureSoundEnabled',
+      'captureFailureAlertStatus',
+    ]);
   });
   testWidgets('提示音开关接原生通道', (tester) async {
     final calls = await _open(tester, platform: TargetPlatform.android);

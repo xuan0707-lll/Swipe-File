@@ -4,7 +4,7 @@
     <shortcut
         android:shortcutId="capture"
         android:enabled="true"
-        android:icon="@drawable/ic_shortcut_capture"
+        android:icon="@mipmap/ic_launcher"
         android:shortcutShortLabel="@string/capture_title"
         android:shortcutLongLabel="@string/capture_title">
         <intent

@@ -2,6 +2,12 @@
 
 [图文使用教程](docs/使用说明.md) · [安装与配对](INSTALL.md) · [浏览器扩展](browser/README.md)
 
+## 0.4.6 构建 14（尚未发布）
+
+iPhone 版在“从控制中心收藏”中显示保存失败通知的授权状态。已允许横幅时，灵感库会用应用图标提示保存失败的原因。后台收藏仍由“快捷指令”执行，运行图标由 iOS 管理。控制中心的原生控件和系统提供的“灵感库”动作使用魔法棒符号。
+
+Android 版的长按快捷方式与桌面和分享面板使用同一应用图标。快捷设置按钮沿用系统着色的单色声波图形。
+
 ## 0.4.6 公开预览版 · 构建 13
 
 [下载安装包](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)　·　[安装与更新](INSTALL.md)　·　[下载离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Guide-0.4.6.html)

@@ -1,5 +1,7 @@
 import AppIntents
 import Foundation
+import InspirationCapture
+import UserNotifications
 import XCTest
 @testable import Runner
 
@@ -78,16 +80,34 @@ final class RunnerTests: XCTestCase {
         ).filter { $0.pathExtension == "json" }
     }
 
+    @MainActor
+    func testOnlyEnabledBannersSelectTheAppNotification() {
+        typealias Alerts = CaptureFeedback.FailureAlerts
+        XCTAssertEqual(Alerts(authorization: .notDetermined, alerts: .disabled, style: .none), .request)
+        XCTAssertEqual(Alerts(authorization: .denied, alerts: .disabled, style: .none), .settings)
+        XCTAssertEqual(Alerts(authorization: .authorized, alerts: .enabled, style: .none), .settings)
+        XCTAssertEqual(Alerts(authorization: .authorized, alerts: .disabled, style: .banner), .settings)
+        XCTAssertEqual(Alerts(authorization: .authorized, alerts: .enabled, style: .banner), .ready)
+        XCTAssertEqual(Alerts(authorization: .authorized, alerts: .enabled, style: .alert), .ready)
+    }
+
     func testMissingOrInvalidClipboardFailsTheShortcut() async throws {
         XCTAssertFalse(SaveAndSendInspirationIntent.openAppWhenRun)
         for text in [nil, "", "   \n", "未复制链接"] as [String?] {
-            let action = SaveAndSendInspirationIntent()
-            action.text = text
             do {
-                _ = try await action.perform()
-                XCTFail("A failed capture must not complete the shortcut successfully.")
-            } catch {
+                _ = try await SaveAndSendInspirationIntent.save(text: text)
+                XCTFail("A failed capture must not complete successfully.")
+            } catch let error as CaptureError {
                 XCTAssertTrue(error.localizedDescription.contains("复制"))
+                // Exercise both routes without sending notifications to a tester.
+                do {
+                    try await CaptureFailure.dispatch(error) { _ in true }
+                } catch is CancellationError {}
+                do {
+                    try await CaptureFailure.dispatch(error) { _ in false }
+                } catch let reported as CaptureError {
+                    XCTAssertEqual(reported.localizedDescription, error.localizedDescription)
+                }
             }
         }
     }
