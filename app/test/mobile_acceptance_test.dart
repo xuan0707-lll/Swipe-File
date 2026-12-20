@@ -218,10 +218,11 @@ void main() {
       expect(find.text('稍后提醒'), findsOneWidget);
       await _snapshot(t, '$name-auto');
       await tap('稍后提醒');
-      await launch();
-      expect(find.text('发现新版本'), findsNothing);
       expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
       await _snapshot(t, '$name-later');
+      await launch();
+      expect(find.text('发现新版本'), findsOneWidget, reason: '未更新前每次重开应用继续提醒');
+      await tap('稍后提醒');
       service.offline = true;
       now = now.add(const Duration(minutes: 10));
       await launch();
@@ -433,10 +434,10 @@ void _installedReleaseTests() {
       expect(find.text('灵感库 $appVersion'), findsOneWidget);
       expect(find.text('新增功能'), findsOneWidget);
       expect(find.text('问题修复'), findsOneWidget);
-      expect(find.textContaining('第 1 张'), findsOneWidget);
+      expect(find.textContaining('Swipe-File'), findsOneWidget);
       expect(find.text('发现新版本'), findsNothing);
       expect(
-        find.textContaining('快捷指令'),
+        find.textContaining('去电脑更新'),
         platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
       );
       expect(db.setting('update.seenVersion'), isNot(appVersion));

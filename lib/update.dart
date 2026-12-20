@@ -9,7 +9,7 @@ import 'dart:io';
 import 'package:crypto/crypto.dart';
 
 /// Shared by the project link and release checker. Public downloads require a public release.
-const updateRepository = 'xuan0707-lll/inspiration-next';
+const updateRepository = 'xuan0707-lll/Swipe-File';
 
 Uri latestManifestUri([String repository = updateRepository]) =>
     Uri.https('github.com', '/$repository/releases/latest/download/latest.json');
@@ -214,17 +214,10 @@ class UpdateChecker {
         : null;
   }
 
-  /// Phone checks are driven by opening the app. An older "no update" or
-  /// failed check must not hide a release published later that day.
-  /// Desktops keep their existing 24-hour schedule.
+  /// Check for a newer release whenever the app opens or returns to the
+  /// foreground so an update published later the same day is never hidden
+  /// by an earlier "up to date" or failed check (on desktop or mobile).
   Future<UpdateOffer?> checkAutomatically() async {
-    final state = _load();
-    final last = DateTime.tryParse('${state['checked']}');
-    final now = clock();
-    final phone = platform == 'android' || platform == 'ios';
-    if (!phone && last != null && !last.isAfter(now) && now.difference(last) < interval) {
-      return _newerOffer(state);
-    }
     try {
       return await check();
     } on UpdateException {
@@ -326,53 +319,71 @@ class UpdateChecker {
     if (FileSystemEntity.isLinkSync(part.path)) {
       throw const UpdateException('下载目录不可用，请检查本机存储后重试。');
     }
-    final client = _client();
     IOSink? sink;
+    const maxAttempts = 3;
     try {
-      final response = await _request(client, offer.download!);
-      if (response.statusCode != 200) {
-        await response.drain<void>();
-        throw UpdateException('下载服务器返回 ${response.statusCode}，请稍后重试。', canUseBrowser:true);
+      for (var attempt = 1; attempt <= maxAttempts; attempt++) {
+        final client = _client();
+        try {
+          final response = await _request(client, offer.download!);
+          if (response.statusCode != 200) {
+            await response.drain<void>();
+            throw UpdateException('下载服务器返回 ${response.statusCode}，请稍后重试。', canUseBrowser: true);
+          }
+          final total = response.contentLength >= 0 ? response.contentLength : offer.downloadBytes;
+          final output = AccumulatorSink<Digest>();
+          final hasher = sha256.startChunkedConversion(output);
+          sink = part.openWrite();
+          var received = 0;
+          await for (final chunk in response.timeout(const Duration(seconds: 60))) {
+            if (cancel?.cancelled == true) throw const UpdateException('已取消下载。');
+            hasher.add(chunk);
+            sink.add(chunk);
+            received += chunk.length;
+            onProgress?.call(received, total);
+            if (cancel?.cancelled == true) throw const UpdateException('已取消下载。');
+          }
+          hasher.close();
+          await sink.flush();
+          await sink.close();
+          sink = null;
+          if (output.events.single.toString() != offer.sha256) {
+            throw const UpdateException('下载的文件未通过校验，未安装。');
+          }
+          if (target.existsSync()) target.deleteSync();
+          return part.renameSync(target.path);
+        } on UpdateException {
+          rethrow;
+        } on FileSystemException {
+          throw const UpdateException('安装包写入失败，请检查设备的可用空间后重试。');
+        } on TimeoutException {
+          if (attempt == maxAttempts || cancel?.cancelled == true) {
+            throw const UpdateException('下载超时，请切换网络或使用浏览器下载。', canUseBrowser: true);
+          }
+        } on IOException {
+          if (attempt == maxAttempts || cancel?.cancelled == true) {
+            throw const UpdateException('未能完整下载安装包，请检查网络或使用浏览器下载。', canUseBrowser: true);
+          }
+        } finally {
+          client.close(force: true);
+          try {
+            await sink?.close();
+          } on FileSystemException {
+            // Preserve the original failure.
+          }
+          sink = null;
+        }
+        try {
+          if (part.existsSync()) part.deleteSync();
+        } on FileSystemException {}
+        await Future<void>.delayed(Duration(milliseconds: 500 * attempt));
       }
-      final total = response.contentLength >= 0 ? response.contentLength : offer.downloadBytes;
-      final output = AccumulatorSink<Digest>();
-      final hasher = sha256.startChunkedConversion(output);
-      sink = part.openWrite();
-      var received = 0;
-      await for (final chunk in response.timeout(const Duration(seconds: 60))) {
-        if (cancel?.cancelled == true) throw const UpdateException('已取消下载。');
-        hasher.add(chunk);
-        sink.add(chunk);
-        received += chunk.length;
-        onProgress?.call(received, total);
-        if (cancel?.cancelled == true) throw const UpdateException('已取消下载。');
-      }
-      hasher.close();
-      await sink.flush();
-      await sink.close();
-      sink = null;
-      if (output.events.single.toString() != offer.sha256) {
-        throw const UpdateException('下载的文件未通过校验，未安装。');
-      }
-      if (target.existsSync()) target.deleteSync();
-      return part.renameSync(target.path);
+      throw const UpdateException('下载失败，请稍后再试或使用浏览器下载。', canUseBrowser: true);
     } on UpdateException {
       rethrow;
-    } on FileSystemException {
-      throw const UpdateException('安装包写入失败，请检查设备的可用空间后重试。');
-    } on TimeoutException {
-      throw const UpdateException('下载超时，请切换网络后重试。', canUseBrowser: true);
-    } on IOException {
-      throw const UpdateException('未能完整下载安装包，请检查网络后重试。', canUseBrowser: true);
     } catch (_) {
-      throw const UpdateException('下载失败，请稍后再试。', canUseBrowser: true);
+      throw const UpdateException('下载失败，请稍后再试或使用浏览器下载。', canUseBrowser: true);
     } finally {
-      client.close(force: true);
-      try {
-        await sink?.close();
-      } on FileSystemException {
-        // Preserve the original failure.
-      }
       try {
         if (part.existsSync()) part.deleteSync();
       } on FileSystemException {

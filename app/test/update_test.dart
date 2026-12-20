@@ -351,7 +351,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('有新版本 0.5.0'), findsOneWidget);
     expect(find.text('立即更新'), findsNothing);
-    await tester.tap(find.text('查看更新方法'));
+    await tester.tap(find.text('去电脑更新（查看步骤）'));
+    await tester.pumpAndSettle();
+    expect(find.text('更新 iPhone 上的灵感库'), findsOneWidget);
+    await tester.tap(find.text('查看发布说明').last);
     await tester.pumpAndSettle();
     final openUrl = calls.where((c) => c.method == 'openUrl').toList();
     expect(openUrl.single.arguments, offer().page.toString());
@@ -481,7 +484,7 @@ echo $$ > "$folder/ready"
     expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
     await model.updates.autoCheck();
     await tester.pumpAndSettle();
-    expect(find.text('发现新版本'), findsNothing);
+    expect(find.text('发现新版本'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -561,7 +564,7 @@ echo $$ > "$folder/ready"
     addTearDown(reopened.dispose);
     await tester.pumpWidget(InboxApp(model: reopened));
     await tester.pumpAndSettle();
-    expect(find.text('发现新版本'), findsNothing);
+    expect(find.text('发现新版本'), findsOneWidget);
     expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });

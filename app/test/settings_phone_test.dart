@@ -133,7 +133,7 @@ void main() {
         '我萱布': 'https://github.com/xuan0707-lll',
         '全部仓库': 'https://github.com/xuan0707-lll?tab=repositories',
         '用户反馈':
-            'https://github.com/xuan0707-lll/inspiration-next/issues/new?template=feedback.yml&version=$appVersion&platform=$os',
+            'https://github.com/xuan0707-lll/Swipe-File/issues/new?template=feedback.yml&version=$appVersion&platform=$os',
       };
       expect(find.text('Swipe File'), findsOneWidget);
       for (final item in urls.entries) {

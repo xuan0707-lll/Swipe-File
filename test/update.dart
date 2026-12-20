@@ -108,7 +108,7 @@ Future<void> main() async {
 
   try {
     check(latestManifestUri().toString() ==
-        'https://github.com/xuan0707-lll/inspiration-next/releases/latest/download/latest.json',
+        'https://github.com/xuan0707-lll/Swipe-File/releases/latest/download/latest.json',
         '直接读取最新版清单');
     check(latestManifestUri('OWNER/REPO').host == 'github.com', '版本检查不依赖 GitHub API');
 
@@ -212,30 +212,27 @@ Future<void> main() async {
       now = saved;
     }
 
-    // Automatic checks: at most once per 24 hours, silent on failure.
-    // Start from a fresh install: manual checks above also recorded a time.
+    // Automatic checks always query on launch/foreground (no 24h suppression),
+    // silent on failure. Start from a fresh install.
     Directory(p.join(root.path, 'state')).deleteSync(recursive: true);
     hits.clear();
     final auto = checker('windows');
     check((await auto.checkAutomatically())?.version == '0.3.0', '自动检查发现新版本');
     final requests = hits.length;
-    now = now.add(const Duration(hours: 23));
+    now = now.add(const Duration(minutes: 10));
     final again = await auto.checkAutomatically();
-    check(hits.length == requests && again?.version == '0.3.0',
-        '24 小时内不重复请求，沿用上次结果');
-    now = now.add(const Duration(hours: 2));
+    check(hits.length > requests && again?.version == '0.3.0',
+        '桌面端重新检查，不受 24 小时缓存限制');
+    final beforeOffline = hits.length;
     serverDown = true;
-    check(await auto.checkAutomatically() == null && hits.length > requests,
-        '满 24 小时再次检查；离线或失败时静默');
-    final failedAt = hits.length;
-    now = now.add(const Duration(hours: 1));
-    await auto.checkAutomatically();
-    check(hits.length == failedAt, '失败也计入节流，不连续请求');
+    check(await auto.checkAutomatically() == null && hits.length > beforeOffline,
+        '离线或失败时静默');
+    check(auto.savedOffer?.version == '0.3.0', '离线时保留已发现的新版供小红点提示');
     check(await fails(auto.check(), '检查更新'), '手动检查失败时给出说明');
     serverDown = false;
-    check(await auto.check() != null, '手动检查不受节流限制');
+    check(await auto.check() != null, '手动检查可用');
     final beforeRollback = hits.length;
-    now = now.subtract(const Duration(days:2));
+    now = now.subtract(const Duration(days: 2));
     await auto.checkAutomatically();
     check(hits.length > beforeRollback, '系统时间回拨时重新检查更新');
     UpdateChecker redirected(String path) => UpdateChecker(

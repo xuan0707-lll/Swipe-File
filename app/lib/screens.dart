@@ -1165,12 +1165,17 @@ class _LibraryScreenState extends State<LibraryScreen>
                       style: _type(12, color: _slate),
                     ),
                   ),
-                  _button(
-                    CupertinoIcons.gear,
-                    '设置',
-                    () => model.settings(context),
-                    size: 18,
-                    tool: true,
+                  Badge(
+                    isLabelVisible: model.updates.offer != null,
+                    smallSize: 7,
+                    offset: const Offset(-6, 6),
+                    child: _button(
+                      CupertinoIcons.gear,
+                      '设置',
+                      () => model.settings(context),
+                      size: 18,
+                      tool: true,
+                    ),
                   ),
                 ],
               ),

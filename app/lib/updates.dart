@@ -1,7 +1,7 @@
 part of 'controller.dart';
 
 /// Keep in step with `version:` in pubspec.yaml (checked by update_test).
-const appVersion = '0.4.11';
+const appVersion = '0.4.12';
 
 /// The helper only retires the previous bundle after this exact process
 /// opens the library and renders its first frame.
@@ -135,7 +135,7 @@ class AppUpdates {
   }
 
   void returnedToForeground() {
-    if (_started && !_m._closed && !_m.library.desktop && !_pending) {
+    if (_started && !_m._closed && !_pending) {
       unawaited(autoCheck());
     }
   }
@@ -150,25 +150,6 @@ class AppUpdates {
       !downloading &&
       ((_started && _notesPending) || (_pending && _canNotify && !checking));
 
-  // Remember presentation across restarts, even if another build arrives today.
-  bool _recentlyShown() {
-    final stamp = _m.library.setting('update.lastPrompt');
-    final then = DateTime.tryParse(stamp ?? '');
-    final now = checker!.clock();
-    if (then == null || then.isAfter(now)) return false;
-    if (!_m.library.desktop) {
-      return DateUtils.isSameDay(then.toLocal(), now.toLocal());
-    }
-    return now.difference(then) < UpdateChecker.interval;
-  }
-
-  void _remember() {
-    _m.library.setSetting(
-      'update.lastPrompt',
-      checker!.clock().toUtc().toIso8601String(),
-    );
-  }
-
   Future<void> autoCheck() async {
     final c = checker;
     if (c == null || checking || downloading || _showing) return;
@@ -179,12 +160,12 @@ class AppUpdates {
       final showingNotes = _notesPending;
       final found = await c.checkAutomatically();
       if (!_m._closed) {
-        // A failed check keeps the last known badge. Only a fresh response
-        // may interrupt the main screen with a phone update prompt.
-        offer = found ?? (_m.library.desktop ? null : c.savedOffer);
+        // Keep the last known offer so red dots stay visible even when offline
+        // or after the user tapped "稍后提醒". Re-prompt on every new launch /
+        // foreground return while an update is still available.
+        offer = found ?? c.savedOffer;
         upToDate = false;
-        _pending =
-            !showingNotes && found != null && _canNotify && !_recentlyShown();
+        _pending = !showingNotes && found != null && _canNotify;
       }
     } on UpdateException {
       // A background check must not interrupt work when offline.
@@ -226,28 +207,37 @@ class AppUpdates {
         builder: (_) => _UpdatePrompt(this, item),
       );
       if (showInstructions == true && context.mounted && !_m._closed) {
-        await showDialog<void>(
-          context: context,
-          builder: (ctx) => AlertDialog(
-            scrollable: true,
-            title: const Text('更新 iPhone 上的灵感库'),
-            content: Text(
-              '请先把原电脑上的灵感库更新到 ${item.version}，再到电脑的“设置 → 设备连接”打开 iPhone 续签管理，沿用原账户点“手动续签”。请保留手机上的旧版和文案。',
-            ),
-            actions: [
-              TextButton(onPressed: openNotes, child: const Text('查看更新说明')),
-              FilledButton(
-                onPressed: () => Navigator.pop(ctx),
-                child: const Text('知道了'),
-              ),
-            ],
-          ),
-        );
+        await showIosUpdateGuide(context);
       }
     } finally {
       _showing = false;
-      if (!_m._closed) _remember();
+      _m._notify();
     }
+  }
+
+  Future<void> showIosUpdateGuide(BuildContext context) async {
+    final item = offer;
+    if (item == null || !context.mounted || _m._closed) return;
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        scrollable: true,
+        title: const Text('更新 iPhone 上的灵感库'),
+        content: Text(
+          'iPhone 版采用个人签名安装，无法在手机上直接覆盖安装。请按以下两步操作：\n\n'
+          '1. 先把已配对电脑上的灵感库更新到 ${item.version}。\n'
+          '2. 在电脑上打开“设置 → 设备连接 → 管理 iPhone 续签”，沿用原 Apple 账户点击“手动续签”，即可覆盖更新到新版。\n\n'
+          '原有文案、文件夹和配对信息都会完整保留。',
+        ),
+        actions: [
+          TextButton(onPressed: openNotes, child: const Text('查看发布说明')),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx),
+            child: const Text('知道了'),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> checkNow() async {
@@ -261,7 +251,6 @@ class AppUpdates {
     _m._notify();
     try {
       offer = await c.check();
-      if (!_m._closed && _m.library.desktop && offer != null) _remember();
       upToDate = offer == null;
     } on UpdateException catch (e) {
       message = e.message;

@@ -354,15 +354,28 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
                             horizontal: 12,
                             vertical: 8,
                           ),
-                          child: Text(
-                            name,
-                            style: TextStyle(
-                              fontSize: 13,
-                              color: _settingsInk,
-                              fontWeight: name == page
-                                  ? FontWeight.w600
-                                  : FontWeight.w400,
-                            ),
+                          child: Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  name,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: _settingsInk,
+                                    fontWeight: name == page
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
+                                ),
+                              ),
+                              if (name == '关于')
+                                ListenableBuilder(
+                                  listenable: m,
+                                  builder: (_, _) => m.updates.offer != null
+                                      ? const Badge(smallSize: 7)
+                                      : const SizedBox.shrink(),
+                                ),
+                            ],
                           ),
                         ),
                       ),

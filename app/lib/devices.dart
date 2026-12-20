@@ -860,6 +860,12 @@ class _SettingsState extends State<_Settings> {
           CupertinoIcons.arrow_down_circle,
           '软件更新',
           secondary: appVersion,
+          trailing: m.updates.offer != null
+              ? const Padding(
+                  padding: EdgeInsets.only(right: 4),
+                  child: Badge(smallSize: 7),
+                )
+              : null,
           onTap: () => _open('软件更新'),
         ),
         _row(CupertinoIcons.book, '使用引导', onTap: () => m.tour(context)),
@@ -1221,8 +1227,13 @@ class _UpdateSection extends StatelessWidget {
             TextButton(onPressed: u.cancel, child: const Text('取消')),
           ] else if (u.canInstall)
             FilledButton(onPressed: u.install, child: const Text('立即更新'))
-          else
-            TextButton(onPressed: u.openNotes, child: const Text('查看更新方法')),
+          else ...[
+            FilledButton(
+              onPressed: () => u.showIosUpdateGuide(context),
+              child: const Text('去电脑更新（查看步骤）'),
+            ),
+            TextButton(onPressed: u.openNotes, child: const Text('查看发布说明')),
+          ],
         ] else if (u.upToDate)
           const Text('已是最新版本'),
         if (u.message.isNotEmpty) Text(u.message),
@@ -1234,7 +1245,12 @@ class _UpdateSection extends StatelessWidget {
         if (u.checker != null)
           TextButton(
             onPressed: u.checking || u.downloading ? null : u.checkNow,
-            child: Text(u.checking ? '正在检查…' : '检查更新'),
+            child: Badge(
+              isLabelVisible: offer != null && !u.checking,
+              smallSize: 7,
+              offset: const Offset(6, -2),
+              child: Text(u.checking ? '正在检查…' : '检查更新'),
+            ),
           ),
       ],
     );

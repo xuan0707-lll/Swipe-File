@@ -2,240 +2,437 @@
 
 **简体中文** · [English](README.en.md) · [Deutsch](README.de.md)
 
-[**下载 Apple 芯片 Mac 版 ZIP**](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Mac-arm64-0.4.11.zip) · [**下载 Windows x64 版 ZIP**](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Windows-x64-0.4.11.zip) · [**下载 Android 版 APK**](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.11/SwipeFile-Android-0.4.11.apk) · [**iPhone 安装与使用**](#iphone-安装与使用)
+[**下载 Apple 芯片 Mac 版 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.12/SwipeFile-Mac-arm64-0.4.12.zip) · [**下载 Windows x64 版 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.12/SwipeFile-Windows-x64-0.4.12.zip) · [**下载 Android 版 APK**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.12/SwipeFile-Android-0.4.12.apk) · [**iPhone 安装与使用**](#iphone-安装与使用)
 
-灵感库（Swipe File）是一款在本地运行的跨平台视频文案提取与管理软件，支持抖音、小红书和哔哩哔哩的视频及图文作品。复制作品链接并提交至待处理队列后，电脑端会自动提取平台发布信息并优先读取可用字幕，在没有字幕时调用本地语音模型将视频语音转写为文字，图文作品则按图片顺序执行本地文字识别。生成的原文、内容概要、结构大纲以及按需生成的画面描述均以标准 Markdown 文件保存在本地设备中，支持全文检索、在线编辑以及手机与电脑之间的局域网加密同步。
+灵感库是一款自动提取抖音、小红书和哔哩哔哩视频文案与图文文字，并保存到本地文案库的跨平台工具。复制作品链接或通过浏览器快捷键提交后，电脑端会优先读取可用字幕，没有字幕时在本地将语音转写为文字，图文作品则按图片顺序识别文字。所有文案、概要、大纲和按需生成的画面描述均以标准 Markdown 保存于本地设备中，支持全文检索、直接编辑以及手机与电脑之间的局域网加密同步。
 
-[自动提取文案与识别](#功能一自动提取视频文案与图文识别) · [整理、编辑与画面识别](#功能二本地整理编辑与画面识别) · [电脑端安装与设置](#电脑端安装与设置) · [Android 教程](#android-安装与使用) · [iPhone 教程](#iphone-安装与使用) · [浏览器扩展](#chrome-浏览器扩展与历史列表批量导入) · [本地存储](#本地保存路径与连接其他-ai-工具) · [用户反馈](#用户反馈与版本更新)
+> **为什么采用本地安装与开源方式**：由于灵感库涉及读取并转写第三方平台公开作品的文案，这类完整能力无法通过正规应用商店（如 App Store）或常规审核渠道上架后继续提供。为了让每一位创作者都能直接用上全部功能、而不受平台权限限制，开发者决定开源并在本地运行，不设云端账号、不收集个人文案，也不会上传你的配对信息。
 
-**[Mac v0.4.11](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.11)** · 适用于 Apple 芯片 Mac，要求 macOS 13 及以上版本。默认剪贴板提交快捷键为 **Control + Option + V**。
+[功能一：自动提取视频文案](#功能一自动提取视频文案) · [功能二：生成概要、大纲与画面识别](#功能二生成概要大纲与画面识别) · [功能三：Chrome 浏览器扩展](#功能三chrome-浏览器扩展) · [功能四：历史列表批量导入](#功能四历史列表批量导入)
 
-**[Windows v0.4.11](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.11)** · 适用于 Windows 10/11 x64，完整解压后运行 `inspiration_next.exe`。默认剪贴板提交快捷键为 **Ctrl + Alt + Space**。
+[电脑端安装与设置](#电脑端安装与设置) · [Android 安装与使用](#android-安装与使用) · [iPhone 安装与使用](#iphone-安装与使用) · [界面导览](#界面导览) · [本地保存与 AI 工具](#本地保存路径与连接其他-ai-工具) · [更新记录](#更新记录)
 
-**[Android v0.4.11](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.11)** · 直接下载 APK 安装，与电脑配对后可在其他应用内通过下拉快捷按钮或系统分享提交链接，并在应用内接收后续版本更新提醒。
+---
 
-**v0.4.11 新增应用内“用户反馈”入口**，可在电脑端或手机端的“设置 → 关于 → 用户反馈”直接跳转提交问题，同时修复了 Windows 局域网网卡排序、中文用户名下的本地模型路径、更新器文件占用回滚以及部分作品标题误识别为“第 1 张”的问题。点击上方版本号可查看各安装包的 SHA-256 校验值。
+## 功能一：自动提取视频文案
 
-<p align="center">
-  <a href="docs/images/mac-library.png"><img src="docs/images/mac-library.png" width="900" alt="灵感库 Mac 桌面端三栏主界面，左侧为分类导航，中间为文案列表，右侧展示作品信息与转写正文"></a>
-</p>
+### 1. 在抖音、小红书或哔哩哔哩复制作品链接
 
-## 功能一：自动提取视频文案与图文识别
-
-复制抖音、小红书或哔哩哔哩的作品分享链接后，通过电脑全局快捷键、手机快捷入口或手动粘贴即可把任务提交到电脑端“待处理”队列。电脑端会优先读取视频自带的可用字幕，没有字幕时调用本地语音识别模型完成转写；对于小红书图文作品，软件会按图片顺序执行本地文字识别并将结果整理为连续正文。
+刷到需要提取文案的作品时，点击右侧的“分享”按钮，在分享面板中选择“复制链接”。
 
 <p align="center">
-  <a href="docs/images/mac-reading.png"><img src="docs/images/mac-reading.png" width="880" alt="在全部文案列表中点击作品后，右侧展示原视频封面、作者、来源链接及转写正文"></a>
+  <a href="docs/images/step-phone-copy.png"><img src="docs/images/step-phone-copy.png" width="460" alt="手机视频页面点击分享并选择复制链接的操作示意"></a>
 </p>
 
-每条处理完成的作品都会保留原作封面、发布标题、作者名称、来源平台图标以及可点击的原作品链接。平台图标统一显示在作者名前方，不占用标题长度。转写正文下方会依据原文生成内容概要和结构大纲，方便写稿或复盘时快速定位段落，同时避免逐句照搬正文。
+### 2. 提交到电脑端待处理队列
+
+在电脑端点击文案列表右上角的纸笔图标，选择“收藏链接”，粘贴刚才复制的整段分享内容后点击确认即可开始处理，无需填写标题，备注也可以留空。
 
 <p align="center">
-  <a href="docs/images/mac-transcript.png"><img src="docs/images/mac-transcript.png" width="760" alt="视频转写正文与依据正文自动生成的内容概要及结构大纲"></a>
+  <a href="docs/images/mac-startpaste.png"><img src="docs/images/mac-startpaste.png" width="840" alt="在电脑端粘贴作品分享链接并提交至待处理队列"></a>
 </p>
 
-如果电脑当前处于关机、休眠或断开状态，手机端会把待处理的作品链接先行保存在本机队列中，待电脑恢复运行且双方重新回到同一局域网后自动补传并按顺序处理。
+### 3. 查看排队与处理进度
 
-## 功能二：本地整理、编辑与画面识别
-
-打开任意一篇文案后，点击标题、备注或正文即可直接修改并自动保存，也支持在正文中插入本地图片、使用顶部全文搜索定位某一句台词，或者通过“复制文案”快速取得不含个人备注与概要的纯正文。软件提供来源分类（抖音、小红书、哔哩哔哩）、星标标记、自定义多级文件夹以及本机回收站，删除文件夹时其中的文案会自动移回上级目录，不会连带丢失。
+切到左栏的“待处理”即可查看当前任务状态。排队时列表暂显来源域名，电脑开始处理后会依次查找可用字幕或调用本地语音模型转写音频。电脑离线或休眠时，手机端提交的链接会暂存在本机队列，待恢复连接后自动补传。
 
 <p align="center">
-  <a href="docs/images/mac-more.png"><img src="docs/images/mac-more.png" width="700" alt="文案顶部的更多操作菜单，可加入画面识别或重新生成概要与大纲"></a>
+  <a href="docs/images/mac-queue.png"><img src="docs/images/mac-queue.png" width="840" alt="待处理队列界面，显示排队状态与原视频链接"></a>
 </p>
 
-需要记录视频里的镜头构图、文字卡片或场景变化时，可将作品移入“画面识别”文件夹或在更多操作中选择“加入画面识别”。系统仅对用户手动加入的作品执行本地画面分析，并在原有分类保持不变的情况下补充画面描述，方便对照原链接回看细节。
+### 4. 核对封面、标题、平台图标、作者与原视频链接
+
+处理完成后，作品会自动移入“全部文案”。每篇文案都会保留原作封面、平台图标与作者名称、原作标题以及可点击的原视频链接，点击右上角“复制文案”即可取得不含个人备注与概要的纯正文。
+
+<p align="center">
+  <a href="docs/images/step-result-annotated.png"><img src="docs/images/step-result-annotated.png" width="880" alt="标注了全部文案、列表项、原作封面、平台图标与作者、原作标题、回到原作及复制正文的完整界面"></a>
+</p>
+
+### 5. 查看视频里的口播原话
+
+在右侧详情区向下滚动至“视频文案转写”，此处展示的是视频中实际说出的口播正文。点击任意文字即可直接校对修改并自动保存。
+
+<p align="center">
+  <a href="docs/images/step-transcript-annotated.png"><img src="docs/images/step-transcript-annotated.png" width="860" alt="完整窗口展示视频文案转写与口播原话标注"></a>
+</p>
+
+### 6. 小红书图文识别与哔哩哔哩视频提取
+
+遇到小红书图文作品时，软件会保留作者配文，并按图片顺序识别每张图片里的文字，整理在“图片文字（OCR）”中。
+
+<p align="center">
+  <a href="docs/images/mac-xhs.png"><img src="docs/images/mac-xhs.png" width="840" alt="小红书图文笔记的配文与按图顺序识别的图片文字（OCR）"></a>
+</p>
+
+哔哩哔哩视频同样优先读取可用字幕，无可用字幕时再执行本地语音转写。
+
+<p align="center">
+  <a href="docs/images/mac-bili.png"><img src="docs/images/mac-bili.png" width="840" alt="哔哩哔哩视频的转写正文与概要"></a>
+</p>
+
+---
+
+## 功能二：生成概要、大纲与画面识别
+
+### 1. 自动提炼概要与结构大纲
+
+在转写正文下方继续向下滚动，可以看到依据原文提炼的“概要”和按段落梳理的“大纲”，方便写稿或复盘时快速定位重点。
+
+<p align="center">
+  <a href="docs/images/step-outline-annotated.png"><img src="docs/images/step-outline-annotated.png" width="860" alt="完整窗口标注自动提炼的概要与结构大纲"></a>
+</p>
+
+### 2. 修改正文后重新生成概要和大纲
+
+校对完正文后，点击阅读区顶部的“…”并选择“重新生成概要和大纲”，电脑会依据最新正文重新整理，不会覆盖你已经修改的正文。
+
+<p align="center">
+  <a href="docs/images/mac-more.png"><img src="docs/images/mac-more.png" width="760" alt="更多操作菜单中的加入画面识别与重新生成概要和大纲入口"></a>
+</p>
+
+### 3. 按需加入画面识别
+
+需要记录镜头构图、文字卡片或转场变化时，先在“设置 → 本地模型”安装“按需读画面”，再把作品拖入左栏的“画面识别”或从“…”菜单中选择“加入画面识别”。分析结果会写入原文案的“画面参考”，不会改变原有分类。
+
+<p align="center">
+  <a href="docs/images/mac-visual.png"><img src="docs/images/mac-visual.png" width="840" alt="画面识别分类中单独列出的待分析与已完成分析作品"></a>
+</p>
+
+---
+
+## 功能三：Chrome 浏览器扩展
+
+### 1. 安装并连接扩展
+
+电脑端已内置扩展（支持 Chrome 116 及以上版本）。打开灵感库的“设置 → 浏览器扩展”，点击“显示扩展文件夹”，在 Chrome 地址栏打开 `chrome://extensions`，开启“开发者模式”后选择“加载已解压的扩展程序”并选中“灵感库网页扩展”文件夹，最后回到灵感库点击连接即可。
+
+Mac 版点击“连接 Chrome”：
+
+<p align="center">
+  <a href="docs/images/mac-chrome.png"><img src="docs/images/mac-chrome.png" width="780" alt="Mac 版浏览器扩展设置界面，标注显示扩展文件夹与连接 Chrome"></a>
+</p>
+
+Windows 版点击“连接浏览器”：
+
+<p align="center">
+  <a href="docs/images/win-chrome.png"><img src="docs/images/win-chrome.png" width="780" alt="Windows 版浏览器扩展设置界面，标注连接浏览器"></a>
+</p>
+
+### 2. 在作品页按快捷键直接提交当前视频
+
+保持灵感库在后台运行，在 Chrome 打开抖音、小红书或哔哩哔哩作品页，Mac 按 **Control + Shift + Y**、Windows 按 **Ctrl + Shift + Y**，无需复制链接即可把当前作品加入待处理队列。
+
+<p align="center">
+  <a href="docs/images/extension-hotkey.png"><img src="docs/images/extension-hotkey.png" width="860" alt="Chrome 作品页按下快捷键后显示已加入待处理"></a>
+</p>
+
+### 3. 转写完成后回到“全部文案”查看
+
+任务完成后，在电脑端的“全部文案”中打开对应作品，即可查阅封面、原链接、发布文案与转写正文。若快捷键无响应，请在 Chrome 打开 `chrome://extensions/shortcuts` 检查是否与其他扩展冲突。
+
+<p align="center">
+  <a href="docs/images/mac-article.png"><img src="docs/images/mac-article.png" width="840" alt="通过浏览器扩展提交后在全部文案中打开的完整作品页"></a>
+</p>
+
+---
+
+## 功能四：历史列表批量导入
+
+### 1. 在浏览器打开平台个人收藏夹
+
+在 Chrome 中登录对应平台并打开自己的收藏夹列表，点击工具栏里的灵感库扩展图标选择“导入历史收藏”，或者直接在列表页按下浏览器快捷键（Mac 为 **Control + Shift + Y**，Windows 为 **Ctrl + Shift + Y**），即可弹出预览面板。
+
+### 2. 筛选、勾选或批量导入
+
+先查看面板显示的“已读取”数量；如列表还有未加载的作品，点击“读取更多”。你可以按关键词筛选后点“导入匹配项”、手动勾选指定条目点“导入已选”，或者直接点击“全部导入”。
+
+<p align="center">
+  <a href="docs/images/extension-import.png"><img src="docs/images/extension-import.png" width="780" alt="批量导入预览面板，左侧为全部导入已读取条目，右侧为勾选导入指定条目"></a>
+</p>
+
+### 3. 确认队列与去重
+
+点击导入后任务会进入电脑端“待处理”队列，软件会自动跳过可识别的重复作品，也不会修改你在原平台上的任何记录。
+
+---
 
 ## 电脑端安装与设置
 
-Mac 和 Windows 的主窗口同样采用导航栏、文案列表和阅读区三栏布局，文案编辑、文件夹管理和本地检索的操作方式基本一致，以下仅针对系统安装、权限与快捷键等存在差异的部分分开说明。
+Mac 和 Windows 的主窗口采用相同的三栏布局，文案编辑、搜索和分类操作完全一致，下方仅针对存在差异的安装、权限与快捷键分开说明。
 
-### Mac 安装与配置
+### 1. 安装 Mac 版
 
-下载 `SwipeFile-Mac-arm64-0.4.11.zip`，解压后将应用拖入“应用程序”文件夹并打开。当前发行包使用本机签名，未经 Apple 公证，首次打开如遇系统拦截，请在“系统设置 → 隐私与安全性”中确认“仍要打开”。首次提示局域网访问权限时选择“允许”，默认剪贴板提交快捷键为 **Control + Option + V**。
+适用于 Apple 芯片、macOS 13 及以上版本的 Mac。解压 `SwipeFile-Mac-arm64-0.4.12.zip`，把应用拖入“应用程序”文件夹后打开。由于采用本地运行与开源分发方式（未走应用商店流程），首次打开时如遇系统提示，请核对发布页提供的 SHA-256 校验值后在“系统设置 → 隐私与安全性”中确认“仍要打开”，并在提示局域网访问权限时点击“允许”。
+
+### 2. 安装 Windows 版
+
+适用于 Windows 10/11 x64。下载 `SwipeFile-Windows-x64-0.4.12.zip` 后务必**完整解压**到独立的、有写入权限的文件夹中（建议放在桌面或文档目录），保留同目录下的全部随包文件，再运行 `inspiration_next.exe`。首次打开如出现系统安全提示，核对发布页校验值后选择“更多信息 → 仍要运行”。
+
+与手机配对前，请将当前 Wi-Fi 设为“专用网络”，并在防火墙提示中允许灵感库通过 TCP `19867` 端口通信；程序已自动优先选择物理局域网网卡，避开常见的 WSL、Hyper-V、Docker 与虚拟网卡。
 
 <p align="center">
-  <a href="docs/images/mac-settings.png"><img src="docs/images/mac-settings.png" width="740" alt="Mac 版左下角齿轮入口与通用设置中的快捷键设置项"></a>
+  <a href="docs/images/windows-start.png"><img src="docs/images/windows-start.png" width="840" alt="Windows 桌面端首次启动界面"></a>
 </p>
 
-### Windows 安装与配置
+### 3. 安装本地模型
 
-下载 `SwipeFile-Windows-x64-0.4.11.zip` 后务必**完整解压**到一个独立的、具备写入权限的文件夹中（建议放在桌面或文档目录，不要在压缩包预览窗口中直接双击，也不要放入受保护的系统目录），保留同目录下的全部随包文件，再运行 `inspiration_next.exe`。当前版本未使用商业代码签名，首次打开前请核对发布页提供的 SHA-256 校验值；若弹出安全提示，核对来源后点击“更多信息 → 仍要运行”。默认剪贴板提交快捷键为 **Ctrl + Alt + Space**，可在通用设置中修改或关闭提示音。
+转写、概要和大纲均支持在本地运行，无需填写付费 API Key。点击左下角齿轮打开“本地模型”，先在“语音转写”一行按提示安装组件并下载模型；“概要与大纲”和“按需读画面”可等需要时再装，手机端无需下载模型。
 
 <p align="center">
-  <a href="docs/images/windows-start.png"><img src="docs/images/windows-start.png" width="820" alt="Windows 桌面端首次打开后的主界面，展示全部文案、添加链接与设置入口"></a>
+  <a href="docs/images/mac-models.png"><img src="docs/images/mac-models.png" width="820" alt="电脑端本地模型管理界面，展示语音转写组件安装入口"></a>
 </p>
 
+### 4. 设置剪贴板全局快捷键
+
+在其他应用（例如聊天窗口）里复制链接后，可直接按全局快捷键提交至电脑端。
+
+Mac 版默认使用 **Control + Option + V**：
+
 <p align="center">
-  <a href="docs/images/windows-settings.png"><img src="docs/images/windows-settings.png" width="750" alt="Windows 版通用设置中的快捷键和提示音开关"></a>
+  <a href="docs/images/mac-general.png"><img src="docs/images/mac-general.png" width="760" alt="Mac 通用设置中的全局快捷键开关与组合键设置"></a>
 </p>
 
-与手机进行局域网配对前，请将当前 Wi-Fi 的网络配置文件设为“专用网络”，并在 Windows 防火墙弹窗中允许灵感库通过 TCP `19867` 端口通信。新版已优先选择物理局域网网卡并跳过常见的 WSL、Hyper-V、Docker 与虚拟网卡；若电脑上同时开启了隔离局域网的代理工具，请在配对时暂时允许局域网直连或关闭虚拟网卡后重试。
-
-### 下载本地转写与分析模型
-
-电脑端核心转写、概要生成和画面识别均支持使用本地模型运行，无需填写付费 API Key。首次使用时前往“设置 → 本地模型”，根据硬盘剩余空间按需点击对应行的“安装”或“安装组件”。Mac 版与 Windows 版均已针对带空格或中文的用户名路径做好兼容处理。
+Windows 版默认使用 **Ctrl + Alt + Space**，并可在此关闭入库提示音：
 
 <p align="center">
-  <a href="docs/images/mac-models.png"><img src="docs/images/mac-models.png" width="800" alt="电脑端本地模型管理界面，可按需安装语音转写等本地组件"></a>
+  <a href="docs/images/win-general.png"><img src="docs/images/win-general.png" width="760" alt="Windows 通用设置中的全局快捷键与提示音开关"></a>
 </p>
 
-### 开启手机局域网配对入口
+### 5. 开启局域网配对入口
 
-在电脑端打开“设置 → 设备连接”，开启局域网接收后点击“生成配对码”，界面会同时显示二维码和短期配对码，供同一 Wi-Fi 下的安卓手机或 iPhone 连接使用。界面下方另有“安装 iPhone 测试版”入口，仅用于给 iPhone 完成个人签名安装和续签，安卓用户无需操作该入口。
+确保电脑与手机连接在同一个可信 Wi-Fi 下，在电脑端打开“设置 → 设备连接”，点击“生成配对码”。安卓用户只需扫码；iPhone 首次安装时使用下方的“安装 iPhone 测试版”。
 
 <p align="center">
-  <a href="docs/images/mac-devices.png"><img src="docs/images/mac-devices.png" width="800" alt="电脑端设备连接设置，区分生成配对码和安装 iPhone 测试版两个入口"></a>
+  <a href="docs/images/mac-devices.png"><img src="docs/images/mac-devices.png" width="820" alt="电脑端设备连接界面，区分生成配对码与安装 iPhone 测试版入口"></a>
 </p>
 
 <details>
 <summary><strong>把安装与配对交给你的 AI Agent 一步步带你完成</strong></summary>
 
-如果你不熟悉安装包解压、防火墙放行、手机配对或快捷入口配置，可以把下面这段提示词直接发给你的 AI Agent。它会读取仓库里的 [AGENT_SETUP.md](AGENT_SETUP.md)，先问清你的电脑和手机系统，再一次只带你完成一个小步骤，不会一次性丢给你大段终端命令。
+如果你不熟悉解压、防火墙放行、手机配对或快捷入口设置，把下面这段话直接发给你的 AI Agent 即可。它会读取 [AGENT_SETUP.md](AGENT_SETUP.md)，先问清你的电脑和手机系统，再一次只带你完成一个小步骤，不会一次性丢给你大段终端命令。
 
 ```text
-请先阅读 https://raw.githubusercontent.com/xuan0707-lll/inspiration-next/main/AGENT_SETUP.md ，然后先问清我的电脑系统（Mac 还是 Windows）和手机系统（Android 还是 iPhone）。接下来请严格按照一步一个操作的方式引导我下载安装灵感库、完成局域网配对和快捷提交配置，并带我测试提交第一条视频验证文案转写结果。每一步等我回复完成后再继续下一步，不要一次性给出大段命令。
+请先阅读 https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md ，然后先问清我的电脑系统（Mac 还是 Windows）和手机系统（Android 还是 iPhone）。接下来请严格按照一步一个操作的方式引导我下载安装灵感库、完成局域网配对和快捷提交配置，并带我测试提交第一条视频验证文案转写结果。每一步等我回复完成后再继续下一步，不要一次性给出大段命令。
 ```
 
 </details>
 
+---
+
 ## Android 安装与使用
 
-Android 端可从上方下载按钮直接安装 APK，无需任何苹果账户或续签步骤。首次安装时，请按系统提示允许当前浏览器或文件管理器安装应用；后续发布新版本后，打开软件进入空闲主界面会自动弹出更新提醒，可在应用内确认下载并覆盖安装，无需重新卸载或扫码。
+Android 端支持 Android 7 及以上版本，直接下载安装 APK 即可使用，不涉及任何苹果账户或续签步骤。
 
-### 1. 首次引导与配对电脑
+### 1. 下载并安装 APK
 
-首次打开应用会进入“欢迎使用灵感库”引导页，请先确保手机与电脑处于同一路由器 Wi-Fi 下，点击下一步进入“连接电脑”，扫描电脑端“设置 → 设备连接”里的二维码，或手动输入短期配对码完成绑定。配对成功后，两端会双向同步整个文案库。
-
-<p align="center">
-  <a href="docs/images/mobile-connect.png"><img src="docs/images/mobile-connect.png" width="700" alt="手机端连接电脑页面，支持扫码配对与输入配对码"></a>
-</p>
-
-### 2. 添加下拉快捷按钮并开启转写通知
-
-完成配对后，引导页会提示添加灵感库快捷按钮。支持系统直接添加的机型会弹出确认窗口，点击确认即可把“灵感库”放入顶部下拉快捷设置；若机型不支持弹窗添加，可手动下拉展开快捷设置并进入编辑界面，将“灵感库”磁贴拖入常用区域。
+在手机浏览器点击本页顶部的“下载 Android 版 APK”，下载完成后从通知栏或“下载”文件夹打开 `SwipeFile-Android-0.4.12.apk`，按系统提示允许当前来源安装并确认安装。
 
 <p align="center">
-  <a href="docs/images/android-quick-add.png"><img src="docs/images/android-quick-add.png" width="300" alt="Android 系统弹窗请求将灵感库添加到下拉快捷设置"></a>
+  <a href="docs/images/android-downloads.png"><img src="docs/images/android-downloads.png" width="230" alt="Android 下载文件夹中的灵感库 APK"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-installer.png"><img src="docs/images/android-installer.png" width="230" alt="Android 允许来源安装提示"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-install2.png"><img src="docs/images/android-install2.png" width="230" alt="Android 确认安装灵感库应用"></a>
+</p>
+
+### 2. 欢迎引导与连接电脑
+
+首次打开应用后，点击欢迎页“下一步”，确保手机与电脑连在同一 Wi-Fi 上，然后扫描电脑端“设置 → 设备连接”里的二维码（或手动输入两分钟内有效的配对码）。
+
+<p align="center">
+  <a href="docs/images/android-zhwelcome.png"><img src="docs/images/android-zhwelcome.png" width="260" alt="Android 首次打开的欢迎引导页"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-zhpair.png"><img src="docs/images/android-zhpair.png" width="260" alt="Android 扫码配对与输入配对码页面"></a>
+</p>
+
+### 3. 添加下拉快捷按钮与开启转写通知
+
+配对完成后，点击“添加灵感库快捷按钮”，在系统确认窗中确认添加即可。如果机型未弹出系统窗口，可手动下拉两次快捷设置并进入编辑界面，将“灵感库”磁贴拖到常用位置。引导最后一页可开启“转写通知”，随时查看排队、转写或失败原因。
+
+<p align="center">
+  <a href="docs/images/android-zhsetup.png"><img src="docs/images/android-zhsetup.png" width="230" alt="Android 引导页请求添加下拉快捷按钮"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-zhconfirm.png"><img src="docs/images/android-zhconfirm.png" width="230" alt="Android 系统弹窗确认添加灵感库功能块"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-zhfinal.png"><img src="docs/images/android-zhfinal.png" width="230" alt="Android 引导末页开启转写通知开关"></a>
+</p>
+
+### 4. 提交视频链接与查看离线队列
+
+复制分享链接后，从屏幕顶部下拉轻点“灵感库”，或直接在系统分享菜单里选择灵感库。若电脑暂未开机，任务会保存在手机“待处理”列表并显示“已存到手机，等待同步”。
+
+<p align="center">
+  <a href="docs/images/android-capture.png"><img src="docs/images/android-capture.png" width="680" alt="Android 系统分享菜单与下拉快捷设置中的灵感库入口"></a>
 </p>
 
 <p align="center">
-  <a href="docs/images/android-setup.png"><img src="docs/images/android-setup.png" width="700" alt="在 Android 快捷设置编辑页面将灵感库按钮拖动到常用位置"></a>
+  <a href="docs/images/android-queuedrawer.png"><img src="docs/images/android-queuedrawer.png" width="260" alt="Android 侧栏待处理数量角标"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-pending.png"><img src="docs/images/android-pending.png" width="260" alt="Android 待处理列表显示已存到手机并等待同步"></a>
 </p>
 
-引导最后一页提供“转写通知”开关，开启后可在下拉通知栏中查看链接排队、转写进行中、已完成或具体失败原因，避免后台处理时缺少可见反馈。未开启通知权限时，轻点快捷按钮后仍会在当前页面显示短暂文字提示。
+### 5. 阅读正文、整理文案与应用内更新
+
+在“全部文案”点开作品即可查看原链接、发布文案与转写正文；长按文案可进入多选、移动或删除。未更新前每次打开应用都会弹出更新提醒，即使点“稍后提醒”，“设置”“软件更新”和“检查更新”也会始终保留小红点；升级完成后首次回到首页会弹出“本次更新”说明。
 
 <p align="center">
-  <a href="docs/images/android-alerts.png"><img src="docs/images/android-alerts.png" width="300" alt="Android 引导末页的转写通知开关"></a>
-</p>
-
-### 3. 在其他应用内提交链接并查看文案
-
-使用抖音、小红书或哔哩哔哩时，复制作品分享链接后下拉快捷设置轻点“灵感库”，或者直接通过系统分享菜单选择灵感库即可提交，无需手动打开主界面再粘贴。电脑离线时会显示“已存到手机，等待同步”，待电脑上线并连回同一局域网后自动补传。
-
-<p align="center">
-  <a href="docs/images/android-capture.png"><img src="docs/images/android-capture.png" width="700" alt="Android 系统分享面板与下拉快捷设置中的灵感库入口"></a>
-</p>
-
-<p align="center">
-  <a href="docs/images/android-offline.png"><img src="docs/images/android-offline.png" width="700" alt="Android 离线状态下的待处理列表，显示已保存到手机并等待同步"></a>
+  <a href="docs/images/android-video.png"><img src="docs/images/android-video.png" width="240" alt="Android 文案详情页顶部封面与发布文案"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-voices.png"><img src="docs/images/android-voices.png" width="240" alt="Android 文案详情页中的视频文案转写正文"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-selection.png"><img src="docs/images/android-selection.png" width="240" alt="Android 多选移动与删除工具栏"></a>
 </p>
 
 <p align="center">
-  <a href="docs/images/phone-organize.png"><img src="docs/images/phone-organize.png" width="700" alt="手机端侧栏分类与长按多选后的全选、移动和删除工具栏"></a>
+  <a href="docs/images/android-0410-offer.png"><img src="docs/images/android-0410-offer.png" width="260" alt="Android 主界面自动弹出的更新提醒"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/android-0410-whats-new.png"><img src="docs/images/android-0410-whats-new.png" width="260" alt="Android 升级完成后首次回到首页的本次更新提示"></a>
 </p>
+
+---
 
 ## iPhone 安装与使用
 
-iPhone 端当前采用个人签名安装方式，尚未在 App Store 上架，需要通过本人信任的 Mac 或 Windows 电脑完成首次签名和安装。免费个人签名通常有效 7 天，到期前可在原电脑的“设置 → 设备连接”中开启自动续签，或在有效期内手动续签，已保存的文案和配对信息不会因为续签而丢失。
+iPhone 端支持 iOS 16 及以上版本。为保留后台提交与局域网同步等完整能力、不受应用商店权限限制，iPhone 版通过个人签名方式由本人电脑完成安装和续签（免费个人签名周期为 7 天，续签不会丢失任何文案和配对信息）。
 
-### 1. 通过电脑端安装并验证个人签名
+### 1. 用电脑端安装并完成账户验证
 
-在电脑端打开“设置 → 设备连接 → 安装 iPhone 测试版”，先阅读签名组件使用说明并勾选同意，再用数据线连接 iPhone 并按界面提示登录 Apple 账户和输入验证码。验证过程均在电脑端图形窗口中完成，账户密码与验证码不会写入日志、截图中或上传到作者服务器。
+用数据线将 iPhone 连上自己的 Mac 或 Windows 电脑并点击信任，随后在电脑端打开“设置 → 设备连接 → 安装 iPhone 测试版”，勾选同意后点击“开始安装”，在弹出的验证窗口输入自己的 Apple 账户与双重认证验证码（凭据仅保存在本机，不会上传到作者服务器）。安装完成后，在 iPhone“设置 → 隐私与安全性 → 开发者模式”开启开发者模式并重启。
 
 <p align="center">
-  <a href="docs/images/mac-install.png"><img src="docs/images/mac-install.png" width="540" alt="电脑端安装 iPhone 测试版的确认窗口"></a>
+  <a href="docs/images/mac-install.png"><img src="docs/images/mac-install.png" width="520" alt="电脑端安装 iPhone 测试版的确认窗口"></a>
 </p>
 
 <p align="center">
-  <a href="docs/images/account.png"><img src="docs/images/account.png" width="700" alt="电脑端的 Apple 账户验证与验证码输入窗口示例"></a>
+  <a href="docs/images/account.png"><img src="docs/images/account.png" width="700" alt="电脑端 Apple 账户与验证码验证窗口"></a>
 </p>
 
-安装完成后，在 iPhone 的“设置 → 通用 → VPN 与设备管理”中信任对应开发者，并开启“开发者模式”后即可打开灵感库，按引导与电脑完成局域网配对。
+### 2. 欢迎引导与连接电脑
 
-### 2. 添加后台快捷指令并放入控制中心
-
-配对 **Mac** 后，在引导页点击“添加后台收藏快捷指令”，按系统提示确认导入并离开灵感库；回到应用后会自动进入下一步，无需手动点验证，也不会改写剪贴板。配对 **Windows** 的用户当前无法由电脑直接签名快捷指令，请在 iPhone 的“快捷指令”应用中手动新建名为“存到灵感库”的指令，依次添加“获取剪贴板”和“灵感库”动作，并将“分享文本”参数关联到剪贴板输出。
+打开 iPhone 上的灵感库，点击欢迎页“下一步”，在同一 Wi-Fi 下扫描电脑端配对二维码或手动输入配对码。
 
 <p align="center">
-  <a href="docs/images/iphone-verify.png"><img src="docs/images/iphone-verify.png" width="300" alt="iPhone 引导页中添加后台快捷指令的界面"></a>
+  <a href="docs/images/ios-welcome.png"><img src="docs/images/ios-welcome.png" width="260" alt="iPhone 首次打开的欢迎引导页"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/ios-connect.png"><img src="docs/images/ios-connect.png" width="260" alt="iPhone 连接电脑页面"></a>
 </p>
 
-随后打开 iPhone 控制中心，添加“快捷指令”控件并绑定“存到灵感库”。日常复制作品链接后下拉控制中心轻点“存到灵感库”，手机会在后台保存任务并留在原视频页面；如果直接添加灵感库的原生控件，轻点时可能会切入主应用界面，说明图下方已标出两者的位置差别。
+### 3. 添加后台快捷指令“存到灵感库”
+
+配对 **Mac** 的用户直接点击“添加后台收藏快捷指令”，在系统页确认导入后回到灵感库会自动进入下一步；配对 **Windows** 的用户请展开“使用 Windows 或手动添加”，在系统“快捷指令”应用里手动新建名为“存到灵感库”的指令，依次添加“获取剪贴板”和“灵感库”动作，并把“分享文本”关联到剪贴板输出。
 
 <p align="center">
-  <a href="docs/images/iphone-control.png"><img src="docs/images/iphone-control.png" width="300" alt="iPhone 控制中心中的“存到灵感库”快捷指令按钮与原生入口对照"></a>
+  <a href="docs/images/ios-setup.png"><img src="docs/images/ios-setup.png" width="260" alt="iPhone 配对 Mac 时一键添加后台快捷指令"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/ios-manual.png"><img src="docs/images/ios-manual.png" width="260" alt="iPhone 配对 Windows 时展开手动添加说明"></a>
 </p>
 
-### 3. 手机端阅读、复制与管理文案
+### 4. 配置控制中心并区分两个按钮
 
-在 Android 或 iPhone 上点开任意一篇作品，均可在顶部查看封面、标题、来源图标与作者，向下滚动阅读转写正文、内容概要及结构大纲，并可使用右上角的“复制文案”和更多操作菜单。
+在 iOS 18 及以上版本打开控制中心，点击左上角“＋ → 添加控制 → 快捷指令”，选取刚才添加的“存到灵感库”。复制视频链接后拉出控制中心轻点下方红框标出的**“存到灵感库”**（魔法棒图标），即可后台提交并留在原视频页面；最下方的“灵感库”原生按钮会直接打开主应用。
 
 <p align="center">
-  <a href="docs/images/mobile-reader.png"><img src="docs/images/mobile-reader.png" width="710" alt="iPhone 与 Android 上的文案阅读详情页，展示复制文案和更多操作入口"></a>
+  <a href="docs/images/step-control-center.png"><img src="docs/images/step-control-center.png" width="520" alt="iPhone 控制中心实拍图，红框标注点“存到灵感库”后台提交，下方“灵感库”会打开主应用"></a>
 </p>
 
-## Chrome 浏览器扩展与历史列表批量导入
+### 5. 查看待处理队列、阅读正文与多选整理
 
-如果在电脑浏览器里浏览视频，可以在电脑端进入“设置 → 浏览器扩展”，按界面提示点击“显示扩展文件夹”，然后在 Chrome 的扩展管理页开启“开发者模式”并加载该文件夹，最后回到灵感库点击连接即可。Mac 和 Windows 的连接按钮名称略有不同，具体按下方两张截图对应操作。
+在左侧栏的“待处理”查看同步状态，处理完成后点开“全部文案”即可查阅封面、原链接、发布文案与口播正文；长按列表项可进入多选、移动或删除。
 
 <p align="center">
-  <a href="docs/images/mac-browser.png"><img src="docs/images/mac-browser.png" width="750" alt="Mac 版浏览器扩展设置步骤"></a>
+  <a href="docs/images/ios-queuedrawer.png"><img src="docs/images/ios-queuedrawer.png" width="230" alt="iPhone 侧栏待处理数量提示"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/ios-pending.png"><img src="docs/images/ios-pending.png" width="230" alt="iPhone 离线待处理状态"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/ios-article.png"><img src="docs/images/ios-article.png" width="230" alt="iPhone 作品详情页发布文案"></a>
 </p>
 
 <p align="center">
-  <a href="docs/images/windows-browser.png"><img src="docs/images/windows-browser.png" width="750" alt="Windows 版浏览器扩展设置步骤"></a>
+  <a href="docs/images/ios-body.png"><img src="docs/images/ios-body.png" width="230" alt="iPhone 转写正文阅读页"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/ios-options.png"><img src="docs/images/ios-options.png" width="230" alt="iPhone 长按单条操作菜单"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/ios-selection.png"><img src="docs/images/ios-selection.png" width="230" alt="iPhone 多选移动与删除工具栏"></a>
 </p>
 
-连接完成后，保持灵感库处于运行状态，在抖音、小红书或哔哩哔哩的作品页按下 **Control + Shift + Y**（Mac）或 **Ctrl + Shift + Y**（Windows）即可把当前作品加入待处理队列，无需复制链接或切换窗口。
+### 6. 更新 iPhone 版本与 7 天自动续签
+
+未更新前每次打开应用都会弹出更新提醒，“设置”“软件更新”和“检查更新”也会持续保留小红点。点击更新或进入“设置 → 软件更新 → 去电脑更新（查看步骤）”，先将已配对电脑升到新版，再到电脑端“设置 → 设备连接 → 管理 iPhone 续签”点击“手动续签”即可无损覆盖升级；开启自动续签后，电脑会在到期前 3 天尝试自动完成续签。
 
 <p align="center">
-  <a href="docs/images/extension-hotkey.png"><img src="docs/images/extension-hotkey.png" width="880" alt="在 Chrome 作品页直接按下快捷键后提示已加入待处理"></a>
+  <a href="docs/images/iphone-auto.png"><img src="docs/images/iphone-auto.png" width="260" alt="iPhone 主界面弹出的新版本更新提醒"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/iphone-whats-new.png"><img src="docs/images/iphone-whats-new.png" width="260" alt="iPhone 升级后首次回到首页的本次更新提示"></a>
 </p>
 
-在个人收藏夹页面按下同一组快捷键时，会弹出历史列表预览面板，支持读取更多记录、按关键词筛选、勾选指定作品或批量提交已读取的内容，重复项会自动跳过，且不会改动原平台上的任何数据。
+---
+
+## 界面导览
+
+以下展示电脑端各个常用栏目与文件夹的实际用途。
+
+### 1. 全文检索与星标收藏
+
+在中间搜索框输入口播里记得的任意一句话，即可搜到整篇文案；点击阅读区上方的星标，后续可在“最近收藏”快速找回。
 
 <p align="center">
-  <a href="docs/images/extension-import.png"><img src="docs/images/extension-import.png" width="740" alt="浏览器扩展的历史列表预览面板，支持勾选指定作品或批量导入"></a>
+  <a href="docs/images/mac-search.png"><img src="docs/images/mac-search.png" width="430" alt="按正文关键词全文检索文案"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/mac-star.png"><img src="docs/images/mac-star.png" width="430" alt="星标文案并在最近收藏中查看"></a>
 </p>
+
+### 2. 来源筛选与文件夹分类
+
+点击左栏“抖音”“小红书”“哔哩哔哩”可按平台筛选，文案移入自定义文件夹后仍可从来源处找到；点击“我的文件夹”旁边的“＋”或菜单即可建立文件夹与子文件夹，拖动即可归类。
+
+<p align="center">
+  <a href="docs/images/mac-dy.png"><img src="docs/images/mac-dy.png" width="430" alt="按抖音来源筛选文案"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/mac-create.png"><img src="docs/images/mac-create.png" width="430" alt="新建自定义文件夹"></a>
+</p>
+
+<p align="center">
+  <a href="docs/images/mac-subfolders.png"><img src="docs/images/mac-subfolders.png" width="430" alt="在父文件夹下新建子文件夹"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/mac-folder.png"><img src="docs/images/mac-folder.png" width="430" alt="将文案拖入文件夹整理"></a>
+</p>
+
+### 3. 自动归档规则与新建菜单
+
+点击“我的文件夹”右侧的调节图标可设置按平台自动归档规则；点击列表右上角的纸笔图标可选择新建空白文案、粘贴链接入库、导入历史收藏或新建文件夹。
+
+<p align="center">
+  <a href="docs/images/mac-rules.png"><img src="docs/images/mac-rules.png" width="430" alt="按平台自动归档规则设置"></a>
+  &nbsp;&nbsp;
+  <a href="docs/images/mac-menu.png"><img src="docs/images/mac-menu.png" width="430" alt="右上角纸笔菜单包含新建文案、粘贴链接和导入历史收藏"></a>
+</p>
+
+---
 
 ## 本地保存路径与连接其他 AI 工具
 
-灵感库将所有文案保存为标准 Markdown 文件，图片附件与对应文档存放在一起，不强制依赖 Obsidian、iCloud、中心账号或付费模型。备份或迁移时直接复制对应数据目录即可，也支持从其他目录导入已有的 Markdown 文档。需要让其他支持本地文件读取的 AI 工具查阅这些文案时，只需将对应本地文件夹路径授权给对方即可。
+所有文案均以标准 UTF-8 Markdown 文件保存在本机，封面与插图存放在“附件”目录中。打开电脑端“设置 → 文案管理 → 打开文案文件夹”即可直接查看、备份或迁移整个库，无需依赖 Obsidian 或任何云端账号。
 
-- **局域网同步与隐私**：手机和电脑在同一局域网内加密传输文案与附件；联网仅发生在提取公开作品信息、按需下载本地模型、检查软件更新和 iPhone 个人签名过程中。
-- **Mac 与 Windows 默认路径**：可在电脑端“设置 → 存储”或对应文件夹菜单中直接打开当前文案库目录，避免手工查找系统路径。
+<p align="center">
+  <a href="docs/images/mac-storage.png"><img src="docs/images/mac-storage.png" width="760" alt="电脑端文案管理界面，可打开本地文案文件夹或重新读取本地文案"></a>
+</p>
 
-## 用户反馈与版本更新
+想让其他支持本地文件读取的 AI 工具查阅这些文案时，进入“设置 → 连接我的 AI”点击“复制连接提示词”，粘贴到你的 AI 工具里并确认授权范围即可。
 
-使用过程中遇到报错、连接超时、转写异常或功能建议，可以在电脑端或手机端的 **“设置 → 关于 → 用户反馈”** 直接跳转填写反馈表单，也可以访问 [GitHub Issues 反馈页](https://github.com/xuan0707-lll/inspiration-next/issues/new?template=feedback.yml)。提交反馈前请务必确认未包含个人密码、配对码或私密文案。
+<p align="center">
+  <a href="docs/images/mac-ai.png"><img src="docs/images/mac-ai.png" width="760" alt="设置中的连接我的 AI 页面，可复制带本机文案库路径的连接提示词"></a>
+</p>
 
-- **应用内更新**：Android、Mac 和 Windows 会在启动后于空闲主界面自动提示新版本，弹窗中以删除线标注旧版本号，并列明新版展开体积与压缩下载量；覆盖升级完成后首次回到首页会弹出“本次更新”摘要。iPhone 个人测试版在发现新版本后会提示通过原配对电脑完成更新与续签。
-- **完整更新记录**：各版本的改动与修复详情见 [CHANGELOG.md](CHANGELOG.md)。
+---
 
-## 已知限制与待验证范围
+## 用户反馈
 
-以下情况在当前 `v0.4.11` 中尚未完成商业化或真实环境全覆盖验证，使用前请知悉：
-
-- Mac 发行包未经过 Apple 公证，Windows 发行包未使用商业代码签名，iPhone 为免费个人签名安装方式且通常每 7 天需要续签。
-- Windows 版暂未接入 Mac 版的多语言长音频分段转写策略，目前语音识别默认按中文处理。
-- 局域网自签名通信证书有效期为 365 天，到期自动轮换功能尚未实现。
-- 真实个人 Windows 电脑环境（无开发依赖、含中文 OneDrive 路径及第三方安全软件）、Windows 连接实体 iPhone、以及完整的 7 天无线自动续签周期目前仍待真机实测验证。
+使用中遇到报错、连接问题、转写异常或功能建议，可在电脑端或手机端的 **“设置 → 关于 → 用户反馈”** 直接跳转填写反馈表单，也可以访问 [GitHub Issues](https://github.com/xuan0707-lll/Swipe-File/issues/new?template=feedback.yml)。提交前请确认未包含密码、配对码或私密文案。
 
 <details>
 <summary><strong>从源码运行与测试</strong></summary>
 
-项目使用 Flutter 3.50.3 及 Dart 3.14.4。根目录为纯 Dart 核心库，Flutter 应用位于 `app/` 目录，以下命令均在临时目录中执行：
+项目使用 Flutter 3.50.3 及 Dart 3.14.4。根目录为纯 Dart 核心库，Flutter 应用位于 `app/` 目录：
 
 ```sh
 dart pub get
@@ -248,8 +445,24 @@ dart run test/flow.dart --https
 
 </details>
 
+---
+
 ## 开源许可
 
 Copyright © 2026 xuan0707-lll
 
-灵感库项目代码以 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only）发布。随包分发的 FFmpeg、Sidelight 等第三方组件继续适用各自的许可条款，详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+项目代码以 [GNU GPL 第 3 版](LICENSE)（GPL-3.0-only）发布。随包分发的 FFmpeg、Sidelight 等第三方组件继续适用各自的许可条款，详见 [THIRD_PARTY.md](THIRD_PARTY.md)。
+
+---
+
+## 更新记录
+
+以北京时间记录各版本发布时间，点击下方链接可查阅完整历史：[完整更新记录（CHANGELOG.md）](CHANGELOG.md)。
+
+- **0.4.12（构建 21）· 2026-12-21**：电脑端打开或切回前台时也自动检查更新并弹出提醒（移除 24 小时缓存限制）；未更新前“设置”“关于”“软件更新”“检查更新”始终保留小红点提示；iPhone 更新页提供清晰的“去电脑更新（查看步骤）”指引；仓库名正式切换为 `Swipe-File` 并重写带红圈标注的单页说明；安卓更新下载增加自动重试。
+- **0.4.11（构建 20）· 2026-12-21 01:54**：新增应用内“用户反馈”入口及 GitHub 表单、AI Agent 分步引导说明；优化 Windows 物理网卡排序与中文用户名本地模型路径、加固更新器回滚；修复部分图文标题误显示为“第 1 张”及双端重连提示。
+- **0.4.10（构建 19）· 2026-12-20 18:33**：修复有标题作品转写后误显示“未命名”的问题；平台图标移至作者名前；手机端增加主界面自动更新提醒、删除线旧版本号与体积对比、升级后“本次更新”弹窗及 iPhone 返回自动继续。
+- **0.4.9（构建 18）· 2026-12-20 16:05**：调整手机首次引导顺序为欢迎页 → 连接电脑 → 快捷入口；安卓增加保存提示和转写进度通知；Mac 优化语音组件缺失提示与长段重复重识别。
+- **0.4.8（构建 17）· 2026-12-20 15:13**：增加直接读取发布页 `latest.json` 的应用内更新检测，编辑与配对期间暂缓弹窗。
+- **0.4.7（构建 16）· 2026-12-20 13:36**：Android 13 及以上支持引导内一键请求添加下拉快捷按钮；iPhone 支持通过已配对 Mac 一键添加“存到灵感库”后台快捷指令。
+- **0.4.6（构建 13）· 2026-12-20 01:11**：正式更名为“灵感库（Swipe File）”，加入浏览器快捷键与历史列表批量导入，完善手机多选整理、离线排队与 Windows 运行库。

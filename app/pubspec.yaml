@@ -1,6 +1,6 @@
 name: inspiration_next
 description: 灵感库，离线优先的文案库
-version: 0.4.11+20
+version: 0.4.12+21
 publish_to: none
 environment:
   sdk: '>=3.9.0 <4.0.0'
