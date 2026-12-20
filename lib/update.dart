@@ -1,6 +1,5 @@
-/// In-app update check. Reads GitHub `releases/latest` and the release's
-/// `latest.json`, picks this platform's file and verifies it with SHA-256.
-/// No network access until a check or download is started.
+/// Fetch the latest release manifest directly, then check the platform
+/// download against its SHA-256. No requests until a check or download.
 library;
 
 import 'dart:async';
@@ -12,8 +11,8 @@ import 'package:crypto/crypto.dart';
 /// Shared by the project link and release checker. Public downloads require a public release.
 const updateRepository = 'xuan0707-lll/inspiration-next';
 
-Uri latestReleaseUri([String repository = updateRepository]) =>
-    Uri.https('api.github.com', '/repos/$repository/releases/latest');
+Uri latestManifestUri([String repository = updateRepository]) =>
+    Uri.https('github.com', '/$repository/releases/latest/download/latest.json');
 
 class UpdateException implements Exception {
   final String message;
@@ -123,23 +122,23 @@ class UpdateChecker {
   static const interval = Duration(hours: 24);
   final String currentVersion, platform;
   final File stateFile;
-  final Uri releases;
+  final Uri manifest;
   final DateTime Function() clock;
 
   UpdateChecker({
     required this.currentVersion,
     required this.platform,
     required this.stateFile,
-    Uri? releases,
+    Uri? manifest,
     DateTime Function()? clock,
-  })  : releases = releases ?? latestReleaseUri(),
+  })  : manifest = manifest ?? latestManifestUri(),
         clock = clock ?? DateTime.now;
 
   HttpClient _client() => HttpClient()
     ..connectionTimeout = const Duration(seconds: 15)
     ..userAgent = 'InspirationInbox/$currentVersion';
 
-  Future<HttpClientResponse> _request(HttpClient client, Uri uri, {bool api = false}) async {
+  Future<HttpClientResponse> _request(HttpClient client, Uri uri) async {
     var local = uri.scheme == 'http';
     for (var hop = 0; hop <= 5; hop++) {
       if (!_allowed(uri) || uri.userInfo.isNotEmpty || (!local && uri.scheme != 'https')) {
@@ -148,10 +147,6 @@ class UpdateChecker {
       if (uri.scheme == 'https') local = false;
       final request = await client.getUrl(uri);
       request.followRedirects = false;
-      if (api) {
-        request.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
-        request.headers.set('X-GitHub-Api-Version', '2022-11-28');
-      }
       final response = await request.close().timeout(const Duration(seconds: 30));
       if (!response.isRedirect) return response;
       final link = response.headers.value(HttpHeaders.locationHeader);
@@ -162,8 +157,8 @@ class UpdateChecker {
     throw const UpdateException('更新跳转次数过多。');
   }
 
-  Future<List<int>> _get(HttpClient client, Uri uri, {bool api = false}) async {
-    final response = await _request(client, uri, api: api);
+  Future<List<int>> _get(HttpClient client, Uri uri) async {
+    final response = await _request(client, uri);
     if (response.statusCode != 200) {
       await response.drain<void>();
       throw UpdateException('HTTP ${response.statusCode}');
@@ -212,18 +207,15 @@ class UpdateChecker {
   Future<UpdateOffer?> _fetch() async {
     final client = _client();
     try {
-      final release =
-          jsonDecode(utf8.decode(await _get(client, releases, api: true))) as Map;
-      final page = Uri.parse(release['html_url'] as String);
-      final asset = (release['assets'] as List)
-          .whereType<Map>()
-          .firstWhere((a) => a['name'] == 'latest.json');
-      final latest = jsonDecode(
-        utf8.decode(await _get(client, Uri.parse(asset['browser_download_url'] as String))),
-      ) as Map;
+      final latest = jsonDecode(utf8.decode(await _get(client, manifest))) as Map;
       final version = latest['version'] as String;
+      final tag = version.replaceFirst(RegExp(r'^[vV]'), '');
+      if (!RegExp(r'^\d+\.\d+\.\d+(?:-[\w.-]+)?(?:\+[\w.-]+)?$').hasMatch(tag)) {
+        throw const UpdateException('版本号无效。');
+      }
       if (compareVersions(version, currentVersion) <= 0) return null;
-      final notes = (latest['notes'] as String?) ?? (release['body'] as String?) ?? '';
+      final page = Uri.https('github.com', '/$updateRepository/releases/tag/v$tag');
+      final notes = latest['notes'] as String? ?? '';
       if (platform == 'ios') {
         return UpdateOffer(
           version: version,
@@ -238,7 +230,9 @@ class UpdateChecker {
       if (file is! Map) return null;
       final url = Uri.tryParse('${file['url']}');
       final hash = '${file['sha256']}'.toLowerCase();
-      if (!_allowed(url) || !_hex.hasMatch(hash)) return null;
+      if (!_allowed(url) || url!.userInfo.isNotEmpty || !_hex.hasMatch(hash)) {
+        throw const UpdateException('更新文件信息无效。');
+      }
       return UpdateOffer(
         version: version,
         notes: notes,

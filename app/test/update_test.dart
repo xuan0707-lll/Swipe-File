@@ -73,14 +73,19 @@ void main() {
     expect(() => check(inside), throwsA(isA<UpdateException>()));
     if (!Platform.isWindows) {
       final alias = Link(p.join(temp.path, 'alias'))..createSync(inside.path);
-      expect(() => check(Directory(alias.path)), throwsA(isA<UpdateException>()));
+      expect(
+        () => check(Directory(alias.path)),
+        throwsA(isA<UpdateException>()),
+      );
     }
   });
 
   test('软件版本号与 pubspec.yaml 一致', () {
     final pubspec = File('pubspec.yaml').readAsStringSync();
-    final version = RegExp(r'^version:\s*([^\s+]+)', multiLine: true)
-        .firstMatch(pubspec)![1];
+    final version = RegExp(
+      r'^version:\s*([^\s+]+)',
+      multiLine: true,
+    ).firstMatch(pubspec)![1];
     expect(appVersion, version);
   });
 
@@ -108,6 +113,8 @@ void main() {
     WidgetTester tester, {
     required TargetPlatform platform,
     bool desktop = false,
+    bool newVersion = false,
+    bool firstRun = false,
   }) async {
     debugDefaultTargetPlatformOverride = platform;
     tester.view.devicePixelRatio = 1;
@@ -115,8 +122,14 @@ void main() {
         ? const Size(1230, 800)
         : const Size(390, 844);
     tmp = Directory.systemTemp.createTempSync('inspiration-update-ui-');
-    library = Library.open(Directory(p.join(tmp.path, 'lib')), desktop: desktop);
+    library = Library.open(
+      Directory(p.join(tmp.path, 'lib')),
+      desktop: desktop,
+    );
+    if (!firstRun) library.create('我的文案', '草稿');
     checker = FakeChecker(tmp);
+    if (newVersion) checker.offer = offer();
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     model = LibraryModel(library, preview: true, updateChecker: checker);
     calls.clear();
     final messenger = tester.binding.defaultBinaryMessenger;
@@ -151,7 +164,7 @@ void main() {
     expect(find.text('当前版本 $appVersion'), findsOneWidget);
     await tester.tap(find.text('检查更新'));
     await tester.pumpAndSettle();
-    expect(checker.checks, 1);
+    expect(checker.checks, 2);
     expect(find.text('已是最新版本'), findsOneWidget);
     expect(find.text('立即更新'), findsNothing);
     debugDefaultTargetPlatformOverride = null;
@@ -181,14 +194,18 @@ void main() {
     final install = calls.where((c) => c.method == 'installUpdate').toList();
     expect(install, hasLength(1));
     expect(install.single.arguments, p.join(tmp.path, 'updates', 'update.apk'));
-    expect(File(install.single.arguments as String).readAsStringSync(), 'package');
+    expect(
+      File(install.single.arguments as String).readAsStringSync(),
+      'package',
+    );
     debugDefaultTargetPlatformOverride = null;
   });
 
   testWidgets('安卓缺少安装许可时，说明开启后如何继续', (tester) async {
     await open(tester, platform: TargetPlatform.android);
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-      native, (call) async => call.method == 'installUpdate' ? 'settings' : null,
+      native,
+      (call) async => call.method == 'installUpdate' ? 'settings' : null,
     );
     await model.updates.installOffer(offer());
     expect(model.updates.message, contains('允许来自此来源'));
@@ -269,7 +286,10 @@ echo $$ > "$folder/ready"
     expect(File(p.join(app, 'Contents', 'old-only.txt')).existsSync(), isFalse);
     expect(Directory(staging).existsSync(), isFalse);
     expect(
-      dir.listSync().map((e) => p.basename(e.path)).where((n) => n.contains('.old.')),
+      dir
+          .listSync()
+          .map((e) => p.basename(e.path))
+          .where((n) => n.contains('.old.')),
       isEmpty,
     );
   }, skip: !Platform.isMacOS);
@@ -283,7 +303,9 @@ echo $$ > "$folder/ready"
       final replacement = p.join(stage, '新版.app');
       File marker(String path) => File(p.join(path, 'version'));
       for (final path in [app, replacement, '$app.new']) {
-        marker(path)..createSync(recursive: true)..writeAsStringSync(path);
+        marker(path)
+          ..createSync(recursive: true)
+          ..writeAsStringSync(path);
       }
       final busy = scenario == '旧程序尚未退出';
       await startMacReplace(
@@ -293,7 +315,8 @@ echo $$ > "$folder/ready"
         staging: stage,
         attempts: 3,
         open: [
-          '/bin/sh', '-c',
+          '/bin/sh',
+          '-c',
           r'if [ "$2" = "--update-rolled-back" ]; then touch "$0.recovered"; exit 0; fi; ' +
               (scenario == '未收到回执' ? '/bin/sleep 0.6' : 'exit 1'),
         ],
@@ -314,9 +337,15 @@ echo $$ > "$folder/ready"
   }
 
   testWidgets('自动检查发现新版本时，电脑侧栏提示「有新版本」', (tester) async {
-    await open(tester, platform: TargetPlatform.windows, desktop: true);
-    checker.offer = offer();
-    await model.updates.autoCheck();
+    await open(
+      tester,
+      platform: TargetPlatform.windows,
+      desktop: true,
+      newVersion: true,
+    );
+    expect(checker.checks, 1);
+    expect(find.text('发现新版本'), findsOneWidget);
+    await tester.tap(find.text('稍后提醒'));
     await tester.pumpAndSettle();
     expect(find.text('有新版本 0.5.0'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
@@ -327,7 +356,140 @@ echo $$ > "$folder/ready"
     checker.offer = offer();
     await model.updates.autoCheck();
     await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsOneWidget);
+    expect(find.text('新增 Windows 版'), findsOneWidget);
+    expect(find.text('立即更新'), findsOneWidget);
+    expect(calls.where((c) => c.method == 'installUpdate'), isEmpty);
+    await tester.tap(find.text('稍后提醒'));
+    await tester.pumpAndSettle();
     expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('主界面点击立即更新才下载并交给安卓安装器', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'installUpdate'), hasLength(1));
+    expect(find.text('发现新版本'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('设置页不叠加提醒，回到主界面才显示，失败后能重试', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    await settings(tester);
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    await tester.tap(find.text('完成').first);
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsOneWidget);
+    checker.failDownload = true;
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('未通过校验'), findsOneWidget);
+    expect(calls.where((c) => c.method == 'installUpdate'), isEmpty);
+    checker.failDownload = false;
+    await tester.tap(find.text('立即更新'));
+    await tester.pumpAndSettle();
+    expect(calls.where((c) => c.method == 'installUpdate'), hasLength(1));
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('没有更新和检查失败时保持安静，手动检查不重复弹窗', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    checker.failCheck = true;
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    checker.failCheck = false;
+    checker.offer = offer();
+    await settings(tester);
+    await tester.tap(find.text('检查更新'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('完成').first);
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('主界面首帧后检查，进入后台期间不提醒，恢复后只弹一次', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    expect(checker.checks, 1);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsOneWidget);
+    await tester.tap(find.text('稍后提醒'));
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox.shrink());
+    final reopened = LibraryModel(
+      library,
+      preview: true,
+      updateChecker: checker,
+    );
+    addTearDown(reopened.dispose);
+    await tester.pumpWidget(InboxApp(model: reopened));
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    expect(find.bySemanticsLabel('设置，有新版本'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('编辑期间不弹窗，离开输入框后才显示', (tester) async {
+    await open(tester, platform: TargetPlatform.macOS, desktop: true);
+    final field = find.byType(EditableText).last;
+    await tester.enterText(field, '还在编辑');
+    await tester.pump();
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    FocusManager.instance.primaryFocus?.unfocus();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('首次引导期间不弹窗，退出指南后显示', (tester) async {
+    await open(
+      tester,
+      platform: TargetPlatform.macOS,
+      desktop: true,
+      newVersion: true,
+      firstRun: true,
+    );
+    expect(find.text('发现新版本'), findsNothing);
+    await tester.tap(find.text('全部文案').first);
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsOneWidget);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  testWidgets('正在操作主界面时延后提醒', (tester) async {
+    await open(tester, platform: TargetPlatform.android);
+    final pointer = await tester.startGesture(const Offset(135, 420));
+    checker.offer = offer();
+    await model.updates.autoCheck();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsNothing);
+    await pointer.up();
+    await tester.pumpAndSettle();
+    expect(find.text('发现新版本'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 }

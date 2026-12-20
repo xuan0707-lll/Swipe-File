@@ -53,9 +53,7 @@ Future<void> main() async {
   var serverDown = false;
   final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
   final base = 'http://127.0.0.1:${server.port}';
-  final release = File(p.join('test', 'fixtures', 'github_release_latest.json'))
-      .readAsStringSync()
-      .replaceAll('https://github.com/OWNER/REPO/releases/download/v0.3.0', '$base/dl');
+  var corrupt = false;
   Map<String, Object> latestJson() => {
         'version': latestVersion,
         'notes': '新增 Windows 版',
@@ -76,13 +74,11 @@ Future<void> main() async {
       response.headers.set(HttpHeaders.locationHeader, switch(request.uri.path) {
         '/loop' => '/loop',
         '/insecure' => 'http://192.0.2.1/blocked',
-        _ => '/repos/OWNER/REPO/releases/latest',
+        _ => '/dl/latest.json',
       });
-    } else if (request.uri.path == '/repos/OWNER/REPO/releases/latest') {
-      response.headers.contentType = ContentType.json;
-      response.write(release);
     } else if (request.uri.path == '/dl/latest.json') {
-      response.write(jsonEncode(latestJson()));
+      response.headers.contentType = ContentType.json;
+      response.write(corrupt ? '<html>not a release</html>' : jsonEncode(latestJson()));
     } else if (request.uri.path.startsWith('/dl/InspirationNext')) {
       response.contentLength = payload.length;
       // Send in chunks so progress and cancel can be observed.
@@ -101,25 +97,30 @@ Future<void> main() async {
         currentVersion: current,
         platform: platform,
         stateFile: File(p.join(root.path, 'state', '$platform.json')),
-        releases: Uri.parse('$base/repos/OWNER/REPO/releases/latest'),
+        manifest: Uri.parse('$base/dl/latest.json'),
         clock: () => now,
       );
 
   try {
-    check(latestReleaseUri().toString().startsWith('https://api.github.com/repos/') &&
-            latestReleaseUri().path.endsWith('/releases/latest'),
-        '默认从 GitHub releases/latest 检查');
+    check(latestManifestUri().toString() ==
+        'https://github.com/xuan0707-lll/inspiration-next/releases/latest/download/latest.json',
+        '直接读取最新版清单');
+    check(latestManifestUri('OWNER/REPO').host == 'github.com', '版本检查不依赖 GitHub API');
 
     final windows = (await checker('windows').check())!;
+    check(hits.length == 1 && hits.single == '/dl/latest.json', '只请求一次版本文件');
     check(windows.version == '0.3.0' && windows.installable,
         '当前 0.2.2、最新 0.3.0 时提示更新');
     check(windows.download.toString().endsWith('InspirationNext-win-x64.zip') &&
             windows.sha256 == digest,
         'Windows 选中 Windows 便携包与它的 SHA-256');
     check(windows.notes == '新增 Windows 版' &&
-            windows.page.toString() == 'https://github.com/OWNER/REPO/releases/tag/v0.3.0',
+            windows.page.toString() == 'https://github.com/$updateRepository/releases/tag/v0.3.0',
         '带上更新说明与发布页');
-    check(agent.isNotEmpty, '请求带 User-Agent（GitHub API 要求）');
+    check(agent.isNotEmpty, '请求带 User-Agent');
+    corrupt = true;
+    check(await fails(checker('windows').check(), '检查更新'), '误返回网页时不可当作已是最新版');
+    corrupt = false;
     final mac = (await checker('macos').check())!;
     check(mac.download.toString().endsWith('InspirationNext-mac.zip'), 'Mac 选中 Mac 包');
     final android = (await checker('android').check())!;
@@ -192,7 +193,7 @@ Future<void> main() async {
     check(hits.length > beforeRollback, '系统时间回拨时重新检查更新');
     UpdateChecker redirected(String path) => UpdateChecker(
       currentVersion:'0.2.2', platform:'windows',stateFile:File(p.join(root.path,'redirect.json')),
-      releases:Uri.parse('$base/$path'));
+      manifest:Uri.parse('$base/$path'));
     check(await redirected('redirect').check()!=null, '跟随合规的相对路径跳转');
     check(await fails(redirected('loop').check()), '跳转有次数上限');
     check(await fails(redirected('insecure').check()), '拒绝非本机 HTTP 跳转');

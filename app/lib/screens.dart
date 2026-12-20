@@ -255,9 +255,11 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   void initState() {
     super.initState();
-    if (Platform.isAndroid) WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addObserver(this);
+    FocusManager.instance.addListener(_considerUpdate);
     model.addListener(_followTask);
     if (model.takeGuideStart()) section = guideFolder;
+    _afterLibraryFrame();
   }
 
   @override
@@ -272,6 +274,7 @@ class _LibraryScreenState extends State<LibraryScreen>
       selected = null;
       reading = false;
       model.addListener(_followTask);
+      _afterLibraryFrame();
     }
   }
 
@@ -297,12 +300,65 @@ class _LibraryScreenState extends State<LibraryScreen>
 
   @override
   void dispose() {
-    if (Platform.isAndroid) WidgetsBinding.instance.removeObserver(this);
+    FocusManager.instance.removeListener(_considerUpdate);
+    WidgetsBinding.instance.removeObserver(this);
     model.removeListener(_followTask);
     query.dispose();
     searchFocus.dispose();
     listScroll.dispose();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _considerUpdate();
+  }
+
+  // PhoneStartup mounts this screen only after pairing and shortcut setup.
+  void _afterLibraryFrame() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) model.updates.mainScreenReady();
+    });
+  }
+
+  final _pointers = <int>{};
+  int _scrolls = 0;
+  void _endPointer(PointerEvent event) {
+    _pointers.remove(event.pointer);
+    _considerUpdate();
+  }
+
+  // Wait for any route above the library and for an active edit to finish.
+  bool _updateScheduled = false;
+  void _considerUpdate() {
+    if (!mounted || _updateScheduled || !model.updates.promptPending) return;
+    _updateScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _updateScheduled = false;
+      if (!mounted ||
+          !model.updates.promptPending ||
+          WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+          ModalRoute.isCurrentOf(context) != true ||
+          (compact && reading) ||
+          section == guideFolder ||
+          _pointers.isNotEmpty ||
+          _scrolls > 0 ||
+          searchFocus.hasFocus ||
+          query.text.isNotEmpty ||
+          _editor.currentState?._picking == true ||
+          _editor.currentState?._bodyFocus.hasFocus == true ||
+          _editor.currentState?._titleFocus.hasFocus == true ||
+          _editor.currentState?._remarkFocus.hasFocus == true ||
+          _marked.isNotEmpty ||
+          _scaffold.currentState?.isDrawerOpen == true ||
+          _editor.currentState?._dirty == true ||
+          FocusManager.instance.primaryFocus?.context
+                  ?.findAncestorWidgetOfExactType<EditableText>() !=
+              null)
+        return;
+      unawaited(model.updates.showPrompt(context));
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
   }
 
   void message(String text) {
@@ -816,7 +872,7 @@ class _LibraryScreenState extends State<LibraryScreen>
   @override
   Widget build(BuildContext context) {
     final mobile = compact;
-    return CallbackShortcuts(
+    final body = CallbackShortcuts(
       bindings: {
         for (final key in [LogicalKeyboardKey.keyF, LogicalKeyboardKey.keyN])
           for (final meta in [true, false])
@@ -826,6 +882,10 @@ class _LibraryScreenState extends State<LibraryScreen>
       child: ListenableBuilder(
         listenable: model,
         builder: (context, _) {
+          if (model.updates.promptPending &&
+              ModalRoute.isCurrentOf(context) == true) {
+            _considerUpdate();
+          }
           if (!_main.contains(section) &&
               section != _visualFolder &&
               !Library.sources.contains(_sourceOf(section)) &&
@@ -874,6 +934,9 @@ class _LibraryScreenState extends State<LibraryScreen>
             },
             child: Scaffold(
               key: _scaffold,
+              onDrawerChanged: (open) {
+                if (!open) _considerUpdate();
+              },
               drawer: mobile && !showDetail ? _phoneDrawer() : null,
               drawerEnableOpenDragGesture: !listBack && !showDetail,
               drawerScrimColor: const Color(0x30000000),
@@ -969,6 +1032,22 @@ class _LibraryScreenState extends State<LibraryScreen>
             ),
           );
         },
+      ),
+    );
+    return Listener(
+      onPointerDown: (event) => _pointers.add(event.pointer),
+      onPointerCancel: _endPointer,
+      onPointerUp: _endPointer,
+      child: NotificationListener<ScrollNotification>(
+        onNotification: (event) {
+          if (event is ScrollStartNotification) _scrolls++;
+          if (event is ScrollEndNotification) {
+            if (_scrolls > 0) _scrolls--;
+            _considerUpdate();
+          }
+          return false;
+        },
+        child: body,
       ),
     );
   }

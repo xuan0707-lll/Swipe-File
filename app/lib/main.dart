@@ -49,7 +49,7 @@ Future<void> main(List<String> args) async {
         ? null
         : Directory((await native.invokeMethod<String>('documents'))!);
     final lib = Library.open(root, desktop: desktop, documentParent: docs);
-    final model = LibraryModel(lib);
+    final model = LibraryModel(lib, automaticUpdates: check == null);
     if ((Platform.isWindows && args.contains('--update-rolled-back')) ||
         (Platform.isMacOS &&
             Platform.environment['SWIPE_MAC_ROLLBACK'] == '1')) {

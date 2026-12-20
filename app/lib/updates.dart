@@ -1,7 +1,7 @@
 part of 'controller.dart';
 
 /// Keep in step with `version:` in pubspec.yaml (checked by update_test).
-const appVersion = '0.4.7';
+const appVersion = '0.4.8';
 
 /// The helper only retires the previous bundle after this exact process
 /// opens the library and renders its first frame.
@@ -65,25 +65,87 @@ class AppUpdates {
       offer?.installable == true &&
       const {'android', 'windows', 'macos'}.contains(_updatePlatform);
 
+  bool _started = false;
+  void mainScreenReady() {
+    if (!_m.automaticUpdates || checker == null || _started || _m._closed)
+      return;
+    _started = true;
+    unawaited(autoCheck());
+    if (!_m.preview) {
+      _m._timers.add(
+        Timer.periodic(UpdateChecker.interval, (_) => unawaited(autoCheck())),
+      );
+    }
+  }
+
+  bool _pending = false, _showing = false;
+  bool get promptPending => _pending && canInstall && !checking && !downloading;
+
+  // Remember presentation across restarts, even if another build arrives today.
+  bool _recentlyShown() {
+    final stamp = _m.library.setting('update.lastPrompt');
+    final then = DateTime.tryParse(stamp ?? '');
+    final now = checker!.clock();
+    return then != null &&
+        !then.isAfter(now) &&
+        now.difference(then) < UpdateChecker.interval;
+  }
+
+  void _remember() {
+    _m.library.setSetting(
+      'update.lastPrompt',
+      checker!.clock().toUtc().toIso8601String(),
+    );
+  }
+
   Future<void> autoCheck() async {
     final c = checker;
-    if (c == null || checking) return;
+    if (c == null || checking || downloading || _showing) return;
+    checking = true;
     try {
       final found = await c.checkAutomatically();
-      if (found != null) offer = found;
-    } catch (_) {}
-    _m._notify();
+      if (!_m._closed) {
+        offer = found;
+        upToDate = false;
+        _pending = canInstall && !_recentlyShown();
+      }
+    } on UpdateException {
+      // A background check must not interrupt work when offline.
+    } finally {
+      checking = false;
+      _m._notify();
+    }
+  }
+
+  Future<void> showPrompt(BuildContext context) async {
+    if (!promptPending) return;
+    _pending = false;
+    final item = offer!;
+    _showing = true;
+    message = '';
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => _UpdatePrompt(this, item),
+      );
+    } finally {
+      _showing = false;
+      if (!_m._closed) _remember();
+    }
   }
 
   Future<void> checkNow() async {
     final c = checker;
-    if (c == null || checking) return;
+    if (c == null || checking || downloading) return;
+    _pending = false;
     checking = true;
     message = '';
     upToDate = false;
     _m._notify();
     try {
       offer = await c.check();
+      if (!_m._closed && offer != null) _remember();
       upToDate = offer == null;
     } on UpdateException catch (e) {
       message = e.message;
@@ -113,6 +175,7 @@ class AppUpdates {
   Future<void> install() async {
     final target = offer;
     if (target == null || !canInstall) return;
+    _pending = false;
     await installOffer(target);
   }
 
@@ -464,3 +527,96 @@ exit 1
   '$attempts',
   ...open,
 ], mode: ProcessStartMode.detached);
+
+class _UpdatePrompt extends StatelessWidget {
+  const _UpdatePrompt(this.updates, this.item);
+  final AppUpdates updates;
+  final UpdateOffer item;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: updates._m,
+    builder: (context, _) {
+      final busy = updates.downloading;
+      final progress = updates.progress;
+      return PopScope(
+        canPop: !busy,
+        child: AlertDialog(
+          scrollable: true,
+          insetPadding: const EdgeInsets.symmetric(
+            horizontal: 20,
+            vertical: 24,
+          ),
+          constraints: const BoxConstraints(maxWidth: 420),
+          title: Row(
+            children: [
+              Image.asset('assets/icon.png', width: 42, height: 42),
+              const SizedBox(width: 12),
+              const Expanded(
+                child: Text(
+                  '发现新版本',
+                  style: TextStyle(fontSize: 21, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ],
+          ),
+          content: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '灵感库 ${item.version}　·　当前版本 $appVersion',
+                style: const TextStyle(fontSize: 14, color: Color(0xff58595e)),
+              ),
+              if (item.notes.trim().isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  item.notes.trim(),
+                  style: const TextStyle(fontSize: 15, height: 1.55),
+                ),
+              ],
+              if (busy) ...[
+                const SizedBox(height: 18),
+                LinearProgressIndicator(value: progress),
+                const SizedBox(height: 8),
+                Text(
+                  progress == null
+                      ? '正在下载…'
+                      : '正在下载 ${(progress * 100).round()}%',
+                ),
+              ],
+              if (updates.message.isNotEmpty) ...[
+                const SizedBox(height: 14),
+                Text(
+                  updates.message,
+                  style: const TextStyle(fontSize: 14, height: 1.5),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            if (busy)
+              TextButton(onPressed: updates.cancel, child: const Text('取消下载'))
+            else ...[
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: const Text('稍后提醒'),
+              ),
+              FilledButton(
+                onPressed: () async {
+                  await updates.install();
+                  if (context.mounted &&
+                      updates.message.isEmpty &&
+                      ModalRoute.isCurrentOf(context) == true) {
+                    Navigator.of(context).pop();
+                  }
+                },
+                child: const Text('立即更新'),
+              ),
+            ],
+          ],
+        ),
+      );
+    },
+  );
+}

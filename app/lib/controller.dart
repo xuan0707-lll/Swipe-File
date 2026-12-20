@@ -233,6 +233,7 @@ class Entry {
 class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   final Library library;
   final bool preview;
+  final bool automaticUpdates;
   final Processor? _processor;
   final _timers = <Timer>[];
   bool _draining = false;
@@ -311,6 +312,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   LibraryModel(
     this.library, {
     this.preview = false,
+    this.automaticUpdates = true,
     Processor? processor,
     UpdateChecker? updateChecker,
   }) : _processor = processor {
@@ -409,12 +411,6 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     }
     if (!preview) installGuide();
     refresh();
-    // Delayed, throttled to once a day, never blocks the window.
-    if (!preview && updates.checker != null) {
-      _timers.add(
-        Timer(const Duration(seconds: 15), () => updates.autoCheck()),
-      );
-    }
     if (library.desktop &&
         !preview &&
         (Platform.isMacOS || Platform.isWindows)) {
