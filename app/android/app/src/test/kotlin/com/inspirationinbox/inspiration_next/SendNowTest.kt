@@ -53,7 +53,7 @@ class SendNowTest {
                     check(path == "/sync" && headers["content-type"] == "application/json")
                     val json = JSONObject(String(body, Charsets.UTF_8))
                     requests += headers["authorization"] to json
-                    val bytes = reply(json.getJSONObject("entry")).toByteArray()
+                    val bytes = reply(json.optJSONObject("entry") ?: json).toByteArray()
                     it.getOutputStream().apply {
                         write(("HTTP/1.1 $status X\r\nContent-Type: application/json\r\n" +
                             "Content-Length: ${bytes.size}\r\nConnection: close\r\n\r\n").toByteArray())
@@ -117,6 +117,17 @@ class SendNowTest {
         // A receipt lets later batch runs skip this entry; the file itself stays for the app to import.
         assertTrue(File(support, "InboxReceipts/${entry.getString("id")}.ack").isFile)
         assertTrue(saved.isFile)
+    }
+
+    @Test fun statusUsesOnlyTheReceiptAndNeverSubmitsAnotherLink() {
+        reply = { """{"id":"job","phase":"ready"}""" }
+        assertEquals("已入库，文案已生成", PendingSync.status(credential(), "job", true))
+        val (auth, body) = requests.single()
+        assertEquals("Bearer $id.$key", auth)
+        assertEquals("status", body.getString("op"))
+        assertEquals("job", body.getString("id"))
+        assertEquals(3, body.length())
+        assertTrue(inbox().isEmpty())
     }
 
     @Test fun queuedWithoutProgressIsQueued() {

@@ -358,6 +358,8 @@ def mlx_command(package, script):
         python = models.interpreter(kind, preview_runtime())
         if python:
             return [str(python), '-IB', str(ROOT / script)]
+        if kind == 'speech':
+            raise ValueError('语音转写组件未就绪，请在电脑的「设置 → 本地模型」中安装语音转写组件后重试。')
     uv = executable('uv')
     if not uv:
         raise ValueError('尚未找到本机模型的运行环境。')
@@ -369,14 +371,19 @@ def local_whisper(segments, model, info):
     title = clean_text(info.get('title') or '')[:140]
     caption = clean_text(info.get('description') or '')[:240]
     context = f'视频标题是《{title}》。{caption}' if title else caption
-    completed = subprocess.run(
-        [*mlx_command('mlx-whisper', 'transcribe_mlx.py'), str(model), context, *map(str, segments)],
-        env={**os.environ, 'HF_HUB_OFFLINE': '1'},
-        check=True, stdout=subprocess.PIPE, encoding='utf-8',
-        stderr=None if os.environ.get('INSPIRATION_PROGRESS') == '1' else subprocess.PIPE,
-        timeout=max(600, 135 * len(segments)),
-    )
-    return normalize_transcript(json.loads(completed.stdout))
+    try:
+        completed = subprocess.run(
+            [*mlx_command('mlx-whisper', 'transcribe_mlx.py'), str(model), context, *map(str, segments)],
+            env={**os.environ, 'HF_HUB_OFFLINE': '1'},
+            check=True, stdout=subprocess.PIPE, encoding='utf-8',
+            stderr=None if os.environ.get('INSPIRATION_PROGRESS') == '1' else subprocess.PIPE,
+            timeout=max(600, 135 * len(segments)),
+        )
+        return normalize_transcript(json.loads(completed.stdout))
+    except subprocess.TimeoutExpired:
+        raise ValueError('本机语音转写超时，请稍后重试。') from None
+    except (OSError, subprocess.CalledProcessError, json.JSONDecodeError, UnicodeError):
+        raise ValueError('本机语音转写未完成，请在电脑的「设置 → 本地模型」中检查语音转写组件后重试。') from None
 
 
 def normalize_transcript(texts):

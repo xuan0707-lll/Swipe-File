@@ -81,22 +81,19 @@ class PhoneStartup extends StatelessWidget {
     builder: (context, library) {
       if (!model._phoneRestored) return const Scaffold();
       if (model.phoneReady) return library!;
-      return PopScope(
-        canPop: false,
-        child: Scaffold(
-          resizeToAvoidBottomInset: false,
-          body: Stack(
-            fit: StackFit.expand,
-            children: [
-              ExcludeSemantics(
-                child: ExcludeFocus(
-                  child: IgnorePointer(child: _Settings(model)),
-                ),
+      return Scaffold(
+        resizeToAvoidBottomInset: false,
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            ExcludeSemantics(
+              child: ExcludeFocus(
+                child: IgnorePointer(child: _Settings(model)),
               ),
-              const ModalBarrier(dismissible: false, color: Color(0x87000000)),
-              SafeArea(child: _Welcome(model, requiredSetup: true)),
-            ],
-          ),
+            ),
+            const ModalBarrier(dismissible: false, color: Color(0x87000000)),
+            SafeArea(child: _Welcome(model, requiredSetup: true)),
+          ],
         ),
       );
     },
@@ -160,9 +157,15 @@ class _PairComputerState extends State<_PairComputer> {
 }
 
 class _CaptureConfiguration extends StatefulWidget {
-  const _CaptureConfiguration({required this.ios, this.onVerified});
+  const _CaptureConfiguration({
+    super.key,
+    required this.ios,
+    this.onVerified,
+    this.verifications,
+  });
   final bool ios;
-  final VoidCallback? onVerified;
+  final ValueChanged<bool>? onVerified;
+  final Stream<void>? verifications;
 
   @override
   State<_CaptureConfiguration> createState() => _CaptureConfigurationState();
@@ -172,45 +175,49 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
   late final AppLifecycleListener lifecycle;
   bool busy = false, verified = false;
   String hint = '';
-  Timer? _checkTimer;
+  StreamSubscription<void>? _verification;
   int generation = 0;
 
   @override
   void initState() {
     super.initState();
     lifecycle = AppLifecycleListener(onResume: () => unawaited(_check()));
-    if (widget.onVerified != null) unawaited(_check());
+    _verification = widget.verifications?.listen((_) => unawaited(_check()));
+    if (widget.onVerified != null) unawaited(_check(initial: true));
   }
 
   @override
   void dispose() {
     lifecycle.dispose();
-    _checkTimer?.cancel();
+    _verification?.cancel();
     super.dispose();
   }
 
-  void _success() {
+  void _success({bool advance = true}) {
     if (!mounted || verified) return;
-    _checkTimer?.cancel();
     setState(() {
       verified = true;
-      hint = widget.ios ? '快捷指令已验证。' : '已添加灵感库快捷按钮。';
+      hint = widget.ios ? '已确认快捷收藏入口。' : '已添加灵感库快捷按钮。';
     });
-    widget.onVerified?.call();
+    widget.onVerified?.call(advance);
   }
 
-  Future<void> _check({bool manual = false}) async {
+  Future<void> _check({bool manual = false, bool initial = false}) async {
     if (verified || !mounted) return;
     final id = ++generation;
     try {
-      final ok = await native.invokeMethod<bool>(
-        widget.ios ? 'captureShortcutReady' : 'captureTileAdded',
-      );
+      final ok = await native
+          .invokeMethod<bool>(
+            widget.ios ? 'captureShortcutReady' : 'captureTileAdded',
+          )
+          .timeout(const Duration(seconds: 4));
       if (!mounted || verified || id != generation) return;
       if (ok == true) {
-        _success();
+        _success(advance: !initial);
         return;
       }
+    } on TimeoutException {
+      // An unresponsive system panel must not trap the user.
     } on PlatformException {
       // Re-check when the protected data or system UI is available again.
     } on MissingPluginException {
@@ -219,7 +226,7 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
     if (manual && mounted && !verified && id == generation) {
       setState(
         () => hint = widget.ios
-            ? '还未收到验证结果，请重新复制验证文字并运行一次“存到灵感库”。'
+            ? '尚未检测到入口。已添加快捷指令时，请点“已添加，验证并继续”。'
             : '没有检测到添加记录。请在下拉面板中添加“灵感库”。已有按钮可复制普通文字后轻点一次，再返回检查。',
       );
     }
@@ -233,23 +240,18 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
     });
     try {
       if (widget.ios) {
-        final started = await native.invokeMethod<bool>(
-          'beginCaptureShortcutCheck',
-        );
+        final opened = await native
+            .invokeMethod<bool>('beginCaptureShortcutCheck')
+            .timeout(const Duration(seconds: 6));
         if (!mounted || verified) return;
-        if (started != true) throw StateError('暂时无法复制验证文字，请重试。');
-        hint = '已复制。请在两分钟内运行“存到灵感库”，再返回这里。验证不会添加文案。';
-        _checkTimer?.cancel();
-        _checkTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
-          if (!mounted || timer.tick >= 60) timer.cancel();
-          if (mounted &&
-              WidgetsBinding.instance.lifecycleState ==
-                  AppLifecycleState.resumed) {
-            unawaited(_check());
-          }
-        });
+        hint = opened == true
+            ? '请在“快捷指令”里允许运行，然后回到灵感库。若未运行，请在两分钟内手动点一次“存到灵感库”。'
+            : '请打开“快捷指令”，在两分钟内手动运行一次“存到灵感库”，再返回。';
+        await _check();
       } else {
-        final result = await native.invokeMethod<String>('requestCaptureTile');
+        final result = await native
+            .invokeMethod<String>('requestCaptureTile')
+            .timeout(const Duration(seconds: 30));
         if (!mounted || verified) return;
         if (result == 'added' || result == 'alreadyAdded') {
           _success();
@@ -262,7 +264,9 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
         };
       }
     } catch (_) {
-      hint = widget.ios ? '未能复制验证文字，请返回灵感库重试。' : '请在下拉面板的“编辑”中手动添加“灵感库”，再返回检查。';
+      hint = widget.ios
+          ? '未能打开快捷指令，请返回重试或在控制中心添加灵感库控件。'
+          : '请在下拉面板的“编辑”中手动添加“灵感库”，再返回检查。';
     } finally {
       if (mounted) setState(() => busy = false);
     }
@@ -277,8 +281,8 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
         if (widget.ios)
           OutlinedButton.icon(
             onPressed: busy ? null : _request,
-            icon: const Icon(Icons.copy_outlined, size: 18),
-            label: const Text('复制验证文字'),
+            icon: const Icon(Icons.check_circle_outline, size: 18),
+            label: const Text('已添加，验证并继续'),
           )
         else
           FilledButton.icon(
@@ -289,7 +293,7 @@ class _CaptureConfigurationState extends State<_CaptureConfiguration> {
         if (widget.onVerified != null)
           TextButton(
             onPressed: busy ? null : () => _check(manual: true),
-            child: Text(widget.ios ? '检查设置' : '检查是否已添加'),
+            child: Text(widget.ios ? '重新检测控制中心' : '检查是否已添加'),
           ),
       ],
       if (hint.isNotEmpty)
@@ -312,23 +316,30 @@ class _Welcome extends StatefulWidget {
 class _WelcomeState extends State<_Welcome> {
   int index = 0;
   bool verified = false;
+  late bool wasPaired;
   LibraryModel get m => widget.model;
 
   @override
   void initState() {
     super.initState();
-    if (widget.requiredSetup && m.paired) index = 2;
+    wasPaired = m.paired;
     m.addListener(_onPair);
   }
 
   void _onPair() {
     if (!mounted || m.library.desktop || !widget.requiredSetup) return;
+    if (wasPaired == m.paired) return;
+    wasPaired = m.paired;
     if (m.paired && index == 1) setState(() => index = 2);
     if (!m.paired && index > 1)
       setState(() {
         index = 1;
         verified = false;
       });
+  }
+
+  void _back() {
+    if (index > 0) setState(() => index--);
   }
 
   @override
@@ -364,7 +375,7 @@ class _WelcomeState extends State<_Welcome> {
         (
           ios ? '从控制中心收藏' : '设置下拉快捷收藏',
           ios
-              ? '已有指令可直接验证。首次添加后，在控制中心轻点“＋”，选择“添加控制 → 快捷指令”，选取“存到灵感库”。'
+              ? '在控制中心添加“快捷指令”，选取“存到灵感库”。已有指令可直接验证，验证会替换剪贴板并打开快捷指令，不会添加文案。'
               : '将“灵感库”添加到下拉快捷设置，复制作品分享链接后轻点这个按钮，就能留在原页面收藏。',
           ios
               ? Icons.control_point_duplicate_rounded
@@ -372,9 +383,26 @@ class _WelcomeState extends State<_Welcome> {
           Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (ios) ...[
+              if (ios && !verified) ...[
                 _ShortcutSetup(m),
                 const SizedBox(height: 8),
+              ],
+              _CaptureConfiguration(
+                key: const ValueKey('shortcut-step'),
+                ios: ios,
+                verifications: ios ? m._shortcutVerified.stream : null,
+                onVerified: requiredSetup
+                    ? (advance) {
+                        if (mounted && m.paired && index == 2) {
+                          setState(() {
+                            verified = true;
+                            if (advance) index = 3;
+                          });
+                        }
+                      }
+                    : null,
+              ),
+              if (ios && !verified)
                 const ExpansionTile(
                   tilePadding: EdgeInsets.zero,
                   title: Text(
@@ -383,29 +411,11 @@ class _WelcomeState extends State<_Welcome> {
                   ),
                   children: [
                     Text(
-                      '在“快捷指令”中新建指令，先添加“获取剪贴板”，再添加灵感库的“灵感库”动作，将分享文本设为剪贴板的结果，命名为“存到灵感库”。iOS 18 以下可在“快捷指令”中运行。',
+                      '在“快捷指令”中新建“存到灵感库”，添加“获取剪贴板”和灵感库的“灵感库”动作，将分享文本设为剪贴板的结果。也可在 iOS 18 及以上的控制中心直接添加灵感库控件，此方式会打开应用。',
                       style: TextStyle(height: 1.5, fontSize: 14),
                     ),
                   ],
                 ),
-                const SizedBox(height: 12),
-                const Text(
-                  '复制验证文字后，在两分钟内运行一次指令。验证会替换剪贴板内容，不会存入文案库。',
-                  style: TextStyle(height: 1.5, fontSize: 14),
-                ),
-              ],
-              _CaptureConfiguration(
-                ios: ios,
-                onVerified: requiredSetup
-                    ? () {
-                        if (mounted && m.paired && index == 2)
-                          setState(() {
-                            verified = true;
-                            index = 3;
-                          });
-                      }
-                    : null,
-              ),
             ],
           ),
         ),
@@ -415,7 +425,7 @@ class _WelcomeState extends State<_Welcome> {
               ? '在作品页复制分享链接，从控制中心运行“存到灵感库”。确认已保存后，收起控制中心就能继续看视频。电脑离线时，链接保存在“待处理”中。'
               : '复制一条作品分享链接，下拉快捷设置并轻点“灵感库”。在支持系统分享的应用中，也可以直接分享给灵感库。电脑离线时，链接保存在“待处理”中。',
           Icons.check_circle_outline_rounded,
-          ios ? const _CaptureAlerts() : null,
+          const _CaptureAlerts(),
         ),
       ] else ...[
         if (mac || Platform.isWindows)
@@ -468,7 +478,7 @@ class _WelcomeState extends State<_Welcome> {
         index == 0 ||
         (index == 1 && m.paired) ||
         (index >= 2 && m.paired && verified);
-    return Dialog(
+    final dialog = Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 30),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
       child: ConstrainedBox(
@@ -495,7 +505,9 @@ class _WelcomeState extends State<_Welcome> {
                       ),
                     ),
                   const Spacer(),
-                  if (!requiredSetup)
+                  if (requiredSetup && index == 2)
+                    TextButton(onPressed: _back, child: const Text('取消'))
+                  else if (!requiredSetup)
                     TextButton(
                       onPressed: () => Navigator.pop(context),
                       child: Text(
@@ -557,11 +569,8 @@ class _WelcomeState extends State<_Welcome> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  if (index > 0 && (!requiredSetup || !m.paired))
-                    TextButton(
-                      onPressed: () => setState(() => index--),
-                      child: const Text('上一步'),
-                    ),
+                  if (index > 0)
+                    TextButton(onPressed: _back, child: const Text('上一步')),
                   const Spacer(),
                   if (canContinue)
                     FilledButton(
@@ -584,6 +593,14 @@ class _WelcomeState extends State<_Welcome> {
           ),
         ),
       ),
+    );
+    if (!requiredSetup) return dialog;
+    return PopScope(
+      canPop: false,
+      onPopInvokedWithResult: (popped, _) {
+        if (!popped) _back();
+      },
+      child: dialog,
     );
   }
 }

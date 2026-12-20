@@ -63,6 +63,16 @@ internal object PendingSync {
         "已保存，等待同步"
     }
 
+    // Poll an existing receipt by ID through the same authenticated connection.
+    // Only display local strings, never text supplied by another device.
+    fun status(credential: String, id: String, loopback: Boolean = false): String? {
+        val packet = JSONObject().put("v", 1).put("op", "status").put("id", id)
+        val reply = withDeadline(post(parse(credential, loopback), packet.toString().toByteArray()))
+        if (reply.optString("id") != id) throw Failed(Failure.Unconfirmed)
+        if (reply.optBoolean("discarded")) return null
+        return message(reply)
+    }
+
     private fun submitOne(device: Device, saved: File, support: File): String {
         val inbox = File(support, "Inbox")
         if (saved.parentFile?.canonicalFile != inbox.canonicalFile || !saved.name.endsWith(".json") ||

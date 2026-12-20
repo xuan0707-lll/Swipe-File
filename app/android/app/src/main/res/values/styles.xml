@@ -15,7 +15,7 @@
     <style name="NormalTheme" parent="@android:style/Theme.Light.NoTitleBar">
         <item name="android:windowBackground">?android:colorBackground</item>
     </style>
-    <!-- Invisible but focusable: Android only lets the focused app read the clipboard.
+    <!-- Compact and focusable: Android only lets the focused app read the clipboard.
          windowNoDisplay would never receive focus. -->
     <style name="CollectTheme" parent="@android:style/Theme.Translucent.NoTitleBar">
         <item name="android:windowBackground">@android:color/transparent</item>

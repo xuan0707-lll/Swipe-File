@@ -76,14 +76,18 @@ extension DeviceLink on LibraryModel {
     final wasConnected = connected;
     _recordConnection();
     if (data['op'] == 'analysis') unawaited(_analyze());
-    if (data['op'] == 'submit') {
-      unawaited(_process());
+    if (data['op'] == 'submit' || data['op'] == 'status') {
+      if (data['op'] == 'submit') unawaited(_process());
       final stage = _progress[reply['id']];
       if (stage != null && reply['discarded'] != true) {
         reply['progress'] = stage;
         reply['phase'] = 'queued';
         reply['error'] = '';
       }
+    }
+    if (data['op'] == 'status') {
+      if (!wasConnected) _notify();
+      return reply;
     }
     if (data['op'] == 'image'
         ? reply['stored'] == true
@@ -440,7 +444,7 @@ class _ShortcutSetupState extends State<_ShortcutSetup> {
   );
 }
 
-/// Check the banner permission when the user returns from iOS Settings.
+/// Refresh notification permission after returning from system settings.
 /// Viewing this page never asks for permission or starts a capture.
 class _CaptureAlerts extends StatefulWidget {
   const _CaptureAlerts();
@@ -498,6 +502,7 @@ class _CaptureAlertsState extends State<_CaptureAlerts> {
 
   @override
   Widget build(BuildContext context) {
+    final android = Theme.of(context).platform == TargetPlatform.android;
     final enabled = status == 'ready';
     final settings = status == 'settings';
     return Column(
@@ -512,17 +517,21 @@ class _CaptureAlertsState extends State<_CaptureAlerts> {
               excludeFromSemantics: true,
             ),
             const SizedBox(width: 6),
-            const Expanded(
+            Expanded(
               child: Text(
-                '保存失败通知',
-                style: TextStyle(fontWeight: FontWeight.w600),
+                android ? '收藏和转写通知' : '保存失败通知',
+                style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),
           ],
         ),
         const SizedBox(height: 6),
         Text(
-          enabled
+          android
+              ? (enabled
+                    ? '已开启通知，收藏后可在通知栏查看电脑的转写状态。'
+                    : '收藏后会短暂显示文字。允许通知后，还能在通知栏查看转写状态。')
+              : enabled
               ? '已允许灵感库显示横幅。灵感库会提示失败原因。系统运行提示由“快捷指令”管理。'
               : settings
               ? '请在系统设置中允许灵感库发送通知，并选中“横幅”。否则，错误由“快捷指令”显示。'
@@ -531,7 +540,13 @@ class _CaptureAlertsState extends State<_CaptureAlerts> {
         if (!enabled)
           TextButton(
             onPressed: busy ? null : _enable,
-            child: Text(settings ? '前往通知设置' : '开启保存失败通知'),
+            child: Text(
+              settings
+                  ? '前往通知设置'
+                  : android
+                  ? '开启转写通知'
+                  : '开启保存失败通知',
+            ),
           ),
       ],
     );
@@ -963,6 +978,8 @@ class _SettingsState extends State<_Settings> {
               ),
               const SizedBox(height: 16),
               const _CaptureConfiguration(ios: false),
+              const SizedBox(height: 20),
+              const _CaptureAlerts(),
             ],
             '文案管理' => _documents(),
             _ => [

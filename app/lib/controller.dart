@@ -244,6 +244,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   bool _checkingNetwork = false;
   InboxServer? _server;
   InboxClient? _client;
+  final _shortcutVerified = StreamController<void>.broadcast();
   bool _phoneRestored = false;
   bool get paired => _client != null;
 
@@ -402,6 +403,9 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     if (!preview && Platform.isIOS) {
       native.setMethodCallHandler((call) async {
+        if (call.method == 'captureShortcutVerified' && !_closed) {
+          _shortcutVerified.add(null);
+        }
         if (call.method == 'captureReady' && !_closed) {
           _importCaptures();
           _load();
@@ -572,6 +576,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   @override
   void dispose() {
     _closed = true;
+    unawaited(_shortcutVerified.close());
     _connection?.cancel();
     if (!preview &&
         (Platform.isIOS || Platform.isMacOS || Platform.isWindows)) {

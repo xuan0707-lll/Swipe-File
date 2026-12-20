@@ -18,6 +18,9 @@ Future<void> main() async {
   var pc = open(true), phone = open(false);
   final item = Capture.fromShare('https://b23.tv/offlineRetry');
   try {
+    final status = {'v': 1, 'op': 'status', 'id': item.id};
+    final missing = await pc.serve(status);
+    check(missing['discarded'] == true && pc.pending.isEmpty, '查询不存在的收藏不会创建任务');
     phone.enqueue(item);
     await phone.sync((request) {
       if (request['op'] == 'submit') {
@@ -32,6 +35,13 @@ Future<void> main() async {
     } finally {
       db.dispose();
     }
+    final exhausted = await pc.serve({...status, 'retry': true});
+    check(
+        exhausted['phase'] == 'retry' &&
+            exhausted['exhausted'] == true &&
+            !exhausted.containsKey('error') &&
+            pc.pending.single['tries'] == 5,
+        '通知只查询状态，不回传内容或重新排队');
     await phone.sync(pc.serve);
     check(phone.pending.single['next'] == -1, '手机收到重试次数已用尽的回执');
 

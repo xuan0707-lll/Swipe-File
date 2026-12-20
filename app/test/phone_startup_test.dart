@@ -14,8 +14,6 @@ class _Phone extends LibraryModel {
   bool linked = false;
   @override
   bool get paired => linked || super.paired;
-  @override
-  Future<bool> syncNow() async => false;
 }
 
 Future<void> _tap(WidgetTester t, String text) async {
@@ -93,8 +91,8 @@ void main() {
       expect(find.text(ios ? '添加后台收藏快捷指令' : '添加灵感库快捷按钮'), findsOneWidget);
       expect(find.text(ios ? '添加灵感库快捷按钮' : '添加后台收藏快捷指令'), findsNothing);
       expect(find.text('下一步'), findsNothing);
-      await _tap(tester, ios ? '复制验证文字' : '添加灵感库快捷按钮');
-      await _tap(tester, ios ? '检查设置' : '检查是否已添加');
+      await _tap(tester, ios ? '已添加，验证并继续' : '添加灵感库快捷按钮');
+      await _tap(tester, ios ? '重新检测控制中心' : '检查是否已添加');
       expect(requests, 1);
       expect(model.phoneReady, isFalse);
       await tester.pumpWidget(const SizedBox());
@@ -102,8 +100,42 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(LibraryScreen), findsNothing);
       expect(find.text('扫码配对'), findsNothing);
+      expect(find.text('欢迎使用灵感库'), findsOneWidget);
+      await _tap(tester, '下一步');
+      expect(find.textContaining('本机已配对'), findsOneWidget);
+      model.refresh();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('本机已配对'), findsOneWidget);
+      await _tap(tester, '下一步');
       added = true;
-      await _tap(tester, ios ? '检查设置' : '检查是否已添加');
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(find.text('进入灵感库'), findsOneWidget);
+      expect(model.phoneReady, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      added = false;
+      await tester.pumpWidget(InboxApp(model: model));
+      await tester.pumpAndSettle();
+      await _tap(tester, '下一步');
+      await _tap(tester, '下一步');
+      await _tap(tester, '取消');
+      model.refresh();
+      await tester.pumpAndSettle();
+      expect(find.textContaining('本机已配对'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('欢迎使用灵感库'), findsOneWidget);
+      await _tap(tester, '下一步');
+      added = true;
+      await _tap(tester, '下一步');
+      expect(find.text(ios ? '已确认快捷收藏入口。' : '已添加灵感库快捷按钮。'), findsOneWidget);
+      expect(find.text('进入灵感库'), findsNothing);
+      await _tap(tester, '下一步');
+      expect(find.text(ios ? '保存失败通知' : '收藏和转写通知'), findsOneWidget);
+      await _tap(tester, '上一步');
+      expect(find.text('下一步'), findsOneWidget);
+      await _tap(tester, '下一步');
       expect(find.text('进入灵感库'), findsOneWidget);
       await _tap(tester, '进入灵感库');
       expect(model.phoneReady, isTrue);

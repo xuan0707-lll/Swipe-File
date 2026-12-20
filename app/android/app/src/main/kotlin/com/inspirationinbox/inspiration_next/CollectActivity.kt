@@ -7,32 +7,49 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.media.MediaPlayer
-import android.os.Build
+import android.graphics.Color
+import android.graphics.drawable.GradientDrawable
+import android.view.Gravity
+import android.view.View
+import android.widget.TextView
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.view.WindowManager
-import android.widget.Toast
 import java.util.concurrent.Executors
 import java.util.concurrent.SynchronousQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 
-/**
- * Transparent, UI-less trampoline launched by the tile. Android only grants
- * clipboard access to the focused app, so read exactly once on first focus.
- *
- * The activity stays (invisible and untouchable) until the status is known:
- * Android 13+ suppresses toasts from background apps without notification
- * permission, so the Toast must be shown while this activity is in front.
- */
+/** Read the clipboard exactly once on focus, then keep only a brief
+ * non-modal status strip. No overlay permission or system toast required. */
 class CollectActivity : Activity() {
     private val requests = CaptureRequests()
-    private var status: Toast? = null
+    private lateinit var status: TextView
     private var resumed = false
 
     override fun onCreate(state: Bundle?) {
         super.onCreate(state)
+        fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
+        status = TextView(this).apply {
+            textSize = 16f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(dp(20), dp(14), dp(20), dp(14))
+            background = GradientDrawable().apply {
+                cornerRadius = dp(19).toFloat()
+                setColor(Color.rgb(33, 37, 45))
+            }
+            accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+        }
+        setContentView(status)
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
+        window.setGravity(Gravity.TOP or Gravity.CENTER_HORIZONTAL)
+        window.attributes = window.attributes.apply {
+            width = minOf(resources.displayMetrics.widthPixels - dp(32), dp(360))
+            height = WindowManager.LayoutParams.WRAP_CONTENT
+            y = dp(54)
+        }
         if (state == null || state.getBoolean("awaitingFocus")) begin(intent) else finish()
     }
 
@@ -52,10 +69,9 @@ class CollectActivity : Activity() {
         // Gate every entry point before touching shared text or the clipboard.
         val blocked = CaptureSetup.blockedReason(this)
         val ticket = requests.begin(shared, blocked = blocked != null)
-        status?.cancel()
-        status = null
+        window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        status.text = "灵感库 · 正在读取链接…"
         if (blocked != null) {
-            hideWindow()
             showStatus(ticket, blocked)
             return
         }
@@ -64,10 +80,6 @@ class CollectActivity : Activity() {
             val text = runCatching { request.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
             submit(ticket, text)
         } else {
-            // The previous submission hid this same window. Restore its
-            // ability to gain focus before requesting the next clipboard.
-            window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-            window.attributes = window.attributes.apply { alpha = 1f }
             readClipboard(hasWindowFocus())
         }
     }
@@ -98,37 +110,17 @@ class CollectActivity : Activity() {
         submit(ticket, text)
     }
 
-    private fun hideWindow() {
-        // Fully transparent + untouchable: taps reach the app underneath
-        // (Android 12+ lets touches pass only through alpha-0 windows).
-        // A zero-alpha window never gains focus, so apply it only after reading.
-        window.attributes = window.attributes.apply { alpha = 0f }
-        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-    }
-
     private fun submit(ticket: Long, text: String?) {
-        hideWindow()
+        window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+        status.text = "灵感库 · 正在保存…"
         Capture.run(applicationContext, text) { message -> showStatus(ticket, message) }
     }
 
     private fun showStatus(ticket: Long, message: String) {
         if (!active(ticket)) return
         CaptureSound.playFor(applicationContext, message)
-        val toast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT)
-        status = toast
-        // Android 13+ suppresses toasts enqueued from the background without
-        // notification permission, and the system's own "pasted from your
-        // clipboard" toast can be queued ahead of ours. Stay (invisible,
-        // untouchable) until ours is on screen, at most 4 s.
-        if (Build.VERSION.SDK_INT >= 30) {
-            toast.addCallback(object : Toast.Callback() {
-                override fun onToastShown() = close(ticket)
-            })
-            window.decorView.postDelayed({ close(ticket) }, 4_000)
-        } else {
-            window.decorView.post { close(ticket) }
-        }
-        toast.show()
+        status.text = "灵感库 · " + CaptureAlerts.label(message)
+        window.decorView.postDelayed({ close(ticket) }, 2400)
     }
 
     private fun active(ticket: Long) = !isFinishing && !isDestroyed && requests.current(ticket)
@@ -151,10 +143,17 @@ internal object Capture {
     fun run(context: Context, text: String?, done: (String) -> Unit) {
         worker.execute {
             val support = context.filesDir
+            var id: String? = null
             OneTap.dispatch(text, support, delivery,
-                send = { credential, saved -> PendingSync.send(credential, saved, support) },
+                send = { credential, saved ->
+                    id = saved.nameWithoutExtension
+                    PendingSync.send(credential, saved, support)
+                },
                 readCredential = { DeviceCredential(context.noBackupFilesDir).read() }) { message ->
-                main.post { done(message) }
+                main.post {
+                    done(message)
+                    if (id != null) runCatching { CaptureAlerts.show(context, id!!, message) }
+                }
             }
         }
     }

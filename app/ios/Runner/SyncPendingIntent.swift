@@ -1,11 +1,15 @@
 import AppIntents
 import Foundation
 import InspirationCapture
+#if os(iOS)
+@preconcurrency import WidgetKit
+#endif
 
 /// Verification lives in Runner, never in the synced library or in the
 /// signed template. Only a real invocation can return the random text.
 @MainActor
 struct CaptureShortcutCheck {
+    static var onVerified: (@MainActor () -> Void)?
     static let current = CaptureShortcutCheck(defaults: .standard)
     static let lifetime: TimeInterval = 120
     nonisolated static let prefix = "灵感库快捷收藏验证 "
@@ -15,6 +19,19 @@ struct CaptureShortcutCheck {
     private let expiryKey = "capture.challengeExpiry.v1"
 
     var ready: Bool { defaults.bool(forKey: verifiedKey) }
+
+    func isConfigured() async -> Bool {
+        #if os(iOS)
+        if !ready, #available(iOS 18.0, *) {
+            // WidgetKit exposes our own control, not imported Shortcuts workflows.
+            let controls = try? await ControlCenter.shared.currentControls()
+            if controls?.contains(where: { $0.kind == "com.inspirationinbox.inspirationNext.Control.copy" }) == true {
+                return true
+            }
+        }
+        #endif
+        return ready
+    }
 
     func begin(now: Date = Date()) -> String {
         let text = Self.prefix + UUID().uuidString
@@ -34,6 +51,7 @@ struct CaptureShortcutCheck {
         defaults.set(true, forKey: verifiedKey)
         defaults.removeObject(forKey: pendingKey)
         defaults.removeObject(forKey: expiryKey)
+        Self.onVerified?()
     }
 
     func reset() {

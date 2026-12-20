@@ -22,6 +22,9 @@ final class InspirationNative {
             guard let self else { reply(FlutterMethodNotImplemented); return }
             self.invoke(call, reply)
         }
+        CaptureShortcutCheck.onVerified = { [weak self] in
+            self?.channel.invokeMethod("captureShortcutVerified", arguments: nil)
+        }
         CaptureFeedback.onCapture = { [weak self] in
             self?.channel.invokeMethod("captureReady", arguments: nil)
         }
@@ -33,7 +36,9 @@ final class InspirationNative {
         switch call.method {
         case "pickImage": picker.present(reply)
         case "captureShortcutReady":
-            reply(CaptureShortcutCheck.current.ready)
+            Task { @MainActor in
+                reply(await CaptureShortcutCheck.current.isConfigured())
+            }
         case "beginCaptureShortcutCheck":
             guard UIApplication.shared.applicationState == .active else { reply(false); return }
             let text = CaptureShortcutCheck.current.begin()
@@ -41,7 +46,13 @@ final class InspirationNative {
                 .localOnly: true,
                 .expirationDate: Date().addingTimeInterval(CaptureShortcutCheck.lifetime),
             ])
-            reply(true)
+            // The user explicitly requested a test. Never run a shortcut on resume.
+            var url = URLComponents()
+            url.scheme = "shortcuts"
+            url.host = "run-shortcut"
+            url.queryItems = [URLQueryItem(name: "name", value: "存到灵感库")]
+            guard let target = url.url else { reply(false); return }
+            UIApplication.shared.open(target) { opened in reply(opened) }
         case "captureFailureAlertStatus":
             Task { @MainActor in
                 let status = await CaptureFeedback.failureAlerts()

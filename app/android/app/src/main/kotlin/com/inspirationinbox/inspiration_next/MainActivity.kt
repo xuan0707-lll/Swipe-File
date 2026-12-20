@@ -82,6 +82,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "captureSoundEnabled" -> reply.success(CaptureSound.enabled(this))
+                "captureFailureAlertStatus" -> reply.success(CaptureAlerts.status(this))
+                "enableCaptureFailureAlerts" -> {
+                    CaptureAlerts.request(this)
+                    reply.success(CaptureAlerts.status(this) == "ready")
+                }
                 "captureTileAdded" -> reply.success(CaptureSetup.tileAdded(this))
                 "requestCaptureTile" -> tileRequest.request(this) { reply.success(it) }
                 "setCaptureSound" -> {

@@ -48,6 +48,22 @@ extension Sync on Library {
   Future<Json> serve(Json request) async {
     if (!desktop || request['v'] != 1) throw const FormatException('协议版本不匹配。');
     switch (request['op']) {
+      case 'status':
+        // A notification may outlive the inbox file. Never enqueue, re-send
+        // its contents, or reset backoff while refreshing that notification.
+        final id = _requiredString(request, 'id', 64);
+        final row = _job(id);
+        if (row == null || row['phase'] == 'discarded') {
+          return {'id': id, 'discarded': true};
+        }
+        return {
+          'id': id,
+          'phase': row['phase'],
+          if (row['phase'] == 'retry' &&
+              row['tries'] is int &&
+              row['tries'] >= 5)
+            'exhausted': true,
+        };
       case 'submit':
         final c = Capture.fromJson(request['entry'] as Json);
         enqueue(c);
