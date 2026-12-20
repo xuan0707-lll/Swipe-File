@@ -43,7 +43,7 @@ assert 'ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;' in read('app/ios/Runner.x
 assert f'L"{name}"' in read('app/windows/runner/main.cpp')
 assert f'"ProductName", "{name}"' in read('app/windows/runner/Runner.rc')
 assert 'Swipe File' in read('app/lib/about.dart') and '/user/self' not in read('app/lib/about.dart')
-assert "updateRepository = 'xuan0707-lll/inspiration-next'" in read('lib/update.dart')
+assert "updateRepository = 'xuan0707-lll/Swipe-File'" in read('lib/update.dart')
 print(f'PASS {name} / Swipe File {version}+{build} names, version and platform IDs')
 
 
