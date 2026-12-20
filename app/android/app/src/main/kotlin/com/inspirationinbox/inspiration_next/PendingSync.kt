@@ -127,9 +127,9 @@ internal object PendingSync {
     private fun post(device: Device, body: ByteArray): (MutableList<HttpURLConnection>) -> JSONObject = { open ->
         val host = if (':' in device.host) "[${device.host}]" else device.host
         val connection = URL("https", host, device.port, "/sync").openConnection(Proxy.NO_PROXY) as HttpsURLConnection
+        val pinned = PinnedPeer(device.sha256)
         open += connection
         try {
-            val pinned = PinnedPeer(device.sha256)
             connection.sslSocketFactory = SSLContext.getInstance("TLS")
                 .apply { init(null, arrayOf(pinned), null) }.socketFactory
             // The pin replaces name checks: the certificate names the desktop, not its LAN IP.
