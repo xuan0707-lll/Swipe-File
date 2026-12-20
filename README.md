@@ -235,7 +235,7 @@ Android 端支持 Android 7 及以上版本，直接下载安装 APK 即可使�
   <a href="docs/images/android-install2.png"><img src="docs/images/android-install2.png" width="230" alt="Android 确认安装灵感库应用"></a>
 </p>
 
-### 2. 欢迎引导与连接电脑
+### 2. Android 欢迎引导与连接电脑
 
 首次打开应用后，点击欢迎页“下一步”，确保手机与电脑连在同一 Wi-Fi 上，然后扫描电脑端“设置 → 设备连接”里的二维码（或手动输入两分钟内有效的配对码）。
 
@@ -307,7 +307,7 @@ iPhone 端支持 iOS 16 及以上版本。为保留后台提交与局域网同�
   <a href="docs/images/account.png"><img src="docs/images/account.png" width="700" alt="电脑端 Apple 账户与验证码验证窗口"></a>
 </p>
 
-### 2. 欢迎引导与连接电脑
+### 2. iPhone 欢迎引导与连接电脑
 
 打开 iPhone 上的灵感库，点击欢迎页“下一步”，在同一 Wi-Fi 下扫描电脑端配对二维码或手动输入配对码。
 
