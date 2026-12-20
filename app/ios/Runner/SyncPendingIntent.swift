@@ -2,6 +2,64 @@ import AppIntents
 import Foundation
 import InspirationCapture
 
+/// Verification lives in Runner, never in the synced library or in the
+/// signed template. Only a real invocation can return the random text.
+@MainActor
+struct CaptureShortcutCheck {
+    static let current = CaptureShortcutCheck(defaults: .standard)
+    static let lifetime: TimeInterval = 120
+    nonisolated static let prefix = "灵感库快捷收藏验证 "
+    let defaults: UserDefaults
+    private let verifiedKey = "capture.verified.v1"
+    private let pendingKey = "capture.challenge.v1"
+    private let expiryKey = "capture.challengeExpiry.v1"
+
+    var ready: Bool { defaults.bool(forKey: verifiedKey) }
+
+    func begin(now: Date = Date()) -> String {
+        let text = Self.prefix + UUID().uuidString
+        defaults.set(text, forKey: pendingKey)
+        defaults.set(now.addingTimeInterval(Self.lifetime), forKey: expiryKey)
+        return text
+    }
+
+    func confirm(_ text: String, now: Date = Date()) throws {
+        guard let expiry = defaults.object(forKey: expiryKey) as? Date,
+              now < expiry, expiry.timeIntervalSince(now) <= Self.lifetime,
+              defaults.string(forKey: pendingKey) == text else { throw CaptureError.checkExpired }
+        verified()
+    }
+
+    func verified() {
+        defaults.set(true, forKey: verifiedKey)
+        defaults.removeObject(forKey: pendingKey)
+        defaults.removeObject(forKey: expiryKey)
+    }
+
+    func reset() {
+        defaults.removeObject(forKey: verifiedKey)
+        defaults.removeObject(forKey: pendingKey)
+        defaults.removeObject(forKey: expiryKey)
+    }
+}
+
+/// A valid local credential is sufficient, without a network probe. A locked
+/// Keychain may defer delivery only for a previously paired installation.
+enum CapturePairing {
+    static let pairedKey = "capture.hasLocalPairing.v1"
+    static func device(previouslyPaired: Bool = UserDefaults.standard.bool(forKey: pairedKey),
+                       read: () throws -> String? = { try DeviceKeychain().read() }) throws -> PendingSync.Device? {
+        do {
+            guard let value = try read(), let device = try? PendingSync.Device(credential: value)
+            else { throw CaptureError.pairingRequired }
+            return device
+        } catch is DeviceKeychain.Failure {
+            guard previouslyPaired else { throw CaptureError.pairingLocked }
+            return nil
+        }
+    }
+}
+
 /// A failed write must never return an IntentResult. If the app cannot
 /// deliver its own explanation, preserve the actionable Shortcuts error.
 enum CaptureFailure {
@@ -58,7 +116,7 @@ struct SaveAndSendInspirationIntent: AppIntent {
         return .result(value: message)
     }
 
-    static func save(text: String?) async throws -> String {
+    static func save(text: String?, backgroundShortcut: Bool = true) async throws -> String {
         guard let text, !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             throw CaptureError.emptyClipboard
         }
@@ -66,35 +124,42 @@ struct SaveAndSendInspirationIntent: AppIntent {
             in: .userDomainMask, appropriateFor: nil, create: true) else { throw CaptureError.cannotSave }
         return try await Self.captureAndSend(text: text, support: support, onSaved: {
             #if os(iOS)
+            if backgroundShortcut { CaptureShortcutCheck.current.verified() }
             CaptureFeedback.didSave()
             #endif
-        }) {
+        }, backgroundShortcut: backgroundShortcut) {
             try DeviceKeychain().read()
         }
     }
 
     static func captureAndSend(text: String, support: URL,
                                onSaved: @MainActor @Sendable () -> Void = {},
+                               backgroundShortcut: Bool = true,
+                               previouslyPaired: Bool = UserDefaults.standard.bool(forKey: CapturePairing.pairedKey),
+                               verify: @MainActor @Sendable (String) throws -> Void = { try CaptureShortcutCheck.current.confirm($0) },
                                readCredential: @Sendable () throws -> String?) async throws -> String {
+        if text.hasPrefix(CaptureShortcutCheck.prefix) {
+            guard backgroundShortcut else { throw CaptureError.backgroundShortcutRequired }
+            guard try CapturePairing.device(previouslyPaired: previouslyPaired, read: readCredential) != nil
+            else { throw CaptureError.pairingLocked }
+            try await verify(text)
+            return "快捷收藏验证成功"
+        }
         let entry = try Capture(text: text)
-        // Complete the atomic write even when the device is not paired or the
-        // Shortcut's execution time runs out while contacting the computer.
+        let device = try CapturePairing.device(previouslyPaired: previouslyPaired, read: readCredential)
+        // A sleeping computer must not delay a local write. Only notify the
+        // importer once the complete entry is readable.
         let saved = try entry.save(in: support.appendingPathComponent("Inbox", isDirectory: true))
         await onSaved()
         do {
             try Task.checkCancellation()
-            guard let credential = try readCredential() else {
-                return "已保存，请先扫码配对"
-            }
-            let device = try PendingSync.Device(credential: credential)
+            guard let device else { return "已保存，请解锁后同步" }
             let sync = PendingSync(device: device, support: support)
             let status = try await sync.run(only: saved)
             if status.hasPrefix("已入库") {
                 _ = try? await sync.retryPending(afterCapture: true)
             }
             return status
-        } catch is DeviceKeychain.Failure {
-            return "已保存，请解锁后同步"
         } catch let error as PendingSync.Failure {
             switch error {
             case .invalidDevice, .changedIdentity, .rejected: return "已保存，请检查配对"

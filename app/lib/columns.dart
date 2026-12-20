@@ -101,11 +101,26 @@ extension _Rail on _LibraryScreenState {
                   : Colors.transparent,
               borderRadius: BorderRadius.circular(9),
             ),
-            child: Badge(
-              isLabelVisible: dot,
-              smallSize: 6,
-              backgroundColor: _danger,
-              child: icon,
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Center(child: icon),
+                if (dot)
+                  const Positioned(
+                    right: 4,
+                    top: 4,
+                    child: SizedBox.square(
+                      key: ValueKey('待处理红点'),
+                      dimension: 6,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: _danger,
+                          shape: BoxShape.circle,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ),
@@ -148,13 +163,10 @@ extension _Rail on _LibraryScreenState {
                   item(
                     _sourceSection(source),
                     source,
-                    // A tight row otherwise stretches the custom canvas to 38 × 36.
-                    Center(
-                      child: _platformIcon(
-                        source,
-                        size: 17,
-                        color: tone(_sourceSection(source)),
-                      ),
+                    _platformIcon(
+                      source,
+                      size: 17,
+                      color: tone(_sourceSection(source)),
                     ),
                   ),
                 gap,

@@ -481,7 +481,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(
       tester.widget<TextField>(_editor).controller!.text,
-      contains('iPhone 后台收藏'),
+      contains('复制链接'),
     );
     expect(find.text('编辑'), findsNothing);
     expect(

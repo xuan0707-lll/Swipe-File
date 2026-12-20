@@ -38,7 +38,7 @@ class IdentityTests(unittest.TestCase):
         return plistlib.loads((self.out / "存到灵感库.unsigned.shortcut").read_bytes())
 
     def check_actions(self, workflow, bundle):
-        self.assertEqual(workflow["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"], 59511)
+        self.assertEqual(workflow["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"], 61440)
         first, last = workflow["WFWorkflowActions"]
         self.assertEqual(first["WFWorkflowActionIdentifier"], "is.workflow.actions.getclipboard")
         self.assertEqual(last["WFWorkflowActionIdentifier"], bundle + ".SaveAndSendInspirationIntent")

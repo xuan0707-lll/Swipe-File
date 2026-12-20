@@ -1,6 +1,60 @@
 part of 'controller.dart';
 
+Future<String?> _manualCode(BuildContext context) async {
+  String value = '';
+  return showDialog<String>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: const Text('输入一次性配对码'),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('请在自己的电脑上生成配对码，点“复制配对码”后粘贴到这里。配对会同步两端的整个文案库。'),
+            TextField(
+              maxLength: 1024,
+              autocorrect: false,
+              enableSuggestions: false,
+              obscureText: true,
+              decoration: const InputDecoration(
+                hintText: '粘贴配对码',
+                counterText: '',
+              ),
+              onChanged: (input) => value = input.trim(),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('取消'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, value),
+          child: const Text('连接'),
+        ),
+      ],
+    ),
+  );
+}
+
 extension DeviceLink on LibraryModel {
+  Future<bool> pairPhone(String? code) async {
+    if (paired) return true;
+    final text = code ?? await native.invokeMethod<String>('scan');
+    if (text == null || text.trim().isEmpty || _closed) return false;
+    if (Platform.isIOS) library.archiveCompletedInbox(beforePairing: true);
+    final client = await InboxClient.pair(text);
+    if (_closed || paired) return false;
+    await native.invokeMethod('saveKey', client.exportCredential());
+    if (_closed) return false;
+    _client = client;
+    _notify();
+    unawaited(syncNow());
+    return true;
+  }
+
   File _local(String name) => File(p.join(library.root.path, name));
 
   // Called by the authenticated transport. Acknowledge a durable insert
@@ -515,57 +569,15 @@ class _SettingsState extends State<_Settings> {
     }
   }
 
-  Future<void> pair() async {
-    final text = await native.invokeMethod<String>('scan');
-    if (text == null) return;
-    await acceptPair(text);
-  }
-
-  Future<void> acceptPair(String text) async {
-    if (Platform.isIOS) m.library.archiveCompletedInbox(beforePairing: true);
-    final client = await InboxClient.pair(text);
-    await native.invokeMethod('saveKey', client.exportCredential());
-    m._client = client;
-    hint = await m.syncNow() ? '已配对并完成同步。' : '已配对，待下次同步。';
+  Future<void> pair() => acceptPair(null);
+  Future<void> acceptPair(String? text) async {
+    if (await m.pairPhone(text)) {
+      hint = '已配对。电脑连接后会自动同步文案。';
+    }
   }
 
   Future<void> manualPair() async {
-    String value = '';
-    final entry = await showDialog<String>(
-      context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('输入一次性配对码'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Text('请在自己的电脑上生成配对码，点“复制配对码”后粘贴到这里。配对会同步两端的整个文案库。'),
-              TextField(
-                maxLength: 1024,
-                autocorrect: false,
-                enableSuggestions: false,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  hintText: '粘贴配对码',
-                  counterText: '',
-                ),
-                onChanged: (input) => value = input.trim(),
-              ),
-            ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('取消'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, value),
-            child: const Text('连接'),
-          ),
-        ],
-      ),
-    );
+    final entry = await _manualCode(context);
     if (entry == null || entry.isEmpty) return;
     if (mounted) await run(() => acceptPair(entry));
   }
@@ -733,6 +745,12 @@ class _SettingsState extends State<_Settings> {
             '从控制中心收藏',
             onTap: () => _open('从控制中心收藏'),
           ),
+        if (!ios)
+          _row(
+            CupertinoIcons.square_grid_2x2,
+            '下拉快捷收藏',
+            onTap: () => _open('下拉快捷收藏'),
+          ),
         if (sound != null)
           _row(
             CupertinoIcons.speaker_2,
@@ -805,11 +823,13 @@ class _SettingsState extends State<_Settings> {
                 m._connection?.cancel();
                 try {
                   await native.invokeMethod('forgetKey');
+                  m.library.setSetting('phone.setup.v1', '0');
                 } catch (_) {
                   m._client = previous;
                   rethrow;
                 }
                 m._load();
+                if (mounted && !m.preview) Navigator.pop(context);
               }),
         child: const Text('忘记这台电脑'),
       ),
@@ -937,6 +957,13 @@ class _SettingsState extends State<_Settings> {
           ...switch (name) {
             '连接电脑' => _pairing(),
             '从控制中心收藏' => _controlCenter(),
+            '下拉快捷收藏' => [
+              const Text(
+                '复制作品链接后，下拉快捷设置面板，轻点“灵感库”。如需重新添加，可点下方按钮，或在快捷设置的“编辑”中拖入常用区域。',
+              ),
+              const SizedBox(height: 16),
+              const _CaptureConfiguration(ios: false),
+            ],
             '文案管理' => _documents(),
             _ => [
               ListenableBuilder(

@@ -7,6 +7,16 @@ import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 
 class CollectTile : TileService() {
+    override fun onTileAdded() {
+        super.onTileAdded()
+        CaptureSetup.confirmTile(this)
+    }
+
+    override fun onTileRemoved() {
+        CaptureSetup.removeTile(this)
+        super.onTileRemoved()
+    }
+
     override fun onStartListening() {
         super.onStartListening()
         qsTile?.apply {
@@ -24,6 +34,9 @@ class CollectTile : TileService() {
     @Suppress("DEPRECATION")
     @android.annotation.SuppressLint("StartActivityAndCollapseDeprecated")
     private fun launch() {
+        // A tile added before upgrading may have no onTileAdded record.
+        // onStartListening alone is not evidence: editors can preview tiles.
+        CaptureSetup.confirmTile(this)
         val intent = Intent(this, CollectActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
         if (Build.VERSION.SDK_INT >= 34) {

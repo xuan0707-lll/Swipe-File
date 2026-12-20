@@ -108,7 +108,7 @@ enum CaptureFeedback {
             try Task.checkCancellation()
             let operation = Task { @MainActor in
                 try Task.checkCancellation()
-                return try await SaveAndSendInspirationIntent.save(text: text)
+                return try await SaveAndSendInspirationIntent.save(text: text, backgroundShortcut: false)
             }
             let lease = BackgroundLease()
             lease.begin(operation)

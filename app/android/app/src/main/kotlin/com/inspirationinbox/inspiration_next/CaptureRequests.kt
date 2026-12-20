@@ -7,8 +7,8 @@ internal class CaptureRequests {
     var awaitingFocus = false
         private set
 
-    fun begin(shared: Boolean): Long {
-        awaitingFocus = !shared
+    fun begin(shared: Boolean, blocked: Boolean = false): Long {
+        awaitingFocus = !shared && !blocked
         return ++latest
     }
 

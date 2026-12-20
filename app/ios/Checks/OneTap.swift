@@ -41,6 +41,52 @@ import os
             print(finished ? "done" : "retry")
             return
         }
+        if text == "--verify" {
+            let suite = "inspiration.verify." + UUID().uuidString
+            let defaults = UserDefaults(suiteName: suite)!
+            defer { defaults.removePersistentDomain(forName: suite) }
+            let state = CaptureShortcutCheck(defaults: defaults)
+            let expired = state.begin(now: Date().addingTimeInterval(-121))
+            do {
+                try state.confirm(expired)
+                preconditionFailure("expired challenge accepted")
+            } catch CaptureError.checkExpired {}
+            let token = state.begin()
+            do {
+                try state.confirm(expired)
+                preconditionFailure("stale challenge accepted")
+            } catch CaptureError.checkExpired {}
+            precondition(!state.ready)
+            do {
+                _ = try await SaveAndSendInspirationIntent.captureAndSend(
+                    text: token, support: support, verify: { try state.confirm($0) }
+                ) { nil }
+                preconditionFailure("unpaired verification accepted")
+            } catch CaptureError.pairingRequired {}
+            precondition(!state.ready)
+            do {
+                _ = try await SaveAndSendInspirationIntent.captureAndSend(
+                    text: token, support: support, backgroundShortcut: false,
+                    verify: { try state.confirm($0) }
+                ) { input }
+                preconditionFailure("foreground widget incorrectly confirmed a background shortcut")
+            } catch CaptureError.backgroundShortcutRequired {}
+            precondition(!state.ready)
+            let result = try await SaveAndSendInspirationIntent.captureAndSend(
+                text: token, support: support,
+                onSaved: { preconditionFailure("verification must not import a link") },
+                verify: { try state.confirm($0) }
+            ) { input }
+            precondition(CaptureShortcutCheck(defaults: defaults).ready)
+            do {
+                try state.confirm(token)
+                preconditionFailure("challenge replayed")
+            } catch CaptureError.checkExpired {}
+            state.reset()
+            precondition(!state.ready)
+            print(result)
+            return
+        }
         if text == "--blocked" {
             let blocked = support.appendingPathComponent("blocked")
             try Data("existing".utf8).write(to: blocked)
@@ -48,7 +94,7 @@ import os
                 _ = try await SaveAndSendInspirationIntent.captureAndSend(
                     text: "https://b23.tv/blocked", support: blocked,
                     onSaved: { preconditionFailure("Do not notify Flutter when saving fails") }
-                ) { preconditionFailure("Do not submit an unsaved capture") }
+                ) { input }
                 print("unexpected-success")
             } catch CaptureError.cannotSave {
                 print("cannot-save")
@@ -81,12 +127,15 @@ import os
                     precondition(!flag, "A capture can refresh Flutter only once")
                     flag = true
                 }
-            }) {
-                precondition(notified.withLock { $0 }, "Notify the phone before looking up the computer")
+            }, previouslyPaired: input == "locked") {
+                precondition(!notified.withLock { $0 }, "Validate local pairing before importing")
                 if input == "locked" { throw DeviceKeychain.Failure(status: -25308) }
                 return input.isEmpty ? nil : input
             }
+            precondition(notified.withLock { $0 })
             print(result)
+        } catch CaptureError.pairingRequired {
+            print("pair-first")
         } catch CaptureError.noSupportedLink {
             print("invalid")
         }

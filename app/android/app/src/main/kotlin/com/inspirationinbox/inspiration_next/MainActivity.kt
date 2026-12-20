@@ -18,6 +18,7 @@ class MainActivity : FlutterActivity() {
     private var channel: MethodChannel? = null
     private var scanning: MethodChannel.Result? = null
     private var picking: MethodChannel.Result? = null
+    private val tileRequest = CaptureTileRequest()
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -32,6 +33,7 @@ class MainActivity : FlutterActivity() {
         scanning = null
         picking?.success(null)
         picking = null
+        tileRequest.close()
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -80,6 +82,8 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "captureSoundEnabled" -> reply.success(CaptureSound.enabled(this))
+                "captureTileAdded" -> reply.success(CaptureSetup.tileAdded(this))
+                "requestCaptureTile" -> tileRequest.request(this) { reply.success(it) }
                 "setCaptureSound" -> {
                     val on = call.arguments as? Boolean
                     if (on == null) {
@@ -100,7 +104,11 @@ class MainActivity : FlutterActivity() {
                         try {
                             val result = when (call.method) {
                                 "readKey" -> store.read()
-                                "saveKey" -> { store.save(requireNotNull(text)); null }
+                                "saveKey" -> {
+                                    if (!store.present) CaptureSetup.beforeFirstPairing(applicationContext)
+                                    store.save(requireNotNull(text))
+                                    null
+                                }
                                 else -> { store.forget(); null }
                             }
                             reply.success(result)

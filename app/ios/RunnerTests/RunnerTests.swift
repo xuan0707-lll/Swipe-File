@@ -116,17 +116,34 @@ final class RunnerTests: XCTestCase {
         }
     }
 
-    func testUnpairedSaveIsRecoverableAndKeepsOnlyTheSupportedLink() async throws {
+    func testUnpairedCaptureCannotBypassSetup() async throws {
+        let support = try temporarySupport()
+        for value in [nil, "malformed"] as [String?] {
+            do {
+                _ = try await SaveAndSendInspirationIntent.captureAndSend(
+                    text: "https://b23.tv/Example", support: support,
+                    onSaved: { XCTFail("Unpaired capture must not be saved") },
+                    previouslyPaired: true
+                ) { value }
+                XCTFail("Missing or malformed credential accepted")
+            } catch CaptureError.pairingRequired {}
+        }
+        do {
+            _ = try await SaveAndSendInspirationIntent.captureAndSend(
+                text: "https://b23.tv/Example", support: support, previouslyPaired: false
+            ) { throw DeviceKeychain.Failure(status: -25308) }
+            XCTFail("Locked Keychain should not bypass initial pairing")
+        } catch CaptureError.pairingLocked {}
+        XCTAssertTrue(try FileManager.default.contentsOfDirectory(atPath: support.path).isEmpty)
+    }
+
+    func testPairedButLockedCaptureKeepsOnlyTheSupportedLink() async throws {
         let support = try temporarySupport()
         let status = try await SaveAndSendInspirationIntent.captureAndSend(
-            text: "无关的正文 http://xhslink.com/a/Example 复制后打开", support: support
-        ) {
-            let inbox = support.appendingPathComponent("Inbox", isDirectory: true)
-            let files = try FileManager.default.contentsOfDirectory(atPath: inbox.path)
-            XCTAssertEqual(files.filter { $0.hasSuffix(".json") }.count, 1)
-            return nil
-        }
-        XCTAssertTrue(status.contains("扫码"))
+            text: "无关的正文 http://xhslink.com/a/Example 复制后打开", support: support,
+            previouslyPaired: true
+        ) { throw DeviceKeychain.Failure(status: -25308) }
+        XCTAssertTrue(status.contains("解锁"))
         let saved = try files(in: support)
         XCTAssertEqual(saved.count, 1)
         let file = try XCTUnwrap(saved.first)
@@ -144,7 +161,7 @@ final class RunnerTests: XCTestCase {
         let support = try temporarySupport()
         for link in ["https://b23.tv/Example", "https://v.douyin.com/Example/"] {
             let status = try await SaveAndSendInspirationIntent.captureAndSend(
-                text: link, support: support
+                text: link, support: support, previouslyPaired: true
             ) { throw DeviceKeychain.Failure(status: -25308) }
             XCTAssertTrue(status.contains("解锁"))
         }
@@ -178,13 +195,11 @@ final class RunnerTests: XCTestCase {
         try original.write(to: blocked)
         do {
             _ = try await SaveAndSendInspirationIntent.captureAndSend(
-                text: "https://b23.tv/Example", support: support
-            ) {
-                XCTFail("Nothing may be sent before saving")
-                return nil
-            }
+                text: "https://b23.tv/Example", support: support,
+                onSaved: { XCTFail("Nothing may be reported before saving") }, previouslyPaired: true
+            ) { throw DeviceKeychain.Failure(status: -25308) }
             XCTFail("An inaccessible inbox must not report a successful save")
-        } catch {
+        } catch CaptureError.cannotSave {
             XCTAssertEqual(try Data(contentsOf: blocked), original)
         }
     }

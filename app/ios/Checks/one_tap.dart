@@ -50,11 +50,6 @@ Future<void> main(List<String> args) async {
           inbox.listSync().isEmpty,
       '剪贴板没有可识别链接时动作必须失败',
     );
-    check(
-      await send('', '--blocked') == 'cannot-save' && inbox.listSync().isEmpty,
-      '手机无法写入时动作失败，不发出成功回调，也不提交到电脑',
-    );
-
     final cert = File('${root.path}/temporary.pem');
     final key = File('${root.path}/temporary.key');
     final pem = await Process.run('openssl', [
@@ -88,6 +83,18 @@ Future<void> main(List<String> args) async {
     );
     final client = await InboxClient.pair(server.issuePairingCode());
     final credential = client.exportCredential();
+    check(
+      await send(credential, '--blocked') == 'cannot-save' &&
+          inbox.listSync().isEmpty &&
+          requests.isEmpty,
+      '手机无法写入时动作失败，不发出成功回调，也不提交到电脑',
+    );
+    check(
+      await send(credential, '--verify') == '快捷收藏验证成功' &&
+          inbox.listSync().isEmpty &&
+          requests.isEmpty,
+      '快捷指令验证需要真实配对和有效的一次性验证文字，不入库也不提交电脑',
+    );
     final response = await send(credential);
     check(
       response == '已入库，正在排队' &&
@@ -200,13 +207,15 @@ Future<void> main(List<String> args) async {
     server = null;
     final count = inbox.listSync().length;
     check(
-      (await send('')).contains('扫码') && inbox.listSync().length == count + 1,
-      '未配对时只存本机',
+      await send('') == 'pair-first' &&
+          await send('invalid') == 'pair-first' &&
+          inbox.listSync().length == count,
+      '未配对或凭据无效时，不能绕过引导保存链接',
     );
     check(
       (await send('locked')).contains('解锁') &&
-          inbox.listSync().length == count + 2,
-      '凭据不可读也保留本次收藏',
+          inbox.listSync().length == count + 1,
+      '已配对且暂时无法读取凭据时保留本次收藏',
     );
   } finally {
     await server?.close();

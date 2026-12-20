@@ -2,9 +2,14 @@ import Foundation
 
 public enum CaptureError: Error, LocalizedError, Sendable {
     case activationTimeout, emptyClipboard, inputTooLong, noSupportedLink, noteTooLong, cannotSave
+    case pairingRequired, pairingLocked, checkExpired, backgroundShortcutRequired
 
     public var errorDescription: String? {
         switch self {
+        case .pairingRequired: "请先打开灵感库，连接电脑并设置快捷收藏。"
+        case .pairingLocked: "暂时无法确认配对，请先解锁手机再试。"
+        case .checkExpired: "验证文字已失效，请回到灵感库重新复制。"
+        case .backgroundShortcutRequired: "请在“快捷指令”中运行“存到灵感库”，或从控制中心添加“快捷指令”控件后再试。"
         case .activationTimeout: "灵感库未能及时打开，请解锁手机后再点一次收藏。"
         case .emptyClipboard: "剪贴板中没有分享文字，请先复制作品链接并允许粘贴。"
         case .inputTooLong: "分享内容太长，请只复制链接。"

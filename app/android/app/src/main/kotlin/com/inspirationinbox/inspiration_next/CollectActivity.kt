@@ -49,9 +49,16 @@ class CollectActivity : Activity() {
 
     private fun begin(request: Intent) {
         val shared = request.action == Intent.ACTION_SEND
-        val ticket = requests.begin(shared)
+        // Gate every entry point before touching shared text or the clipboard.
+        val blocked = CaptureSetup.blockedReason(this)
+        val ticket = requests.begin(shared, blocked = blocked != null)
         status?.cancel()
         status = null
+        if (blocked != null) {
+            hideWindow()
+            showStatus(ticket, blocked)
+            return
+        }
         if (shared) {
             // Never substitute clipboard contents for missing shared text.
             val text = runCatching { request.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString() }.getOrNull()
@@ -91,31 +98,37 @@ class CollectActivity : Activity() {
         submit(ticket, text)
     }
 
-    private fun submit(ticket: Long, text: String?) {
+    private fun hideWindow() {
         // Fully transparent + untouchable: taps reach the app underneath
         // (Android 12+ lets touches pass only through alpha-0 windows).
         // A zero-alpha window never gains focus, so apply it only after reading.
         window.attributes = window.attributes.apply { alpha = 0f }
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE)
-        Capture.run(applicationContext, text) { message ->
-            if (!active(ticket)) return@run
-            CaptureSound.playFor(applicationContext, message)
-            val toast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT)
-            status = toast
-            // Android 13+ suppresses toasts enqueued from the background without
-            // notification permission, and the system's own "pasted from your
-            // clipboard" toast can be queued ahead of ours. Stay (invisible,
-            // untouchable) until ours is on screen, at most 4 s.
-            if (Build.VERSION.SDK_INT >= 30) {
-                toast.addCallback(object : Toast.Callback() {
-                    override fun onToastShown() = close(ticket)
-                })
-                window.decorView.postDelayed({ close(ticket) }, 4_000)
-            } else {
-                window.decorView.post { close(ticket) }
-            }
-            toast.show()
+    }
+
+    private fun submit(ticket: Long, text: String?) {
+        hideWindow()
+        Capture.run(applicationContext, text) { message -> showStatus(ticket, message) }
+    }
+
+    private fun showStatus(ticket: Long, message: String) {
+        if (!active(ticket)) return
+        CaptureSound.playFor(applicationContext, message)
+        val toast = Toast.makeText(applicationContext, message, Toast.LENGTH_SHORT)
+        status = toast
+        // Android 13+ suppresses toasts enqueued from the background without
+        // notification permission, and the system's own "pasted from your
+        // clipboard" toast can be queued ahead of ours. Stay (invisible,
+        // untouchable) until ours is on screen, at most 4 s.
+        if (Build.VERSION.SDK_INT >= 30) {
+            toast.addCallback(object : Toast.Callback() {
+                override fun onToastShown() = close(ticket)
+            })
+            window.decorView.postDelayed({ close(ticket) }, 4_000)
+        } else {
+            window.decorView.post { close(ticket) }
         }
+        toast.show()
     }
 
     private fun active(ticket: Long) = !isFinishing && !isDestroyed && requests.current(ticket)

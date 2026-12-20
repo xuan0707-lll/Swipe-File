@@ -57,8 +57,9 @@ def template_for_identity(bundle, team, name="灵感库"):
         "WFWorkflowClientVersion": client_version(),
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
-        # Use the built-in magic wand, matching the Control Center entry.
-        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59511},
+        # The default glyph lets Shortcuts use the app action's icon.
+        # Only the native ControlWidget should force a magic wand.
+        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 61440},
         "WFWorkflowTypes": [],
         "WFQuickActionSurfaces": [],
         "WFWorkflowInputContentItemClasses": [],

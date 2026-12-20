@@ -159,7 +159,8 @@ class Entry {
       revision;
   final bool favorite, pending, processing, canRetry;
   final DateTime date;
-  Entry.doc(Document d)
+  Entry.doc(Document d) : this._display(_guideForDisplay(d), d.revision);
+  Entry._display(Document d, this.revision)
     : id = d.id,
       documentId = d.id,
       title = d.title,
@@ -171,7 +172,6 @@ class Entry {
       markdown = d.markdown,
       folder = d.folder,
       status = '已保存',
-      revision = d.revision,
       favorite = d.favorite,
       pending = false,
       processing = false,
@@ -243,6 +243,20 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
   bool _checkingNetwork = false;
   InboxServer? _server;
   InboxClient? _client;
+  bool _phoneRestored = false;
+  bool get paired => _client != null;
+
+  // Local setup is independent of the last sync time and never roams to
+  // another phone with the Markdown library.
+  bool get phoneReady => paired && library.setting('phone.setup.v1') == '1';
+  void _finishPhoneSetup() {
+    if (_closed || !paired) return;
+    library.setSetting('phone.setup.v1', '1');
+    library.setSetting('welcome.v2', '1');
+    _startInGuide = true;
+    _notify();
+  }
+
   late final _shortcutSigner = ShortcutSigner();
   late final captureShortcut = CaptureShortcut(
     library.root,
@@ -401,7 +415,9 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
         Timer(const Duration(seconds: 15), () => updates.autoCheck()),
       );
     }
-    if (!preview && (Platform.isMacOS || Platform.isWindows)) {
+    if (library.desktop &&
+        !preview &&
+        (Platform.isMacOS || Platform.isWindows)) {
       iphone.start();
       native.setMethodCallHandler((call) async {
         if (call.method == 'hotkeyCapture' && !_closed) {
@@ -424,6 +440,8 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     } else {
       await _restorePairing();
       if (_closed) return;
+      _phoneRestored = true;
+      _notify();
       unawaited(syncNow());
       var polls = 0;
       _timers.add(
@@ -447,7 +465,10 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
     if (_closed || preview || _client != null) return;
     try {
       final saved = await native.invokeMethod<String>('readKey');
-      if (!_closed && saved != null) _client ??= InboxClient.restore(saved);
+      if (!_closed && saved != null && _client == null) {
+        _client = InboxClient.restore(saved);
+        _notify();
+      }
     } catch (_) {}
   }
 
@@ -749,7 +770,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       _startInGuide = true;
     }
     final upgrade = !restore && library.hasSetting('guide.v2');
-    const shortcutGuide = 'guide.shortcut.v3';
+    const shortcutGuide = 'guide.platform.v4';
     if (upgrade && library.hasSetting(shortcutGuide)) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;
     if (!library.folderPaths.contains('使用指南')) library.createFolder('使用指南');

@@ -295,7 +295,10 @@ void main() {
     ]);
     expect(calls.last.arguments, bytes);
     expect(find.textContaining('系统页面确认'), findsOneWidget);
-    expect(find.textContaining('已安装'), findsNothing);
+    expect(find.textContaining('无需替换'), findsOneWidget);
+    expect(find.textContaining('已安装成功'), findsNothing);
+    expect(find.textContaining('已添加成功'), findsNothing);
+    expect(find.textContaining('快捷指令已验证'), findsNothing);
     await tester.tap(find.textContaining('存到“文件”后打开'));
     await tester.pumpAndSettle();
     expect(calls.last.method, 'exportCaptureShortcut');

@@ -17,6 +17,10 @@ internal class DeviceCredential(root: File) {
     private val store by lazy { KeyStore.getInstance("AndroidKeyStore").apply { load(null) } }
     private val alias = "inspiration.next.pairing.v1"
 
+    // A temporarily locked Keystore must not prevent an offline capture.
+    // Older AtomicFile implementations may briefly have just the backup.
+    val present: Boolean get() = path.isFile || File("${path.path}.bak").isFile
+
     private fun key() = store.getKey(alias, null) as? SecretKey
 
     private fun generate(): SecretKey {
@@ -49,7 +53,7 @@ internal class DeviceCredential(root: File) {
 
     fun read(): String? {
         val secret = key() ?: return null
-        if (!path.exists()) return null
+        if (!present) return null
         val encrypted = file.readFully()
         require(encrypted.size in 29..4124)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")

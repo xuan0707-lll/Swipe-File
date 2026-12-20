@@ -1,0 +1,124 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:inspiration_core/inspiration_core.dart';
+import 'package:inspiration_next/controller.dart';
+import 'package:inspiration_next/main.dart';
+import 'package:inspiration_next/screens.dart';
+
+class _Phone extends LibraryModel {
+  _Phone(super.library);
+  bool linked = false;
+  @override
+  bool get paired => linked || super.paired;
+  @override
+  Future<bool> syncNow() async => false;
+}
+
+Future<void> _tap(WidgetTester t, String text) async {
+  final item = find.text(text).last;
+  await t.ensureVisible(item);
+  await t.pumpAndSettle();
+  await t.tap(item);
+  await t.pumpAndSettle();
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  for (final platform in [TargetPlatform.android, TargetPlatform.iOS]) {
+    final ios = platform == TargetPlatform.iOS;
+    testWidgets('首次启动必须配对并核实快捷入口，离线重开保留设置 $platform', (tester) async {
+      final root = Directory.systemTemp.createTempSync('phone-start-test-');
+      final store = Library.open(root, desktop: false);
+      final model = _Phone(store);
+      var added = false;
+      var requests = 0;
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(native, (call) async {
+        switch (call.method) {
+          case 'captureTileAdded':
+          case 'captureShortcutReady':
+            return added;
+          case 'requestCaptureTile':
+            requests++;
+            return 'declined';
+          case 'beginCaptureShortcutCheck':
+            requests++;
+            return true;
+          case 'captureFailureAlertStatus':
+            return 'ready';
+          case 'captureSoundEnabled':
+            return true;
+        }
+        return null;
+      });
+      debugDefaultTargetPlatformOverride = platform;
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(() {
+        debugDefaultTargetPlatformOverride = null;
+        tester.view.resetDevicePixelRatio();
+        tester.view.resetPhysicalSize();
+        messenger.setMockMethodCallHandler(native, null);
+        model.dispose();
+        store.close();
+        root.deleteSync(recursive: true);
+      });
+      await model.start();
+      await tester.pumpWidget(InboxApp(model: model));
+      await tester.pumpAndSettle();
+      expect(find.text('欢迎使用灵感库'), findsOneWidget);
+      expect(find.text('跳过'), findsNothing);
+      await tester.tapAt(const Offset(8, 10));
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byType(LibraryScreen), findsNothing);
+      await _tap(tester, '下一步');
+      expect(find.text('下一步'), findsNothing);
+      await _tap(tester, '扫码配对');
+      expect(find.text('输入配对码'), findsOneWidget);
+      expect(find.byType(LibraryScreen), findsNothing);
+      await _tap(tester, '输入配对码');
+      await tester.enterText(find.byType(TextField), 'test-code');
+      await _tap(tester, '连接');
+      expect(model.paired, isFalse);
+      expect(find.text('扫码配对'), findsOneWidget);
+      // Simulate the successful native pairing independently of the LAN.
+      model.linked = true;
+      model.refresh();
+      await tester.pumpAndSettle();
+      expect(find.text(ios ? '添加后台收藏快捷指令' : '添加灵感库快捷按钮'), findsOneWidget);
+      expect(find.text(ios ? '添加灵感库快捷按钮' : '添加后台收藏快捷指令'), findsNothing);
+      expect(find.text('下一步'), findsNothing);
+      await _tap(tester, ios ? '复制验证文字' : '添加灵感库快捷按钮');
+      await _tap(tester, ios ? '检查设置' : '检查是否已添加');
+      expect(requests, 1);
+      expect(model.phoneReady, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(InboxApp(model: model));
+      await tester.pumpAndSettle();
+      expect(find.byType(LibraryScreen), findsNothing);
+      expect(find.text('扫码配对'), findsNothing);
+      added = true;
+      await _tap(tester, ios ? '检查设置' : '检查是否已添加');
+      expect(find.text('进入灵感库'), findsOneWidget);
+      await _tap(tester, '进入灵感库');
+      expect(model.phoneReady, isTrue);
+      expect(find.byType(LibraryScreen), findsOneWidget);
+      expect(store.pending, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(InboxApp(model: model));
+      await tester.pumpAndSettle();
+      expect(find.byType(LibraryScreen), findsOneWidget);
+      model.linked = false;
+      model.refresh();
+      await tester.pumpAndSettle();
+      expect(find.byType(LibraryScreen), findsNothing);
+      expect(find.text('欢迎使用灵感库'), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+}

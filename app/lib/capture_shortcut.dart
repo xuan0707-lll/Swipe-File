@@ -55,8 +55,8 @@ class CaptureShortcut {
       throw StateError('未能识别当前安装的灵感库，请检查 iPhone 安装版本。');
     }
     final key = sha256.convert(utf8.encode('$team/$bundle'));
-    // v3 names the shortcut 存到灵感库 and uses the system magic wand.
-    final cache = File(p.join(_support.path, 'capture-shortcut-v3-$key'));
+    // v3 forced a wand on the Dynamic Island. Never reuse that archive.
+    final cache = File(p.join(_support.path, 'capture-shortcut-v4-$key'));
     final existing = await _cached(cache);
     if (existing != null) return existing;
     final Map<String, dynamic> result;
@@ -64,19 +64,21 @@ class CaptureShortcut {
       result = await _request({
         'op': 'shortcut',
         // An older Mac rejects extra fields instead of returning a stale template.
-        'icon': 'wand-v3',
+        'icon': 'app-v4',
         'team': team,
         'bundle': bundle,
       });
     } on InboxTransportException catch (e) {
       if (e.statusCode == 401 || e.statusCode == 403) {
-        throw StateError('配对已失效，请重新连接自己的 Mac。');
+        throw StateError('配对已失效，请重新连接自己的电脑。');
       }
       throw StateError('电脑端未能提供快捷指令，请确认两端均已更新后重试。');
     }
     switch (result['error']) {
       case 'unsupported':
-        throw StateError('首次生成需要 Mac 的系统签名工具。Windows 可继续接收已添加的快捷指令发来的收藏。');
+        throw StateError(
+          'Windows 无法签名快捷指令。请在 iPhone 的“快捷指令”中新建“存到灵感库”，依次添加“获取剪贴板”和“灵感库”，或使用已添加的指令。',
+        );
       case 'busy':
         throw StateError('Mac 正在处理其他请求，请稍后再试。');
       case 'failed':
@@ -122,7 +124,7 @@ class CaptureShortcut {
       bytes,
     );
     return switch (status) {
-      'opened' => '请在系统页面确认“添加快捷指令”。已添加的指令可直接使用。',
+      'opened' => '请在系统页面确认添加“存到灵感库”。若已安装同名指令，可直接验证原指令，无需替换。',
       'choose' => '请选择“快捷指令”打开文件，并确认添加。',
       'export' => '保存后在“文件”中打开“存到灵感库.shortcut”，确认添加。',
       _ => throw StateError('无法打开导入页面，请将指令存到“文件”后打开。'),

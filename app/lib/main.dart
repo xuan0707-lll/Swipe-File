@@ -154,7 +154,12 @@ class _InboxAppState extends State<InboxApp> {
           child: child!,
         ),
       ),
-      home: LibraryScreen(model: widget.model),
+      home: widget.model.library.desktop || widget.model.preview
+          ? LibraryScreen(model: widget.model)
+          : PhoneStartup(
+              model: widget.model,
+              child: LibraryScreen(model: widget.model),
+            ),
     );
   }
 }

@@ -32,6 +32,16 @@ final class InspirationNative {
         let invalid = FlutterError(code: "invalid", message: "请检查传入的内容。", details: nil)
         switch call.method {
         case "pickImage": picker.present(reply)
+        case "captureShortcutReady":
+            reply(CaptureShortcutCheck.current.ready)
+        case "beginCaptureShortcutCheck":
+            guard UIApplication.shared.applicationState == .active else { reply(false); return }
+            let text = CaptureShortcutCheck.current.begin()
+            UIPasteboard.general.setItems([[UTType.utf8PlainText.identifier: text]], options: [
+                .localOnly: true,
+                .expirationDate: Date().addingTimeInterval(CaptureShortcutCheck.lifetime),
+            ])
+            reply(true)
         case "captureFailureAlertStatus":
             Task { @MainActor in
                 let status = await CaptureFeedback.failureAlerts()
@@ -142,7 +152,12 @@ final class InspirationNative {
                 } else {
                     response = try store.read()
                 }
-                DispatchQueue.main.async { reply(response) }
+                let paired = method == "saveKey" || response != nil
+                UserDefaults.standard.set(paired, forKey: CapturePairing.pairedKey)
+                DispatchQueue.main.async {
+                    if !paired { CaptureShortcutCheck.current.reset() }
+                    reply(response)
+                }
             } catch {
                 DispatchQueue.main.async {
                     reply(FlutterError(code: "keychain", message: "无法访问本机钥匙串。", details: nil))

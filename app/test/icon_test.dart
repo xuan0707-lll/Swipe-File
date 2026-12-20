@@ -183,7 +183,8 @@ void main() {
     final control = File(
       'ios/InspirationControl/Control.swift',
     ).readAsStringSync();
-    expect(control, contains('systemImage: "wand.and.stars"'));
+    expect(control, contains('Label("存到灵感库", systemImage: "wand.and.stars")'));
+    expect(control, contains('.displayName("存到灵感库")'));
     final actions = File(
       'ios/Runner/SyncPendingIntent.swift',
     ).readAsStringSync();

@@ -66,71 +66,408 @@ class _FilingRules extends StatelessWidget {
   );
 }
 
+/// The library is not mounted until the phone has an actual pairing and the
+/// platform has acknowledged a usable capture entry. A dismissed modal, a
+/// permission prompt or an interrupted setup can never uncover it.
+class PhoneStartup extends StatelessWidget {
+  const PhoneStartup({super.key, required this.model, required this.child});
+  final LibraryModel model;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: model,
+    child: child,
+    builder: (context, library) {
+      if (!model._phoneRestored) return const Scaffold();
+      if (model.phoneReady) return library!;
+      return PopScope(
+        canPop: false,
+        child: Scaffold(
+          resizeToAvoidBottomInset: false,
+          body: Stack(
+            fit: StackFit.expand,
+            children: [
+              ExcludeSemantics(
+                child: ExcludeFocus(
+                  child: IgnorePointer(child: _Settings(model)),
+                ),
+              ),
+              const ModalBarrier(dismissible: false, color: Color(0x87000000)),
+              SafeArea(child: _Welcome(model, requiredSetup: true)),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+}
+
+class _PairComputer extends StatefulWidget {
+  const _PairComputer(this.model);
+  final LibraryModel model;
+  @override
+  State<_PairComputer> createState() => _PairComputerState();
+}
+
+class _PairComputerState extends State<_PairComputer> {
+  String hint = '';
+  bool busy = false;
+
+  Future<void> _connect(bool manual) async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      hint = '';
+    });
+    try {
+      final code = manual ? await _manualCode(context) : null;
+      if (!mounted || (manual && (code == null || code.isEmpty))) return;
+      await widget.model.pairPhone(code);
+    } on PlatformException catch (e) {
+      hint = e.message ?? '扫码失败，请检查相机权限或输入配对码。';
+    } on InboxTransportException catch (e) {
+      hint = e.statusCode == 400 || e.statusCode == 403
+          ? '配对码无效或已过期，请在电脑上重新生成。'
+          : '配对未完成，请在电脑上重新生成配对码并重试。';
+    } catch (_) {
+      hint = '请确认两台设备连在同一局域网，电脑已开启接收，然后重新生成配对码。';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FilledButton.icon(
+        onPressed: busy ? null : () => _connect(false),
+        icon: const Icon(Icons.qr_code_scanner_rounded, size: 20),
+        label: Text(busy ? '正在连接…' : '扫码配对'),
+      ),
+      TextButton(
+        onPressed: busy ? null : () => _connect(true),
+        child: const Text('输入配对码'),
+      ),
+      if (hint.isNotEmpty)
+        Text(
+          hint,
+          style: const TextStyle(color: InboxColors.alertText, height: 1.45),
+        ),
+    ],
+  );
+}
+
+class _CaptureConfiguration extends StatefulWidget {
+  const _CaptureConfiguration({required this.ios, this.onVerified});
+  final bool ios;
+  final VoidCallback? onVerified;
+
+  @override
+  State<_CaptureConfiguration> createState() => _CaptureConfigurationState();
+}
+
+class _CaptureConfigurationState extends State<_CaptureConfiguration> {
+  late final AppLifecycleListener lifecycle;
+  bool busy = false, verified = false;
+  String hint = '';
+  Timer? _checkTimer;
+  int generation = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    lifecycle = AppLifecycleListener(onResume: () => unawaited(_check()));
+    if (widget.onVerified != null) unawaited(_check());
+  }
+
+  @override
+  void dispose() {
+    lifecycle.dispose();
+    _checkTimer?.cancel();
+    super.dispose();
+  }
+
+  void _success() {
+    if (!mounted || verified) return;
+    _checkTimer?.cancel();
+    setState(() {
+      verified = true;
+      hint = widget.ios ? '快捷指令已验证。' : '已添加灵感库快捷按钮。';
+    });
+    widget.onVerified?.call();
+  }
+
+  Future<void> _check({bool manual = false}) async {
+    if (verified || !mounted) return;
+    final id = ++generation;
+    try {
+      final ok = await native.invokeMethod<bool>(
+        widget.ios ? 'captureShortcutReady' : 'captureTileAdded',
+      );
+      if (!mounted || verified || id != generation) return;
+      if (ok == true) {
+        _success();
+        return;
+      }
+    } on PlatformException {
+      // Re-check when the protected data or system UI is available again.
+    } on MissingPluginException {
+      // A failed check is never evidence of setup.
+    }
+    if (manual && mounted && !verified && id == generation) {
+      setState(
+        () => hint = widget.ios
+            ? '还未收到验证结果，请重新复制验证文字并运行一次“存到灵感库”。'
+            : '没有检测到添加记录。请在下拉面板中添加“灵感库”。已有按钮可复制普通文字后轻点一次，再返回检查。',
+      );
+    }
+  }
+
+  Future<void> _request() async {
+    if (busy) return;
+    setState(() {
+      busy = true;
+      hint = '';
+    });
+    try {
+      if (widget.ios) {
+        final started = await native.invokeMethod<bool>(
+          'beginCaptureShortcutCheck',
+        );
+        if (!mounted || verified) return;
+        if (started != true) throw StateError('暂时无法复制验证文字，请重试。');
+        hint = '已复制。请在两分钟内运行“存到灵感库”，再返回这里。验证不会添加文案。';
+        _checkTimer?.cancel();
+        _checkTimer = Timer.periodic(const Duration(seconds: 2), (timer) {
+          if (!mounted || timer.tick >= 60) timer.cancel();
+          if (mounted &&
+              WidgetsBinding.instance.lifecycleState ==
+                  AppLifecycleState.resumed) {
+            unawaited(_check());
+          }
+        });
+      } else {
+        final result = await native.invokeMethod<String>('requestCaptureTile');
+        if (!mounted || verified) return;
+        if (result == 'added' || result == 'alreadyAdded') {
+          _success();
+          return;
+        }
+        hint = switch (result) {
+          'declined' => '还未添加。请重新点按，在系统窗口中选择“添加”。',
+          'busy' => '系统正在处理上次请求，请稍后重试。',
+          _ => '请下拉两次打开快捷设置，点“编辑”，把“灵感库”拖到常用区域，再返回检查。',
+        };
+      }
+    } catch (_) {
+      hint = widget.ios ? '未能复制验证文字，请返回灵感库重试。' : '请在下拉面板的“编辑”中手动添加“灵感库”，再返回检查。';
+    } finally {
+      if (mounted) setState(() => busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (!verified || widget.onVerified == null) ...[
+        if (widget.ios)
+          OutlinedButton.icon(
+            onPressed: busy ? null : _request,
+            icon: const Icon(Icons.copy_outlined, size: 18),
+            label: const Text('复制验证文字'),
+          )
+        else
+          FilledButton.icon(
+            onPressed: busy ? null : _request,
+            icon: const Icon(Icons.add_rounded, size: 20),
+            label: const Text('添加灵感库快捷按钮'),
+          ),
+        if (widget.onVerified != null)
+          TextButton(
+            onPressed: busy ? null : () => _check(manual: true),
+            child: Text(widget.ios ? '检查设置' : '检查是否已添加'),
+          ),
+      ],
+      if (hint.isNotEmpty)
+        Semantics(
+          liveRegion: true,
+          child: Text(hint, style: const TextStyle(height: 1.5, fontSize: 14)),
+        ),
+    ],
+  );
+}
+
 class _Welcome extends StatefulWidget {
   final LibraryModel model;
-  const _Welcome(this.model);
+  final bool requiredSetup;
+  const _Welcome(this.model, {this.requiredSetup = false});
   @override
   State<_Welcome> createState() => _WelcomeState();
 }
 
 class _WelcomeState extends State<_Welcome> {
   int index = 0;
+  bool verified = false;
+  LibraryModel get m => widget.model;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.requiredSetup && m.paired) index = 2;
+    m.addListener(_onPair);
+  }
+
+  void _onPair() {
+    if (!mounted || m.library.desktop || !widget.requiredSetup) return;
+    if (m.paired && index == 1) setState(() => index = 2);
+    if (!m.paired && index > 1)
+      setState(() {
+        index = 1;
+        verified = false;
+      });
+  }
+
+  @override
+  void dispose() {
+    m.removeListener(_onPair);
+    super.dispose();
+  }
+
   @override
   Widget build(BuildContext context) {
-    final m = widget.model, desktop = m.library.desktop;
+    final desktop = m.library.desktop;
+    final ios = Theme.of(context).platform == TargetPlatform.iOS;
+    final mac = Theme.of(context).platform == TargetPlatform.macOS;
+    final requiredSetup = widget.requiredSetup;
     final steps = <(String, String, IconData, Widget?)>[
       (
         '欢迎使用灵感库',
         desktop
-            ? '在“设置”中连接 Chrome 浏览器扩展后，打开作品页，按 ${Platform.isMacOS ? 'Control' : 'Ctrl'} + Shift + Y 即可直接收藏。电脑会将作品整理为可编辑的 Markdown 笔记。'
-            : '在手机上收藏分享链接，连接电脑后即可同步。电脑会将作品整理为可编辑的 Markdown 笔记。',
+            ? '电脑会将收藏的作品整理为可编辑的 Markdown 笔记。连接手机后，也可以在手机上收藏并查看文案。'
+            : '看到值得留存的作品，复制分享链接就能收藏。电脑处理好后，你会得到一篇可以直接修改的 Markdown 笔记。',
         Icons.auto_stories_outlined,
         null,
       ),
-      if (Platform.isMacOS)
+      if (!desktop) ...[
         (
-          '准备本地模型',
-          '先查看这台 Mac 已有的模型。需要时再下载，手机不需要安装模型。',
-          Icons.cloud_download_outlined,
-          _LocalModels(m),
+          '连接电脑',
+          m.paired
+              ? '本机已配对，电脑暂时离线时仍可收藏。恢复连接后，手机会继续同步。'
+              : '请将手机和电脑连到同一 Wi-Fi，在电脑端灵感库的“设置”中打开“设备连接”，点击“生成配对码”。配对后会双向同步整个文案库，请使用自己的设备。',
+          Icons.devices_rounded,
+          m.paired ? null : _PairComputer(m),
         ),
-      (
-        '连接你的设备',
-        desktop
-            ? '需要从手机收藏时，让两台设备连上同一 Wi-Fi。点下方按钮生成配对码，再用手机里的灵感库扫码。只在电脑上使用可以跳过。'
-            : '在电脑上打开灵感库，点左下角的齿轮，在 设置 > 设备连接 中生成配对码，然后用本机扫码。配对后会同步两端的整个文案库，请只与自己的电脑连接。',
-        Icons.devices_rounded,
-        OutlinedButton.icon(
-          icon: const Icon(Icons.qr_code_scanner_outlined, size: 18),
-          label: Text(desktop ? '打开配对设置' : '连接电脑'),
-          onPressed: () => m.settings(context),
-        ),
-      ),
-      if (Platform.isIOS)
         (
-          '从控制中心收藏',
-          '在系统页面确认添加后，前往控制中心，选择“添加控制 → 快捷指令”，指定“灵感库”。复制作品链接后运行这条指令，即可留在原视频页面完成收藏。',
-          Icons.control_point_duplicate_rounded,
-          _ShortcutSetup(m),
+          ios ? '从控制中心收藏' : '设置下拉快捷收藏',
+          ios
+              ? '已有指令可直接验证。首次添加后，在控制中心轻点“＋”，选择“添加控制 → 快捷指令”，选取“存到灵感库”。'
+              : '将“灵感库”添加到下拉快捷设置，复制作品分享链接后轻点这个按钮，就能留在原页面收藏。',
+          ios
+              ? Icons.control_point_duplicate_rounded
+              : Icons.dashboard_customize_outlined,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (ios) ...[
+                _ShortcutSetup(m),
+                const SizedBox(height: 8),
+                const ExpansionTile(
+                  tilePadding: EdgeInsets.zero,
+                  title: Text(
+                    '使用 Windows 或手动添加',
+                    style: TextStyle(fontSize: 14),
+                  ),
+                  children: [
+                    Text(
+                      '在“快捷指令”中新建指令，先添加“获取剪贴板”，再添加灵感库的“灵感库”动作，将分享文本设为剪贴板的结果，命名为“存到灵感库”。iOS 18 以下可在“快捷指令”中运行。',
+                      style: TextStyle(height: 1.5, fontSize: 14),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                const Text(
+                  '复制验证文字后，在两分钟内运行一次指令。验证会替换剪贴板内容，不会存入文案库。',
+                  style: TextStyle(height: 1.5, fontSize: 14),
+                ),
+              ],
+              _CaptureConfiguration(
+                ios: ios,
+                onVerified: requiredSetup
+                    ? () {
+                        if (mounted && m.paired && index == 2)
+                          setState(() {
+                            verified = true;
+                            index = 3;
+                          });
+                      }
+                    : null,
+              ),
+            ],
+          ),
         ),
-      (
-        '让文案自动归档',
-        '三大平台各有一个文件夹。你可以按自己的习惯改成按选题分类，或关闭自动归档。把某篇加入“${NoteFormat.folder('visual')}”后，电脑才会额外为它整理画面。',
-        Icons.folder_open_rounded,
-        OutlinedButton(
-          onPressed: () => m.rules(context),
-          child: const Text('自定义归档位置'),
+        (
+          '开始收藏',
+          ios
+              ? '在作品页复制分享链接，从控制中心运行“存到灵感库”。确认已保存后，收起控制中心就能继续看视频。电脑离线时，链接保存在“待处理”中。'
+              : '复制一条作品分享链接，下拉快捷设置并轻点“灵感库”。在支持系统分享的应用中，也可以直接分享给灵感库。电脑离线时，链接保存在“待处理”中。',
+          Icons.check_circle_outline_rounded,
+          ios ? const _CaptureAlerts() : null,
         ),
-      ),
-      (
-        '从第一篇笔记开始',
-        '在文案列表点添加按钮，可以收藏链接或写一篇新笔记。点文字就能改，修改会自动保存。“使用指南”里还有操作说明和两篇可动手修改的示例。',
-        Icons.edit_note_rounded,
-        null,
-      ),
+      ] else ...[
+        if (mac || Platform.isWindows)
+          (
+            '准备本地模型',
+            '在电脑上选择语音转写模型，需要时再下载。手机无需安装模型。',
+            Icons.cloud_download_outlined,
+            _LocalModels(m),
+          ),
+        (
+          '连接你的设备',
+          '需要从手机收藏时，让两台设备连上同一 Wi-Fi。在“设备连接”中生成配对码，再用手机里的灵感库扫码。只在电脑上使用可以跳过。',
+          Icons.devices_rounded,
+          OutlinedButton.icon(
+            icon: const Icon(Icons.qr_code_scanner_outlined, size: 18),
+            label: const Text('打开配对设置'),
+            onPressed: () => m.settings(context),
+          ),
+        ),
+        (
+          '浏览器扩展',
+          '连接 Chrome 扩展后，在电脑的作品页按 ${mac ? "Control" : "Ctrl"} + Shift + Y 即可收藏当前作品，无需复制链接。',
+          Icons.extension_outlined,
+          OutlinedButton(
+            onPressed: () => m.settings(context, browserSetup: true),
+            child: const Text('设置浏览器扩展'),
+          ),
+        ),
+        (
+          '让文案自动归档',
+          '可以按平台或按选题分类，也可以关闭自动归档。把某篇加入“${NoteFormat.folder("visual")}”后，电脑才会额外为它整理画面。',
+          Icons.folder_open_rounded,
+          OutlinedButton(
+            onPressed: () => m.rules(context),
+            child: const Text('自定义归档位置'),
+          ),
+        ),
+        (
+          '从第一篇笔记开始',
+          '在文案列表点添加按钮，可以收藏链接或写一篇新笔记。点文字就能改，修改会自动保存。“使用指南”里还有操作说明和两篇可动手修改的示例。',
+          Icons.edit_note_rounded,
+          null,
+        ),
+      ],
     ];
     final (title, description, icon, extra) = steps[index];
     final last = index == steps.length - 1;
+    final canContinue =
+        !requiredSetup ||
+        index == 0 ||
+        (index == 1 && m.paired) ||
+        (index >= 2 && m.paired && verified);
     return Dialog(
       insetPadding: const EdgeInsets.symmetric(horizontal: 18, vertical: 30),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
@@ -158,13 +495,14 @@ class _WelcomeState extends State<_Welcome> {
                       ),
                     ),
                   const Spacer(),
-                  TextButton(
-                    onPressed: () => Navigator.pop(context),
-                    child: Text(
-                      last ? '关闭' : '跳过',
-                      style: const TextStyle(color: Color(0xff65666c)),
+                  if (!requiredSetup)
+                    TextButton(
+                      onPressed: () => Navigator.pop(context),
+                      child: Text(
+                        last ? '关闭' : '跳过',
+                        style: const TextStyle(color: Color(0xff65666c)),
+                      ),
                     ),
-                  ),
                 ],
               ),
               Flexible(
@@ -219,22 +557,27 @@ class _WelcomeState extends State<_Welcome> {
               const SizedBox(height: 12),
               Row(
                 children: [
-                  if (index > 0)
+                  if (index > 0 && (!requiredSetup || !m.paired))
                     TextButton(
                       onPressed: () => setState(() => index--),
                       child: const Text('上一步'),
                     ),
                   const Spacer(),
-                  FilledButton(
-                    onPressed: () {
-                      if (last) {
-                        Navigator.pop(context);
-                      } else {
-                        setState(() => index++);
-                      }
-                    },
-                    child: Text(last ? '进入文案库' : '下一步'),
-                  ),
+                  if (canContinue)
+                    FilledButton(
+                      onPressed: () {
+                        if (last && requiredSetup) {
+                          if (verified && m.paired) m._finishPhoneSetup();
+                        } else if (last) {
+                          Navigator.pop(context);
+                        } else {
+                          setState(() => index++);
+                        }
+                      },
+                      child: Text(
+                        last ? (requiredSetup ? '进入灵感库' : '进入文案库') : '下一步',
+                      ),
+                    ),
                 ],
               ),
             ],

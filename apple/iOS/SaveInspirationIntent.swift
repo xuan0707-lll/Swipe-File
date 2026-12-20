@@ -19,7 +19,14 @@ struct SaveInspirationIntent: AppIntent {
     }
 
     func perform() async throws -> some IntentResult & ReturnsValue<String> {
-        do { try save() }
+        do {
+            // Older workflows used the local-only action with a note. Verify
+            // them without changing how ordinary captures retain their notes.
+            if text.hasPrefix(CaptureShortcutCheck.prefix) {
+                return .result(value: try await SaveAndSendInspirationIntent.save(text: text))
+            }
+            try save()
+        }
         catch { try await CaptureFailure.finish(error) }
         #if os(iOS)
         await CaptureFeedback.didSave()
@@ -30,6 +37,7 @@ struct SaveInspirationIntent: AppIntent {
 
     private func save() throws {
         let entry = try Capture(text: text, note: note ?? "")
+        _ = try CapturePairing.device()
         let root = try FileManager.default.url(for: .applicationSupportDirectory,
             in: .userDomainMask, appropriateFor: nil, create: true)
         try entry.save(in: root.appendingPathComponent("Inbox", isDirectory: true))

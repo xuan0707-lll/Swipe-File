@@ -54,13 +54,15 @@ void main() {
   test('仅传安装标识和固定模板请求，确认页、应用选择和文件导出均不表示已安装', () async {
     var received = 0;
     final setup = CaptureShortcut(root, native, (data) async {
-      expect(data, {'op': 'shortcut', 'icon': 'wand-v3', ...personal});
+      expect(data, {'op': 'shortcut', 'icon': 'app-v4', ...personal});
       received++;
       return {'file': base64Encode(bytes)};
     });
     final file = await setup.prepare();
     expect(file, bytes);
-    expect(await setup.present(file), contains('确认'));
+    final opened = await setup.present(file);
+    expect(opened, contains('确认'));
+    expect(opened, contains('无需替换'));
     result = 'choose';
     expect(await setup.present(await setup.prepare()), contains('选择'));
     result = 'export';
@@ -83,10 +85,10 @@ void main() {
   test('旧版图标缓存即使校验完整也不再导入，新版可离线复用', () async {
     final key = sha256.convert(utf8.encode('$team/$base.$team'));
     final legacy = [...bytes]..last = 123;
-    final oldCache = File(p.join(root.path, 'capture-shortcut-v2-$key'));
+    final oldCache = File(p.join(root.path, 'capture-shortcut-v3-$key'));
     oldCache.writeAsBytesSync([...sha256.convert(legacy).bytes, ...legacy]);
     final oldMac = CaptureShortcut(root, native, (data) async {
-      expect(data['icon'], 'wand-v3');
+      expect(data['icon'], 'app-v4');
       return {'error': 'invalid'};
     });
     await expectLater(
@@ -98,13 +100,13 @@ void main() {
     expect(root.listSync().map((f) => f.path), [oldCache.path]);
     var requests = 0;
     final setup = CaptureShortcut(root, native, (data) async {
-      expect(data['icon'], 'wand-v3');
+      expect(data['icon'], 'app-v4');
       requests++;
       return {'file': base64Encode(bytes)};
     });
     expect(await setup.prepare(), bytes);
     expect(
-      File(p.join(root.path, 'capture-shortcut-v3-$key')).existsSync(),
+      File(p.join(root.path, 'capture-shortcut-v4-$key')).existsSync(),
       isTrue,
     );
     expect(await setup.prepare(), bytes);

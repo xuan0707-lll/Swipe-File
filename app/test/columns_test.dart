@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:flutter/cupertino.dart' show CupertinoIcons;
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inspiration_core/inspiration_core.dart';
@@ -100,6 +101,40 @@ void main() {
     await _drag(tester, _sideHandle, 120);
     expect(_width(tester, _side), greaterThan(120));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('待处理红点与时钟独立定位，待处理数量变化不挤动时钟', (tester) async {
+    final lib = await _library(tester);
+    await _launch(tester, lib);
+    await _drag(tester, _sideHandle, -120);
+    final row = find.descendant(
+      of: find.byKey(_side),
+      matching: find.byTooltip('待处理'),
+    );
+    final clock = find.descendant(
+      of: row,
+      matching: find.byIcon(CupertinoIcons.clock),
+    );
+    final initial = tester.getCenter(clock);
+    expect(initial, tester.getCenter(row));
+    lib.enqueue(
+      Capture.fromShare('https://v.douyin.com/testqueue', note: '测试'),
+    );
+    tester.widget<InboxApp>(find.byType(InboxApp)).model.refresh();
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(clock), initial);
+    expect(tester.getCenter(clock), tester.getCenter(row));
+    expect(tester.getSize(row), const Size(52, 38));
+    final dot = find.descendant(
+      of: row,
+      matching: find.byKey(const ValueKey('待处理红点')),
+    );
+    expect(tester.getSize(dot), const Size.square(6));
+    expect(tester.getCenter(dot).dx, greaterThan(initial.dx));
+    expect(tester.getCenter(dot).dy, lessThan(initial.dy));
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(tester.getCenter(clock), initial);
   });
 
   testWidgets('文案列表可收起，点全部文案恢复', (tester) async {
