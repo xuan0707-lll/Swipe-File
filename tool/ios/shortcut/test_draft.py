@@ -34,7 +34,7 @@ def main():
         result = run(app, out, *(["--sign"] if sign else []))
         check(result.returncode == 0, "生成快捷指令：" + result.stderr.strip())
         template = plistlib.loads((out / "灵感库.unsigned.shortcut").read_bytes())
-        check(template["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"] == 59511, "控制中心使用魔法棒图标")
+        check(template["WFWorkflowIcon"]["WFWorkflowIconGlyphNumber"] == 61440, "后台收藏允许系统关联灵感库 App 图标")
         first, last = template["WFWorkflowActions"]
         params = last["WFWorkflowActionParameters"]
         ref = params["text"]["Value"]["attachmentsByRange"]["{0, 1}"]

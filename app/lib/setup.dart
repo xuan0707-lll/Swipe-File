@@ -81,7 +81,9 @@ class _WelcomeState extends State<_Welcome> {
     final steps = <(String, String, IconData, Widget?)>[
       (
         '欢迎使用灵感库',
-        '看到值得留存的作品，复制分享链接就能收藏。电脑处理好后，你会得到一篇可以直接修改的 Markdown 笔记。',
+        desktop
+            ? '在“设置”中连接 Chrome 浏览器扩展后，打开作品页，按 ${Platform.isMacOS ? 'Control' : 'Ctrl'} + Shift + Y 即可直接收藏。电脑会将作品整理为可编辑的 Markdown 笔记。'
+            : '在手机上收藏分享链接，连接电脑后即可同步。电脑会将作品整理为可编辑的 Markdown 笔记。',
         Icons.auto_stories_outlined,
         null,
       ),

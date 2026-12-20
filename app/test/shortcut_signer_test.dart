@@ -23,6 +23,8 @@ void main() {
       {},
       {'op': 'shortcut', 'team': _team},
       {..._request, 'op': 'sign'},
+      {..._request, 'icon': 'wand'},
+      {..._request, 'icon': 'app', 'custom': true},
       {..._request, 'file': 'workflow.shortcut'},
       {..._request, 'path': '/tmp/fake'},
       {..._request, 'WFWorkflowActions': []},
@@ -86,8 +88,13 @@ void main() {
     for (final id in ['$_base.$_team', _base]) {
       expect(await signer.respond({..._request, 'bundle': id}), _success);
       expect(await directories.last.exists(), false);
+      // Existing phones and the new app-icon request must share one template.
+      expect(
+        await signer.respond({..._request, 'bundle': id, 'icon': 'app'}),
+        _success,
+      );
       final template = templates.last;
-      expect(template['WFWorkflowIcon']['WFWorkflowIconGlyphNumber'], 59511);
+      expect(template['WFWorkflowIcon']['WFWorkflowIconGlyphNumber'], 61440);
       expect(
         template['WFWorkflowIcon']['WFWorkflowIconStartColor'],
         4282601983,

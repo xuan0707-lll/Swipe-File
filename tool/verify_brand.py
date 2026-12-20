@@ -18,7 +18,10 @@ manifest = json.loads(read('browser/manifest.json'))
 mac = info('tool/mac/Info.plist')
 android = ET.parse(root / 'app/android/app/src/main/AndroidManifest.xml').find('application')
 assert manifest['name'] == manifest['action']['default_title'] == name, 'extension name'
-assert manifest['version'] == mac['CFBundleShortVersionString'] == version
+assert mac['CFBundleShortVersionString'] == version
+# A standalone extension fix can add a fourth component to the desktop version.
+assert re.fullmatch(re.escape(version) + r'(?:\.[1-9][0-9]{0,4})?', manifest['version'])
+assert int(manifest['version'].split('.')[-1]) <= 65535
 assert mac['CFBundleVersion'] == build
 assert mac['CFBundleIdentifier'] == 'com.inspirationinbox.next.dev'
 assert mac['CFBundleDisplayName'] == name + '·预览版'

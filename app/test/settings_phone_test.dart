@@ -118,12 +118,13 @@ void main() {
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
-    testWidgets('手机关于页显示灵感库署名并打开真实公共地址 $platform', (tester) async {
+    testWidgets('手机关于页分别打开作者主页、项目仓库和开源协议 $platform', (tester) async {
       final calls = await _open(tester, platform: platform);
-      final urls = {
-        '我萱布':
-            'https://www.douyin.com/user/MS4wLjABAAAA23TlMPyrVj9oPPmlqw5irWyoseX6pUegCv_vCfFd1yVECqGPp4ZzrGcsfVZtdmKZ',
+      const urls = {
+        '我萱布': 'https://github.com/xuan0707-lll',
         '项目仓库': 'https://github.com/xuan0707-lll/inspiration-next',
+        'GPL-3.0':
+            'https://github.com/xuan0707-lll/inspiration-next/blob/main/LICENSE',
       };
       expect(find.text('Swipe File'), findsOneWidget);
       for (final item in urls.entries) {
@@ -136,6 +137,20 @@ void main() {
         expect(calls.last.method, 'openUrl');
         expect(calls.last.arguments, item.value);
       }
+      debugDefaultTargetPlatformOverride = null;
+    });
+    testWidgets('窄屏放大文字后可逐一访问关于页链接 $platform', (tester) async {
+      await _open(tester, platform: platform, textScale: 1.4);
+      tester.view.physicalSize = const Size(320, 640);
+      await tester.pumpAndSettle();
+      for (final text in ['我萱布', '项目仓库', 'GPL-3.0']) {
+        final link = find.widgetWithText(TextButton, text);
+        await tester.ensureVisible(link);
+        await tester.pumpAndSettle();
+        expect(link.hitTestable(), findsOneWidget);
+        expect(tester.getRect(link).right, lessThanOrEqualTo(320));
+      }
+      expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
   }

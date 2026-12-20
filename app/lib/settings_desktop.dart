@@ -16,6 +16,11 @@ const _settingPages = [
 const _settingsInk = Color(0xff232429);
 const _settingsSlate = Color(0xff58595e);
 
+String _webCaptureHint(bool mac) {
+  final shortcut = mac ? 'Control + Shift + Y' : 'Ctrl + Shift + Y';
+  return '在 Chrome 作品页按默认快捷键 $shortcut 即可收藏，无需复制链接。';
+}
+
 /// The prompt a user pastes into their own AI tool. It names the real path.
 String connectionPrompt(String path) =>
     '我的灵感库文案保存在这台电脑的文件夹里：\n$path\n\n'
@@ -215,9 +220,12 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
     '设备连接' => _devices(),
     '浏览器扩展' => [_BrowserSettings(m)],
     '通用' => [
-      if (_hotkeys)
-        _HotkeySettings(mac: _mac)
-      else
+      if (_hotkeys) ...[
+        _heading('网页收藏'),
+        _note('在“浏览器扩展”中完成安装和连接后，${_webCaptureHint(_mac)}'),
+        const SizedBox(height: 10),
+        _HotkeySettings(mac: _mac),
+      ] else
         _note('快捷键收藏仅在 Mac 和 Windows 上可用。'),
       const _SoundSetting(),
     ],
@@ -653,15 +661,17 @@ class _BrowserSettingsState extends State<_BrowserSettings> {
       final status = waiting && !pending ? '' : hint;
       const heading = TextStyle(fontWeight: FontWeight.w600);
       const note = TextStyle(fontSize: 13, height: 1.5, color: _settingsSlate);
-      const guide = [
-        Text('导入历史收藏', style: heading),
-        SizedBox(height: 5),
-        Text(
-          '在抖音、小红书或 B 站打开自己的收藏夹，点工具栏里的“灵感库”。可以搜索后勾选，也可以全部导入。确认数量后才会加入转写队列。',
+      final guide = [
+        const Text('收藏当前作品', style: heading),
+        const SizedBox(height: 5),
+        Text('连接后，请保持电脑端运行。${_webCaptureHint(mac)}', style: note),
+        const SizedBox(height: 12),
+        const Text('导入历史收藏', style: heading),
+        const SizedBox(height: 5),
+        const Text(
+          '在抖音、小红书或哔哩哔哩打开个人收藏夹，点击工具栏中的“灵感库”。可搜索并勾选部分作品，也可全部导入。确认数量后，所选作品将加入转写队列。',
           style: note,
         ),
-        SizedBox(height: 6),
-        Text('只收藏当前作品时，按 Ctrl + Shift + Y 即可。请保持电脑端运行。', style: note),
       ];
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -791,7 +801,7 @@ class _HotkeySettingsState extends State<_HotkeySettings> {
       hint = e.message ?? '未能设置快捷键，请换一个组合。';
       return false;
     } on MissingPluginException {
-      hint = '快捷键收藏暂不可用。';
+      hint = '全局快捷键暂不可用。';
       return false;
     } finally {
       if (mounted) setState(() => busy = false);
@@ -875,7 +885,7 @@ class _HotkeySettingsState extends State<_HotkeySettings> {
           children: [
             const Expanded(
               child: Text(
-                '快捷键收藏',
+                '全局快捷键收藏',
                 style: TextStyle(
                   fontWeight: FontWeight.w600,
                   color: _settingsInk,
@@ -892,18 +902,18 @@ class _HotkeySettingsState extends State<_HotkeySettings> {
                           ? _choose(current)
                           : _set({'enabled': false}, '').then((ok) {
                               if (ok && mounted) {
-                                setState(() => hint = '已关闭快捷键收藏');
+                                setState(() => hint = '已关闭全局快捷键');
                               }
                             }),
                     ),
             ),
           ],
         ),
-        const Text('复制作品链接后，在任何程序中按下快捷键即可入库。'),
+        const Text('全局快捷键读取剪贴板。未安装扩展或使用其他应用时，可先复制作品链接，再按下方组合键收藏。'),
         const SizedBox(height: 10),
         if (!loaded)
           const Text(
-            '快捷键收藏暂不可用。',
+            '全局快捷键暂不可用。',
             style: TextStyle(fontSize: 13, color: _settingsSlate),
           )
         else

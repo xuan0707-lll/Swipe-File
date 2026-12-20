@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:inspiration_core/inspiration_core.dart';
@@ -49,10 +50,10 @@ void main() {
     root.deleteSync(recursive: true);
   });
 
-  test('仅传安装标识，确认页、应用选择和文件导出均不表示已安装', () async {
+  test('仅传安装标识和固定模板请求，确认页、应用选择和文件导出均不表示已安装', () async {
     var received = 0;
     final setup = CaptureShortcut(root, native, (data) async {
-      expect(data, {'op': 'shortcut', ...personal});
+      expect(data, {'op': 'shortcut', 'icon': 'app', ...personal});
       received++;
       return {'file': base64Encode(bytes)};
     });
@@ -76,6 +77,34 @@ void main() {
     }
     result = 'unsupported';
     await expectLater(setup.present(file), throwsStateError);
+  });
+
+  test('旧魔法棒指令即使校验完整也不再导入，新版可离线复用', () async {
+    final key = sha256.convert(utf8.encode('$team/$base.$team'));
+    final legacy = [...bytes]..last = 123;
+    final oldCache = File('${root.path}/capture-shortcut-v1-$key');
+    oldCache.writeAsBytesSync([...sha256.convert(legacy).bytes, ...legacy]);
+    final oldMac = CaptureShortcut(root, native, (data) async {
+      expect(data['icon'], 'app');
+      return {'error': 'invalid'};
+    });
+    await expectLater(
+      oldMac.prepare(),
+      throwsA(
+        isA<StateError>().having((e) => e.message, '提示', contains('更新 Mac')),
+      ),
+    );
+    expect(root.listSync().map((f) => f.path), [oldCache.path]);
+    var requests = 0;
+    final setup = CaptureShortcut(root, native, (data) async {
+      expect(data['icon'], 'app');
+      requests++;
+      return {'file': base64Encode(bytes)};
+    });
+    expect(await setup.prepare(), bytes);
+    expect(File('${root.path}/capture-shortcut-v2-$key').existsSync(), isTrue);
+    expect(await setup.prepare(), bytes);
+    expect(requests, 1);
   });
 
   test('离线可重开同一确认文件，更换签名或文件损坏时不复用', () async {

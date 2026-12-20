@@ -14,7 +14,9 @@
 
 从 iPhone 的“设置” > “从控制中心收藏”或首次使用引导中选择“添加后台收藏快捷指令”。首次生成需要已配对的 Mac 运行新版灵感库并联网。系统显示导入预览后，请确认添加。若系统无法直接接收文件，请选择“快捷指令”打开，或将文件存入“文件”后打开。系统接收文件不代表用户已完成添加。
 
-在 iOS 18 及以上版本，按[苹果的控制中心说明](https://support.apple.com/zh-cn/guide/shortcuts/apd06a9201d4/ios)添加“快捷指令”控件，并选取导入的“灵感库”。系统的“获取剪贴板”动作将分享文本交给 `SaveAndSendInspirationIntent`。该动作在后台执行，保存完成后返回，不主动打开应用。已有快捷指令仍可继续使用。
+在 iOS 18 及以上版本，按[苹果的控制中心说明](https://support.apple.com/zh-cn/guide/shortcuts/apd06a9201d4/ios)添加“快捷指令”控件，并选取导入的“灵感库”。系统的“获取剪贴板”动作将分享文本交给 `SaveAndSendInspirationIntent`。该动作在后台执行，保存完成后返回，不主动打开应用。
+
+升级应用会保留已添加的快捷指令。若灵动岛仍显示红底魔法棒，请更新 Mac 和 iPhone 上的灵感库，再次选择“添加后台收藏快捷指令”，在系统提示时确认替换同名指令，无需先删除原指令。新版模板允许系统使用灵感库的应用图标，实际显示由 iOS 决定。
 
 应用仅在用户发起添加时，才会按安装标识经已配对的加密通道请求模板。个人签名版本可能带团队后缀。Mac 根据主包标识及团队标识生成固定的两个动作，调用 [shortcuts sign --mode anyone](https://support.apple.com/zh-cn/guide/shortcuts-mac/apd455c82f02/mac) 交由 Apple 验证。模板不含剪贴板、登录凭据和文案。手机在应用私有目录按安装标识缓存返回文件，控制中心上运行收藏时不依赖签名服务。
 
@@ -69,4 +71,4 @@ xcodebuild build -workspace app/ios/Runner.xcworkspace -scheme Runner -destinati
 python3 -B tool/ios/check_intent.py /tmp/inspiration-dd/Build/Products/Debug-iphonesimulator/Runner.app
 ```
 
-本机检查覆盖无效输入和写入失败时的错误反馈，并验证连续三次离线收藏后手机能读回全部链接、下一次收藏时按编号补交，以及后台分批提交和撤销配对后的行为。RunnerTests 包含状态文案和本机保存逻辑的 XCTest，可在完整 Xcode 中选 Runner 方案执行 Test。真机验收需另外检查两种控制中心入口的首次授权、提示显示、冷启动投递，以及电脑睡眠后的补传。应用图标由 `swift tool/ios/BuildIcons.swift` 使用 1024 像素的原始图标制作，去掉 Mac 图标专用的透明留白。原生控制中心控件使用 `InspirationControl/Assets.xcassets/InspirationMark.symbolset`，只保留波形和文字线条。
+本机检查覆盖无效输入和写入失败时的错误反馈，并验证连续三次离线收藏后手机能读回全部链接、下一次收藏时按编号补交，以及后台分批提交和撤销配对后的行为。RunnerTests 包含状态文案和本机保存逻辑的 XCTest，可在完整 Xcode 中选 Runner 方案执行 Test。真机验收需另外检查两种控制中心入口的首次授权、提示显示、冷启动投递，以及电脑睡眠后的补传。应用图标由 `swift tool/ios/BuildIcons.swift` 使用 1024 像素的原始图标制作，去掉 Mac 图标专用的透明留白。原生控制中心控件使用系统符号 `wand.and.stars`。

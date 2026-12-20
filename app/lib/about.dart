@@ -1,8 +1,8 @@
 part of 'controller.dart';
 
-const _creatorPage =
-    'https://www.douyin.com/user/MS4wLjABAAAA23TlMPyrVj9oPPmlqw5irWyoseX6pUegCv_vCfFd1yVECqGPp4ZzrGcsfVZtdmKZ';
+const _creatorPage = 'https://github.com/xuan0707-lll';
 const _projectPage = 'https://github.com/$updateRepository';
+const _licensePage = '$_projectPage/blob/main/LICENSE';
 
 /// These destinations are fixed, not taken from shared notes or a server.
 class _ProductInfo extends StatelessWidget {
@@ -45,39 +45,44 @@ class _ProductInfo extends StatelessWidget {
     final desktop = model.library.desktop;
     Widget destination(String label, String title, String url, String help) =>
         Row(
-          mainAxisSize: MainAxisSize.min,
+          mainAxisSize: desktop ? MainAxisSize.min : MainAxisSize.max,
+          mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(
               label,
               style: const TextStyle(color: Color(0xff58595e), fontSize: 14),
             ),
             const SizedBox(width: 4),
-            Semantics(
-              link: true,
-              child: TextButton(
-                onPressed: () => _open(context, url),
-                style: TextButton.styleFrom(
-                  foregroundColor: InboxColors.accentText,
-                  minimumSize: Size(44, desktop ? 36 : 44),
-                  padding: const EdgeInsets.symmetric(horizontal: 5),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      title,
-                      semanticsLabel: help,
-                      style: const TextStyle(
-                        color: InboxColors.accentText,
-                        fontSize: 14,
-                        decoration: TextDecoration.underline,
-                        decorationColor: InboxColors.accentText,
+            Flexible(
+              child: Semantics(
+                link: true,
+                child: TextButton(
+                  onPressed: () => _open(context, url),
+                  style: TextButton.styleFrom(
+                    foregroundColor: InboxColors.accentText,
+                    minimumSize: Size(44, desktop ? 36 : 44),
+                    padding: const EdgeInsets.symmetric(horizontal: 5),
+                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          title,
+                          semanticsLabel: help,
+                          style: const TextStyle(
+                            color: InboxColors.accentText,
+                            fontSize: 14,
+                            decoration: TextDecoration.underline,
+                            decorationColor: InboxColors.accentText,
+                          ),
+                        ),
                       ),
-                    ),
-                    const SizedBox(width: 4),
-                    const Icon(Icons.north_east, size: 14),
-                  ],
+                      const SizedBox(width: 4),
+                      const Icon(Icons.north_east, size: 14),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -119,8 +124,9 @@ class _ProductInfo extends StatelessWidget {
           Wrap(
             spacing: 20,
             children: [
-              destination('制作者', '我萱布', _creatorPage, '我萱布的抖音主页'),
+              destination('制作者', '我萱布', _creatorPage, '我萱布的 GitHub 个人主页'),
               destination('GitHub', '项目仓库', _projectPage, '灵感库的 GitHub 项目仓库'),
+              destination('开源协议', 'GPL-3.0', _licensePage, 'GNU 通用公共许可证第 3 版'),
             ],
           ),
         ],

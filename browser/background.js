@@ -20,6 +20,7 @@ function showNotice(message, error) {
   const anchor = 'inspiration-notice-e64f75';
   const old = document.getElementById(anchor);
   if (old?.dataset.inspirationNotice === '1') old.remove();
+  if (message === null) return;
   const node = document.createElement('div');
   node.id = anchor;
   node.dataset.inspirationNotice = '1';
@@ -33,17 +34,39 @@ function showNotice(message, error) {
   setTimeout(() => node.remove(), 2600);
 }
 
+// Only feedback is ordered per tab. Every keypress still captures its own work
+// immediately, even when the desktop hasn't acknowledged the previous one.
+const feedback = new Map();
+function clearBadge(tabId) {
+  return Promise.allSettled([
+    chrome.action.setBadgeText({tabId, text:''}),
+    chrome.action.setTitle({tabId, title:''}),
+  ]);
+}
+
 async function onKey(command, tab) {
   if (command !== 'save-current') return;
   if (!tab) [tab] = await chrome.tabs.query({active:true,lastFocusedWindow:true});
   if (!Number.isInteger(tab?.id)) return;
+  const tabId = tab.id;
+  const previous = feedback.get(tabId);
+  const current = {};
+  feedback.set(tabId, current);
+  if (previous?.render) {
+    current.render = previous.render.then(() => Promise.allSettled([
+      clearBadge(tabId), inTab(tab, showNotice, null),
+    ]));
+  }
   let message, error = true;
   try {
     if (collectionCandidate(tab)) {
       const page = await inTab(tab, inspectInspirationPage, 'favorites', tab.url);
       if (page?.items?.length || page?.collection) {
+        if (feedback.get(tabId) !== current) return;
         try {
           await chrome.action.openPopup({windowId:tab.windowId});
+          await current.render;
+          if (feedback.get(tabId) === current) feedback.delete(tabId);
           return;
         } catch {
           throw new Error('请点工具栏里的灵感库，选择要导入的收藏。');
@@ -54,16 +77,19 @@ async function onKey(command, tab) {
     message = receipt.message;
     error = !['added','exists','pending'].includes(receipt.status);
   } catch (e) {message = e.message;}
-  const tabId = tab.id;
-  await Promise.allSettled([
+  await current.render;
+  if (feedback.get(tabId) !== current) return;
+  current.render = Promise.allSettled([
     inTab(tab, showNotice, message, error),
     chrome.action.setTitle({tabId, title:'灵感库 · ' + message}),
     chrome.action.setBadgeBackgroundColor({tabId, color: error ? '#ce342a' : '#1264ce'}),
     chrome.action.setBadgeText({tabId, text: error ? '!' : '✓'})
   ]);
+  await current.render;
   setTimeout(() => {
-    chrome.action.setBadgeText({tabId, text:''}).catch(()=>{});
-    chrome.action.setTitle({tabId, title:''}).catch(()=>{});
+    if (feedback.get(tabId) !== current) return;
+    feedback.delete(tabId);
+    clearBadge(tabId);
   }, 3200);
 }
 chrome.commands.onCommand.addListener(onKey);

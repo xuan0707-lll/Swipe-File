@@ -121,6 +121,7 @@ void main() {
     final model = LibraryModel(lib, preview: true);
     try {
       lib.setSetting('guide.v2', '1');
+      lib.setSetting('guide.shortcut.v1', '1');
       String seed(String key, String title) => lib.create(
         title,
         '---\n使用指南: "$key"\n---\n\n示例内容\n',
@@ -128,16 +129,29 @@ void main() {
         seedKey: 'guide-$key',
       );
       final id = seed('capture', '如何一键收藏视频和图文');
+      final removed = seed('help', '常见问题');
+      lib.deleteDocuments({removed: lib.get(removed)!.revision});
+      final moved = seed('folders', '已移走的指南');
+      lib.moveDocuments([moved], lib.createFolder('私人'));
       final edited = seed('pair', '如何连接手机和电脑');
       lib.edit(edited, lib.get(edited)!.revision, '我修改的标题', '不覆盖');
       final mine = lib.create('如何记录灵感', '个人笔记');
       model.installGuide();
       model.installGuide();
       expect(lib.get(id)!.title, '一键收藏视频和图文');
+      final body = lib.get(id)!.markdown;
+      expect(body, contains('Control + Shift + Y'));
+      expect(body, contains('Ctrl + Shift + Y'));
+      expect(body.indexOf('无需复制链接'), greaterThan(0));
+      expect(body.indexOf('通过剪贴板收藏'), greaterThan(body.indexOf('无需复制链接')));
+      expect(body, contains('iPhone 后台收藏'));
+      expect(lib.get(removed), isNull);
+      expect(lib.get(moved)!.folder, '私人');
+      expect(lib.get(moved)!.title, '已移走的指南');
       expect(lib.get(edited)!.title, '我修改的标题');
       expect(lib.get(edited)!.markdown, contains('不覆盖'));
       expect(lib.get(mine)!.title, '如何记录灵感');
-      expect(lib.search(), hasLength(3));
+      expect(lib.search(), hasLength(4));
     } finally {
       model.dispose();
       lib.close();

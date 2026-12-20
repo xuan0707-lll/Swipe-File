@@ -139,17 +139,27 @@ String _label(WidgetTester tester) => tester
 
 void main() {
   for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
-    testWidgets('关于页显示灵感库和 Swipe File 以及两个独立链接 $platform', (tester) async {
+    testWidgets('关于页显示作者主页、项目仓库和开源协议 $platform', (tester) async {
       await _open(tester, platform: platform);
       await _openSettings(tester);
       await tester.tap(_category('关于'));
       await _settle(tester);
-      for (final text in ['灵感库', 'Swipe File', '制作者', '我萱布', '项目仓库']) {
+      for (final text in [
+        '灵感库',
+        'Swipe File',
+        '制作者',
+        '我萱布',
+        '项目仓库',
+        '开源协议',
+        'GPL-3.0',
+      ]) {
         expect(
           find.descendant(of: find.byKey(_content), matching: find.text(text)),
           findsOneWidget,
         );
       }
+      expect(find.bySemanticsLabel('我萱布的 GitHub 个人主页'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'GPL-3.0'), findsOneWidget);
       expect(tester.takeException(), isNull);
       debugDefaultTargetPlatformOverride = null;
     });
@@ -225,6 +235,8 @@ void main() {
     await _settle(tester);
     expect(find.text('连接浏览器'), findsOneWidget);
     expect(find.text('显示扩展文件夹'), findsOneWidget);
+    expect(find.textContaining('Ctrl + Shift + Y'), findsOneWidget);
+    expect(find.textContaining('无需复制链接'), findsOneWidget);
     expect(find.text('生成配对码'), findsNothing);
     expect(model.browser.running, isFalse);
     expect(tester.takeException(), isNull);
@@ -307,7 +319,8 @@ void main() {
       if (name == '浏览器扩展') {
         expect(find.text('连接 Chrome'), findsOneWidget);
         expect(find.text('显示扩展文件夹'), findsOneWidget);
-        expect(find.textContaining('Ctrl + Shift + Y'), findsOneWidget);
+        expect(find.textContaining('Control + Shift + Y'), findsOneWidget);
+        expect(find.textContaining('无需复制链接'), findsOneWidget);
         expect(find.textContaining('导入历史收藏'), findsOneWidget);
         expect(find.text('复制连接码'), findsOneWidget);
       }
@@ -361,6 +374,8 @@ void main() {
     await tester.tap(_category('通用'));
     await _settle(tester);
     expect(_label(tester), '⌃⌥V');
+    expect(find.textContaining('Control + Shift + Y'), findsOneWidget);
+    expect(find.textContaining('全局快捷键读取剪贴板'), findsOneWidget);
 
     await tester.tap(find.byKey(_recorder));
     await tester.pump();
@@ -405,6 +420,8 @@ void main() {
     await _settle(tester);
     expect(hotkey.sets.last, {'enabled': false});
     expect(hotkey.enabled, isFalse);
+    expect(find.text('已关闭全局快捷键'), findsOneWidget);
+    expect(find.textContaining('Control + Shift + Y'), findsOneWidget);
     debugDefaultTargetPlatformOverride = null;
   });
 
@@ -431,6 +448,8 @@ void main() {
     await tester.tap(_category('通用'));
     await _settle(tester);
     expect(_label(tester), 'Ctrl+Alt+I');
+    expect(find.textContaining('Ctrl + Shift + Y'), findsOneWidget);
+    expect(find.textContaining('全局快捷键读取剪贴板'), findsOneWidget);
     expect(find.text('在资源管理器中打开'), findsNothing);
     await _record(tester, [
       LogicalKeyboardKey.controlLeft,

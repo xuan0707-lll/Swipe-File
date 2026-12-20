@@ -2,6 +2,8 @@
 
 本页适用于灵感库 0.4.6 公开预览版（构建 13）。[下载许可及署名文件](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Notices-0.4.6.zip)可查看各平台随包提供的许可原文。对应源码和构建脚本与安装包一同发布，文件摘要见 [SHA-256 清单](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SHA256SUMS.txt)。
 
+灵感库项目采用 [GPL-3.0-only](LICENSE)。[本地处理程序](worker/LICENSE)及其他单独标明许可的组件沿用原许可。
+
 ## 媒体处理
 
 Mac 版通过独立进程调用 [FFmpeg 9.0](https://ffmpeg.org/) 处理音轨、封面和视频画面。该构建使用 LGPL 2.1 或后续版本，AV1 解码使用 BSD 两条款许可的 [dav1d 1.5.2](https://github.com/videolan/dav1d/tree/1.5.2)。[下载媒体工具源码](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-FFmpeg-Source-0.4.6.zip)可获得两份上游源码、许可证和构建脚本。将重新编译的工具放入本地应用的方式见 [Mac 构建说明](tool/mac/README.md#构建公开预览版)。

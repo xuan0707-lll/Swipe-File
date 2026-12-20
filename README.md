@@ -6,6 +6,8 @@
 
 支持 macOS、Windows、iOS 和 Android。
 
+制作者 [我萱布](https://github.com/xuan0707-lll)　·　[全部公开作品](https://github.com/xuan0707-lll?tab=repositories)　·　[GPL-3.0](LICENSE)
+
 ## 功能概览
 
 - **快捷收藏**　通过系统快捷键、手机控制中心或分享菜单收藏作品。
@@ -31,22 +33,13 @@
 
 ## 收藏与转写
 
-保持电脑端运行，在 Chrome 中使用已连接的[浏览器扩展](docs/使用说明.md#安装浏览器扩展)，按 **Ctrl + Shift + Y** 即可收藏当前作品。网页显示“已加入待处理”后，可继续浏览当前页面。
+首次使用时，请在电脑端“设置” > “浏览器扩展”中[安装并连接 Chrome 扩展](docs/使用说明.md#安装浏览器扩展)。保持灵感库运行，在抖音、小红书或哔哩哔哩的作品页按 **Ctrl + Shift + Y**（Mac 使用 Control），即可直接收藏当前作品，无需复制链接或切换窗口。
 
 <p align="center">
   <a href="docs/images/extension-hotkey.png"><img src="docs/images/extension-hotkey.png" width="940" alt="在 Chrome 的作品页直接按 Ctrl + Shift + Y，扩展显示“已加入待处理”"></a>
 </p>
 
-未安装扩展时，先复制作品链接，再使用[电脑全局快捷键](docs/使用说明.md#全局快捷键收藏)。Mac 默认使用 **Control + Option + V**，Windows 默认使用 **Ctrl + Alt + 空格**。
-
-<details>
-<summary>查看 Mac 全局快捷键和屏幕顶部的入队提示</summary>
-
-<p align="center">
-  <a href="docs/images/mac-hotkey.png"><img src="docs/images/mac-hotkey.png" width="940" alt="Chrome 中播放抖音视频，复制链接后按 Control + Option + V，屏幕顶部显示“已入库，正在排队”"></a>
-</p>
-
-</details>
+电脑确认入队后，网页会显示“已加入待处理”。如已开启提示音，电脑会在新增任务时播放提示音。转写进度可在“待处理”中查看。
 
 打开“全部文案”，点击作品标题即可查看原封面、发布信息和转写正文。向下滚动可查看已生成的概要与大纲。
 
@@ -68,6 +61,8 @@
 
 [连接其他 AI 工具](docs/使用说明.md#09-连接其他-ai-工具)　·　[数据存储与备份](docs/使用说明.md#10-数据存储与备份)　·　[软件更新与使用限制](docs/使用说明.md#11-软件更新与使用限制)
 
+[网页快捷键收藏](docs/使用说明.md#收藏当前作品)　·　[其他应用中的剪贴板收藏](docs/使用说明.md#全局快捷键收藏)
+
 [完整图文使用说明](docs/使用说明.md)　·　[安装与配对指南](INSTALL.md)　·　[浏览器扩展](browser/README.md)　·　[常见问题](docs/使用说明.md#常见问题)
 
 仅处理有权访问和使用的作品。封面、标题和正文以平台可提供的内容为准。
@@ -84,7 +79,7 @@
 <details>
 <summary><strong>平台支持与验证范围</strong></summary>
 
-[Mac 预览版](tool/mac/README.md)含媒体处理工具和独立 Python，尚未公证。Windows 预览包内置[本地处理程序](worker/README.md)，[Windows 测试机](https://github.com/xuan0707-lll/inspiration-next/actions/runs/50507067136)使用内置示例展示界面。[安卓](app/android/README.md)配图来自 Android 16 模拟器，iPhone 配图由应用实际界面按手机尺寸渲染。Chrome 配图在作品播放页演示扩展的成功提示。全局快捷键图将播放页截图与 Mac 实际入队提示合并展示。
+[Mac 预览版](tool/mac/README.md)含媒体处理工具和独立 Python，尚未公证。Windows 预览包内置[本地处理程序](worker/README.md)，[Windows 测试机](https://github.com/xuan0707-lll/inspiration-next/actions/runs/50507067136)使用内置示例展示界面。[安卓](app/android/README.md)配图来自 Android 16 模拟器，iPhone 配图由应用实际界面按手机尺寸渲染。Chrome 配图在作品播放页演示扩展的成功提示。
 
 [iOS](app/ios/README.md) 个人测试版仅供本人设备使用，未在 App Store 上架。免费个人签名通常有效 7 天，使用前请阅读[账户、签名和续签说明](INSTALL.md#首次安装)。签名不授予平台内容访问权，相关规则见 [Apple 开发者账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account/) 和 [App 审核指南第 5.2 节](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
 
@@ -111,3 +106,7 @@ dart run test/flow.dart --https
 Swift 收藏到 Dart 端的完整校验可以通过 `CAPTURE_CLI` 指向 apple 包构建出的 capture-cli，再运行上述 flow 测试。iPhone 快捷指令的 HTTPS 回环测试见 [iOS 指南](app/ios/README.md)。预览包的构建与常规 Xcode 工程独立，只有预览构建脚本会将 Mac 转写处理程序及其媒体工具一起打包。
 
 </details>
+
+## 开源协议
+
+灵感库采用 [GNU 通用公共许可证第 3 版](LICENSE)（GPL-3.0-only）。单独标明许可的组件沿用各自的许可条款，详见[第三方组件与许可](THIRD_PARTY.md)。

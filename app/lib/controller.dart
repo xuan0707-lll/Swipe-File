@@ -749,7 +749,8 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       _startInGuide = true;
     }
     final upgrade = !restore && library.hasSetting('guide.v2');
-    if (upgrade && library.hasSetting('guide.shortcut.v1')) return;
+    const shortcutGuide = 'guide.shortcut.v2';
+    if (upgrade && library.hasSetting(shortcutGuide)) return;
     if (upgrade && !library.folderPaths.contains('使用指南')) return;
     if (!library.folderPaths.contains('使用指南')) library.createFolder('使用指南');
     var migrated = true;
@@ -768,7 +769,7 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
       library.create(title, body, folder: '使用指南', seedKey: 'guide-${page.key}');
     }
     library.setSetting('guide.v2', '1');
-    if (migrated) library.setSetting('guide.shortcut.v1', '1');
+    if (migrated) library.setSetting(shortcutGuide, '1');
     _load();
   }
 

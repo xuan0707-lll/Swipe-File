@@ -1,6 +1,6 @@
 # 灵感库后台收藏快捷指令
 
-本工具面向安装包维护者，在 Mac 上生成可供 iPhone 导入的快捷指令。指令已配置“获取剪贴板” > “灵感库”两个动作，使用魔法棒图标。运行时由系统将剪贴板文字传给后台收藏动作，无需打开灵感库。生成工具不会读取剪贴板、运行快捷指令或修改已有指令。模板结构参考 [ShortcutKit 文件格式说明](https://github.com/frontboat/shortcutkit/blob/main/docs/shortcut-file-format.md)。
+本工具面向安装包维护者，在 Mac 上生成可供 iPhone 导入的快捷指令。指令已配置“获取剪贴板” > “灵感库”两个动作，运行时由系统将剪贴板文字传给后台收藏动作，无需打开灵感库。模板使用默认图形，允许系统关联灵感库的应用图标。应用自带的控制中心按钮保留魔法棒。生成工具不会读取剪贴板、运行快捷指令或修改已有指令。模板结构参考 [ShortcutKit 文件格式说明](https://github.com/frontboat/shortcutkit/blob/main/docs/shortcut-file-format.md)。
 
 ## 从已签名的 iPhone 应用生成
 
@@ -43,4 +43,6 @@ python3 -B tool/ios/shortcut/test_identities.py -v
 python3 -B tool/ios/shortcut/test_draft.py dist/ios/personal-XXXXXX/Runner.app
 ```
 
-模板和文件头检查无法证明 iPhone 导入及执行成功。真机验收时应使用测试链接，确认用户无需手动组合动作，执行后仍停留在原页面，且“待处理”显示对应记录。首次运行时，iOS 可能要求确认相关权限。
+已添加过红底魔法棒指令时，请在 iPhone 上导入新版文件并确认替换同名指令，无需先删除原指令。应用内生成流程使用 v2 缓存，首次获取新版模板需要更新已配对的 Mac 客户端。
+
+模板和文件头检查无法证明 iPhone 导入及执行成功。真机验收时应使用测试链接，检查灵动岛显示的图标，确认用户无需手动组合动作，执行后仍停留在原页面，且“待处理”显示对应记录。首次运行时，iOS 可能要求确认相关权限。

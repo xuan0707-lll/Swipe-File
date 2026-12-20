@@ -179,6 +179,13 @@ void main() {
     expect(sizes, containsAll([16, 32, 64, 128, 256, 512, 1024]));
   });
 
+  test('原生控制中心按钮保留魔法棒，不改 App 图标', () {
+    final control = File(
+      'ios/InspirationControl/Control.swift',
+    ).readAsStringSync();
+    expect(control, contains('systemImage: "wand.and.stars"'));
+  });
+
   test('iOS AppIcon 尺寸齐全且由源图生成', () async {
     const folder = 'ios/Runner/Assets.xcassets/AppIcon.appiconset';
     final catalog = jsonDecode(

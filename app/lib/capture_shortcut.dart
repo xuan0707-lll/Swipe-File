@@ -55,13 +55,16 @@ class CaptureShortcut {
       throw StateError('未能识别当前安装的灵感库，请检查 iPhone 安装版本。');
     }
     final key = sha256.convert(utf8.encode('$team/$bundle'));
-    final cache = File(p.join(_support.path, 'capture-shortcut-v1-$key'));
+    // v1 explicitly forced a wand, including on the system progress UI.
+    final cache = File(p.join(_support.path, 'capture-shortcut-v2-$key'));
     final existing = await _cached(cache);
     if (existing != null) return existing;
     final Map<String, dynamic> result;
     try {
       result = await _request({
         'op': 'shortcut',
+        // An older Mac rejects extra fields instead of returning a v1 file.
+        'icon': 'app',
         'team': team,
         'bundle': bundle,
       });
@@ -79,7 +82,7 @@ class CaptureShortcut {
       case 'failed':
         throw StateError('签名未完成，请确认 Mac 已联网且已安装“快捷指令”，然后重试。');
       case 'invalid':
-        throw StateError('应用标识不匹配，请检查 iPhone 和电脑端的版本。');
+        throw StateError('请先更新 Mac 上的灵感库，再重新添加后台收藏快捷指令。');
     }
     const invalid = '未收到有效的快捷指令文件，请更新电脑端后重试。';
     final file = result['file'];

@@ -2,7 +2,7 @@
 
 [选择安装包](#选择安装包) · [更新已有版本](#更新已有版本) · [配对文案库](#配对文案库) · [iPhone 个人测试版](#首次安装) · [控制中心收藏](#从控制中心收藏)
 
-转写在电脑上完成。只使用电脑时，安装桌面端即可[收藏作品](docs/使用说明.md#电脑端收藏)或[启用浏览器扩展](browser/README.md)。手机端可离线收藏，连接电脑后同步文案。
+转写在电脑上完成。在电脑上[连接 Chrome 扩展](browser/README.md#首次连接)后，可在作品页按 **Ctrl + Shift + Y** 直接收藏，无需复制链接。已有链接也可[手动添加](docs/使用说明.md#手动添加链接)。手机端可离线收藏，连接电脑后同步文案。
 
 ## 选择安装包
 
@@ -16,7 +16,7 @@
 
 **[iPhone · 个人测试版](#首次安装)**　手机安装组件已包含在 Mac 和 Windows 桌面包内。请先在电脑安装灵感库，阅读[账户和设备授权说明](#使用前请了解)后再连接 iPhone。此版本未在 App Store 上架，无法从手机浏览器直接安装。已安装的用户可直接[配对](#配对文案库)。
 
-**[Chrome 扩展](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Browser-0.4.6.zip)**　桌面版已内置扩展，无需重复下载。独立安装时先解压 ZIP，然后按[首次连接说明](browser/README.md#首次连接)操作。
+**[Chrome 扩展 0.4.6.1](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Browser-0.4.6.1.zip)**　桌面版已内置扩展，无需重复下载。独立安装时先解压 ZIP，然后按[首次连接说明](browser/README.md#首次连接)操作。
 
 ## 更新已有版本
 

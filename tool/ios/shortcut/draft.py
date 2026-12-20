@@ -57,7 +57,9 @@ def template_for_identity(bundle, team, name="灵感库"):
         "WFWorkflowClientVersion": client_version(),
         "WFWorkflowMinimumClientVersion": 900,
         "WFWorkflowMinimumClientVersionString": "900",
-        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 59511},
+        # Default glyph lets Shortcuts attribute the workflow to the single
+        # app intent. A custom wand overrides the app icon during execution.
+        "WFWorkflowIcon": {"WFWorkflowIconStartColor": 4282601983, "WFWorkflowIconGlyphNumber": 61440},
         "WFWorkflowTypes": [],
         "WFQuickActionSurfaces": [],
         "WFWorkflowInputContentItemClasses": [],

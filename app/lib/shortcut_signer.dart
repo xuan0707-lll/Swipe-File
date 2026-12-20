@@ -36,7 +36,9 @@ class ShortcutSigner {
 
   Future<Map<String, dynamic>> respond(Map<String, dynamic> data) async {
     final team = data['team'], bundle = data['bundle'];
-    if (data.length != 3 ||
+    // Accept legacy clients, but never let the request customize the icon.
+    final fields = data['icon'] == 'app' ? 4 : 3;
+    if (data.length != fields ||
         data['op'] != 'shortcut' ||
         team is! String ||
         team.length != 10 ||
@@ -192,7 +194,9 @@ class ShortcutSigner {
       'WFWorkflowMinimumClientVersionString': '900',
       'WFWorkflowIcon': {
         'WFWorkflowIconStartColor': 4282601983,
-        'WFWorkflowIconGlyphNumber': 59511,
+        // The system default lets Shortcuts use the app intent's icon.
+        // Reserve wand.and.stars for the separate native ControlWidget.
+        'WFWorkflowIconGlyphNumber': 61440,
       },
       'WFWorkflowTypes': [],
       'WFQuickActionSurfaces': [],
