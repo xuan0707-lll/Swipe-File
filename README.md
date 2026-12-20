@@ -23,9 +23,9 @@
 
 视频转写支持抖音、小红书和哔哩哔哩，逐图文字识别适用于小红书图文作品。
 
-**[下载 Mac 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Mac-arm64-0.4.7.zip)　·　[下载 Windows 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Windows-x64-0.4.7.zip)　·　[下载安卓 APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Android-0.4.7.apk)　·　[iPhone 安装指南](INSTALL.md#首次安装)**
+**[下载 Mac 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.8/SwipeFile-Mac-arm64-0.4.8.zip)　·　[下载 Windows 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.8/SwipeFile-Windows-x64-0.4.8.zip)　·　[下载安卓 APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.8/SwipeFile-Android-0.4.8.apk)　·　[iPhone 安装指南](INSTALL.md#首次安装)**
 
-[0.4.7 公开预览版](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.7)　·　[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Guide-0.4.7.html)　·　[更新说明](CHANGELOG.md)
+[0.4.8 公开预览版](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.8)　·　[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.8/SwipeFile-Guide-0.4.8.html)　·　[更新说明](CHANGELOG.md)
 
 <p align="center">
   <a href="docs/images/mac-library.png"><img src="docs/images/mac-library.png" width="960" alt="Mac 文案库中的抖音作品详情，右侧显示原封面、标题、发布文案与原视频链接"></a>
@@ -80,7 +80,7 @@
 <details>
 <summary><strong>安装空间与运行内存</strong></summary>
 
-各平台安装包大小见[下载页](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.7)。整理已有文案无需安装模型。Apple 芯片 Mac 上，应用、语音转写模型及依赖合计约 2.29 GB，另装概要和画面识别所需模型后合计约 5.48 GB。请为安装工具、独立 Python、临时下载和附件预留空间，原有运行环境会保留。
+各平台安装包大小见[下载页](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.8)。整理已有文案无需安装模型。Apple 芯片 Mac 上，应用、语音转写模型及依赖合计约 2.29 GB，另装概要和画面识别所需模型后合计约 5.48 GB。请为安装工具、独立 Python、临时下载和附件预留空间，原有运行环境会保留。
 
 使用含 11 篇示例及指南的临时库实测，Mac 版应用空闲时占用的内存中位数约 128 MiB。处理约 36 秒的合成中文语音并生成概要时，应用与处理进程合计峰值约 2.84 GiB，任务结束后回到约 128 MiB。实际用量取决于模型、作品和设备。
 
@@ -93,7 +93,7 @@
 
 [iOS](app/ios/README.md) 个人测试版仅供本人设备使用，未在 App Store 上架。免费个人签名通常有效 7 天，使用前请阅读[账户、签名和续签说明](INSTALL.md#首次安装)。签名不授予平台内容访问权，相关规则见 [Apple 开发者账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account/) 和 [App 审核指南第 5.2 节](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
 
-各平台的测试条件和限制详见[更新说明](CHANGELOG.md#构建-16-验证范围)。发布页同时提供[安装包校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SHA256SUMS.txt)与[第三方组件的许可及对应源码](THIRD_PARTY.md)。
+各平台的测试条件和限制详见[更新说明](CHANGELOG.md#构建-17-验证范围)。发布页同时提供[安装包校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.8/SHA256SUMS.txt)与[第三方组件的许可及对应源码](THIRD_PARTY.md)。
 
 </details>
 
