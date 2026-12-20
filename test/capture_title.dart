@@ -60,6 +60,26 @@ Future<void> main() async {
         pc.get(item.key)!.title == '自己改过的标题' &&
             phone.get(item.key)!.title == '自己改过的标题',
         '再次同步不覆盖手改标题');
+    final ocrItem = Capture.fromShare(
+      'https://www.xiaohongshu.com/explore/ocr-only-title-check',
+    );
+    pc.enqueue(ocrItem);
+    await pc.processNext((_) async => {
+          'status': 'ready',
+          'platform': 'xiaohongshu',
+          'kind': 'note',
+          'url': ocrItem.url,
+          'canonical_url': ocrItem.url,
+          'title': '未命名',
+          'title_source': '待概括',
+          'markdown':
+              '---\n标题来源: 待概括\n---\n\n## 图片文字（OCR）\n\n### 第 1 张\n\n窗边布光的三个实用技巧',
+        });
+    final ocrDoc = pc.get(ocrItem.key)!;
+    check(
+        ocrDoc.title == '窗边布光的三个实用技巧' &&
+            ocrDoc.displayTitle == '窗边布光的三个实用技巧',
+        '图文识别标题跳过“第 1 张”小标题');
   } finally {
     phone.close();
     pc.close();

@@ -181,7 +181,9 @@ class SidelightSigning
       throw const InstallIssue('下载未完成，请检查网络和磁盘空间后重试。');
     } finally {
       client.close(force: true);
-      await tmp.delete(recursive: true);
+      try {
+        await tmp.delete(recursive: true);
+      } catch (_) {}
     }
   }
 
@@ -454,7 +456,9 @@ class SidelightSigning
         throw const InstallIssue('安装服务已返回，但无法核对主程序和控制中心扩展的有效期。请查看手机，自动续签未启用。');
       }
     } finally {
-      await temp.delete(recursive: true);
+      try {
+        await temp.delete(recursive: true);
+      } catch (_) {}
     }
   }
 

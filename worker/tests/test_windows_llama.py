@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import engine
 import process
+import windows_llama
 
 TEXT = ('今天聊三件事。第一，早上先写计划，把最重要的事放在上午。第二，下午集中处理消息，'
         '避免被打断。第三，晚上复盘一天，记录做得好的地方和需要调整的地方。') * 2
@@ -234,6 +235,21 @@ class WindowsLlamaTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, '画面'):
             self.visual()
         self.assertEqual(self.calls(), [])
+
+    def test_ascii_alias_for_non_ascii_windows_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            cn_dir = Path(tmp) / '萱萱模型'
+            cn_dir.mkdir()
+            src = cn_dir / 'model.gguf'
+            src.write_bytes(b'GGUF')
+            work = Path(tmp) / 'work'
+            work.mkdir()
+            arg, alias = windows_llama._ascii_alias(src, work, windows=True)
+            self.assertTrue(arg.isascii())
+            self.assertIsNotNone(alias)
+            self.assertTrue(alias.exists())
+            alias.unlink(missing_ok=True)
+            self.assertFalse(alias.exists())
 
 
 if __name__ == '__main__':

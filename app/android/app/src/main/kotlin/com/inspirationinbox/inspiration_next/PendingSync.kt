@@ -147,7 +147,7 @@ internal object PendingSync {
             try {
                 connection.connect()
             } catch (e: SSLException) {
-                throw Failed(Failure.ChangedIdentity)
+                throw if (certFailure(e, pinned.verified)) Failed(Failure.ChangedIdentity) else Failed(Failure.Offline)
             }
             if (!pinned.verified) throw Failed(Failure.ChangedIdentity)
             connection.outputStream.use { it.write(body) }
@@ -170,12 +170,22 @@ internal object PendingSync {
         } catch (e: Failed) {
             throw e
         } catch (e: SSLException) {
-            throw Failed(Failure.ChangedIdentity)
+            throw if (certFailure(e, pinned.verified)) Failed(Failure.ChangedIdentity) else Failed(Failure.Offline)
         } catch (e: IOException) {
             throw Failed(Failure.Offline)
         } finally {
             connection.disconnect()
         }
+    }
+
+    private fun certFailure(error: Throwable, verified: Boolean): Boolean {
+        if (verified) return false
+        var cause: Throwable? = error
+        while (cause != null) {
+            if (cause is CertificateException) return true
+            cause = cause.cause
+        }
+        return false
     }
 
     /**

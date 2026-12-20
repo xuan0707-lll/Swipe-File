@@ -675,7 +675,8 @@ class LibraryModel extends ChangeNotifier with WidgetsBindingObserver {
           : 'xdg-open',
       [url.toString()],
     );
-    if (result.exitCode != 0) throw const FormatException('无法打开链接，请检查默认浏览器。');
+    if (result.exitCode != 0 && !Platform.isWindows)
+      throw const FormatException('无法打开链接，请检查默认浏览器。');
   }
 
   Future<void> openSource(Entry e) async {

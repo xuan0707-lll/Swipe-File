@@ -102,6 +102,7 @@ String _stamp(String body, String id, String title) {
     for (final line in clean.split(RegExp(r'[\n。！？!?；;]+'))) {
       final value = line.replaceAll(RegExp(r'\s+'), ' ').trim();
       if (value == '未命名' || value == '无标题' || value == '未识别到文字' ||
+          (key == 'ocr' && RegExp(r'^第\s*\d+\s*张$').hasMatch(value)) ||
           !RegExp(r'\p{L}|\p{N}', unicode: true).hasMatch(value)) continue;
       final split = RegExp(r'(?<=[\u3400-\u9fff])\s+(?=[\u3400-\u9fff]{3})')
           .firstMatch(value);

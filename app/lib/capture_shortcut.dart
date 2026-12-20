@@ -77,7 +77,7 @@ class CaptureShortcut {
     switch (result['error']) {
       case 'unsupported':
         throw StateError(
-          'Windows 无法签名快捷指令。请在 iPhone 的“快捷指令”中新建“存到灵感库”，依次添加“获取剪贴板”和“灵感库”，或使用已添加的指令。',
+          'Windows 无法签名快捷指令。请在 iPhone 的“快捷指令”中新建“存到灵感库”，依次添加“获取剪贴板”和“灵感库”，并将“分享文本”设为剪贴板输出，或使用已添加的指令。',
         );
       case 'busy':
         throw StateError('Mac 正在处理其他请求，请稍后再试。');

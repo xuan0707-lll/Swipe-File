@@ -23,7 +23,7 @@ internal class CaptureTileRequest {
         pending = done
         // Some devices never deliver a callback. Let the person add it from
         // Quick Settings instead, without treating the timeout as a success.
-        handler.postDelayed(timeout, 60_000L)
+        handler.postDelayed(timeout, 30_000L)
         try {
             val manager = activity.getSystemService(StatusBarManager::class.java)
                 ?: return finish("manual")

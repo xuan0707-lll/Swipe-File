@@ -7,8 +7,10 @@ depends on the console code page, and the programs run without a shell.
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import tempfile
+import uuid
 
 import windows_audio
 
@@ -49,14 +51,36 @@ def chat_prompt(messages):
     return turns + '<|im_start|>assistant\n<think>\n\n</think>\n\n'
 
 
+def _ascii_alias(path, folder, *, windows=None):
+    """Create a temporary ASCII filename in folder when path is non-ASCII on Windows."""
+    source = path if isinstance(path, Path) else Path(path)
+    is_win = os.name == 'nt' if windows is None else windows
+    if not is_win or str(source).isascii():
+        return str(source), None
+    candidate = Path(folder) / ('model-' + uuid.uuid4().hex + source.suffix.lower())
+    try:
+        os.link(source, candidate)
+        return candidate.name, candidate
+    except OSError:
+        with source.open('rb') as src, candidate.open('xb') as dest:
+            shutil.copyfileobj(src, dest, 1024 * 1024)
+        return candidate.name, candidate
+
+
 def _run(command, prompt, folder, timeout):
     path = Path(folder) / 'prompt.txt'
     path.write_text(prompt, encoding='utf-8')
     try:
         return subprocess.run([*command, '-f', path.name], cwd=folder, shell=False,
                               stdin=subprocess.DEVNULL, capture_output=True, timeout=timeout, check=True)
+    except subprocess.TimeoutExpired:
+        raise ValueError('本地文字或画面模型处理超时，请稍后重试。') from None
+    except subprocess.CalledProcessError:
+        raise ValueError('本地文字或画面模型运行失败，请检查模型文件是否完整。') from None
     except OSError:
         raise ValueError('无法运行 llama.cpp，请检查本机工具是否完整。') from None
+    finally:
+        path.unlink(missing_ok=True)
 
 
 def _text(result):
@@ -72,8 +96,13 @@ def _hit_limit(result, limit):
 def outline(model, messages):
     cli = executable('llama-completion')
     with tempfile.TemporaryDirectory() as folder:
-        result = _run([cli, '-m', str(model), '-n', str(OUTLINE_TOKENS), '-c', '8192', '--temp', '0',
-                       '-no-cnv', '--no-display-prompt'], chat_prompt(messages), folder, 180)
+        model_arg, alias = _ascii_alias(model, folder)
+        try:
+            result = _run([cli, '-m', model_arg, '-n', str(OUTLINE_TOKENS), '-c', '8192', '--temp', '0',
+                           '-no-cnv', '--no-display-prompt'], chat_prompt(messages), folder, 180)
+        finally:
+            if alias is not None:
+                alias.unlink(missing_ok=True)
     return _text(result)
 
 
@@ -104,8 +133,19 @@ def describe(model, prompt, frames):
     if any(',' in frame.name for frame in frames):
         raise ValueError('画面帧不完整。')
     images = ['--image', ','.join(frame.name for frame in frames)]
-    result = _run([cli, '-m', str(model), '--mmproj', str(mmproj), *images,
-                   '-n', str(VISUAL_TOKENS), '-c', '8192', '--temp', '0'], _plain(prompt), folder, 150)
+    aliases = []
+    try:
+        model_arg, model_alias = _ascii_alias(model, folder)
+        if model_alias is not None:
+            aliases.append(model_alias)
+        mmproj_arg, mmproj_alias = _ascii_alias(mmproj, folder)
+        if mmproj_alias is not None:
+            aliases.append(mmproj_alias)
+        result = _run([cli, '-m', model_arg, '--mmproj', mmproj_arg, *images,
+                       '-n', str(VISUAL_TOKENS), '-c', '8192', '--temp', '0'], _plain(prompt), folder, 150)
+    finally:
+        for alias in aliases:
+            alias.unlink(missing_ok=True)
     if _hit_limit(result, VISUAL_TOKENS):
         raise ValueError('画面描述未在生成上限内结束。')
     return _text(result)

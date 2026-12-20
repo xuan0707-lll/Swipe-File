@@ -35,9 +35,11 @@ XmlElement? _value(XmlElement dict, String key) {
 }
 
 List<PhoneTarget> parsePhoneList(String body) {
-  final root = XmlDocument.parse(body).rootElement.getElement('dict')!;
+  final root = XmlDocument.parse(body).rootElement.getElement('dict');
+  final list = root == null ? null : _value(root, 'DeviceList');
+  if (list == null) return const [];
   final found = <String, PhoneTarget>{};
-  for (final device in _value(root, 'DeviceList')!.findElements('dict')) {
+  for (final device in list.findElements('dict')) {
     final properties = _value(device, 'Properties');
     if (properties == null) continue;
     final serial = _value(properties, 'SerialNumber')?.innerText ?? '';

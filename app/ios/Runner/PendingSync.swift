@@ -139,8 +139,8 @@ struct PendingSync {
         configuration.urlCredentialStorage = nil
         configuration.urlCache = nil
         configuration.allowsCellularAccess = false
-        configuration.timeoutIntervalForRequest = catchUp ? 1 : 3
-        configuration.timeoutIntervalForResource = catchUp ? 1 : 5
+        configuration.timeoutIntervalForRequest = catchUp ? 2 : 5
+        configuration.timeoutIntervalForResource = catchUp ? 2 : 6
         let session = URLSession(configuration: configuration, delegate: PinnedPeer(device), delegateQueue: nil)
         defer { session.invalidateAndCancel() }
         let deadline = ContinuousClock.now.advanced(by: catchUp ? .milliseconds(1500) : .seconds(10))

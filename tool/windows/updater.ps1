@@ -69,20 +69,25 @@ function CheckBundle([string] $folder, [switch] $Retire) {
     }
     # Never follow junctions, even in an otherwise valid app. Check every
     # entry, including hidden files and empty folders created by the user.
+    $rootPrefix = $folder.TrimEnd('\') + '\'
     $queue = New-Object System.Collections.Queue
     $owned = New-Object System.Collections.Queue
     $folders = New-Object System.Collections.Stack
     $queue.Enqueue($folder)
+    $ignoredMeta = @('desktop.ini', 'thumbs.db')
     while ($queue.Count) {
         $dir = $queue.Dequeue()
         $folders.Push($dir)
         foreach ($item in @(Get-ChildItem -LiteralPath $dir -Force)) {
             if ($item.Attributes -band $link) { throw 'Linked content' }
-            $name = $item.FullName.Substring($folder.Length + 1).Replace('\','/')
+            $name = $item.FullName.Substring($rootPrefix.Length).Replace('\','/')
             if ($item.PSIsContainer) {
                 if (!$dirs.ContainsKey($name)) { throw 'Unexpected directory' }
                 $queue.Enqueue($item.FullName)
             } elseif ($name -ne $inventory) {
+                if ($ignoredMeta -contains $item.Name.ToLowerInvariant() -and !$expected.ContainsKey($name)) {
+                    continue
+                }
                 if (!$expected.ContainsKey($name) -or
                     (Get-PortableDigest $item.FullName) -ne $expected[$name]) {
                     throw 'Unexpected or modified file'
@@ -98,13 +103,15 @@ function CheckBundle([string] $folder, [switch] $Retire) {
         # will cause the non-recursive directory removal to stop safely.
         foreach ($path in $owned) { [IO.File]::Delete($path) }
         [IO.File]::Delete($file)
-        foreach ($dir in $folders) { [IO.Directory]::Delete($dir) }
+        foreach ($dir in $folders) {
+            try { [IO.Directory]::Delete($dir) } catch {}
+        }
     }
 }
 
 function CheckTarget {
     $prefix = [IO.Path]::GetFullPath($Target).TrimEnd('\') + '\'
-    $defaults = Join-Path $env:LOCALAPPDATA 'InspirationInboxNext'
+    $defaults = if ($env:LOCALAPPDATA) { Join-Path $env:LOCALAPPDATA 'InspirationInboxNext' } else { $null }
     foreach ($path in $defaults,$env:INSPIRATION_HOME,$env:INSPIRATION_RUNTIME) {
         if (!$path) { continue }
         if (![IO.Path]::IsPathRooted($path) -or
@@ -113,6 +120,14 @@ function CheckTarget {
         }
     }
     CheckBundle $Target
+}
+
+function StopChildren([string] $folder) {
+    $py = Join-Path $folder 'python\python.exe'
+    $signer = Join-Path $folder 'SwipeFileSigner.exe'
+    Get-Process -Name python,SwipeFileSigner -ErrorAction SilentlyContinue |
+        Where-Object { $_.Path -eq $py -or $_.Path -eq $signer } |
+        Stop-Process -Force -ErrorAction SilentlyContinue
 }
 
 function RenameFolder([string] $from, [string] $to) {
@@ -152,9 +167,7 @@ try {
     # could have appeared since the first check.
     CheckTarget
     CheckBundle $Source
-    Get-Process -Name python -ErrorAction SilentlyContinue |
-        Where-Object { $_.Path -eq (Join-Path $Target 'python\python.exe') } |
-        Stop-Process -Force -ErrorAction SilentlyContinue
+    StopChildren $Target
     RenameFolder $Target $backup
     $saved = $true
     RenameFolder $Source $Target
@@ -183,6 +196,7 @@ try {
                 $newProcess.Kill()
                 if (!$newProcess.WaitForExit(10000)) { throw 'New app still running' }
             }
+            StopChildren $Target
             if ($installed) { RenameFolder $Target $Source }
             RenameFolder $backup $Target
             $saved = $false

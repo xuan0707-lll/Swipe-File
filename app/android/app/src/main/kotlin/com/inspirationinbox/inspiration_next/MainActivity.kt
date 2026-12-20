@@ -33,6 +33,7 @@ class MainActivity : FlutterActivity() {
         scanning = null
         picking?.success(null)
         picking = null
+        InboxDiscovery.cancel()
         tileRequest.close()
         super.cleanUpFlutterEngine(flutterEngine)
     }

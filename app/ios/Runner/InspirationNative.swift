@@ -93,8 +93,14 @@ final class InspirationNative {
             do {
                 let target = try PairedInbox(fingerprint: fingerprint)
                 try browser.start(target: target) { result in
+                    func rank(_ h: String) -> Int {
+                        if h.hasPrefix("192.168.") { return 0 }
+                        if h.hasPrefix("10.") { return 1 }
+                        if !h.contains(":") { return 2 }
+                        return 3
+                    }
                     guard case let .success(items) = result,
-                          let endpoint = items.first(where: { !$0.host.contains(":") }) ?? items.first
+                          let endpoint = items.sorted(by: { rank($0.host) < rank($1.host) }).first
                     else {
                         reply(FlutterError(code: "notFound",
                             message: "未找到已配对的电脑，请检查局域网权限和电脑状态。", details: nil))

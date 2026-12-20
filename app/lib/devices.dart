@@ -148,7 +148,7 @@ extension DeviceLink on LibraryModel {
     final addresses = await NetworkInterface.list(
       type: InternetAddressType.IPv4,
     );
-    // Prefer the physical Mac interfaces to private VPN/virtual addresses.
+    // Prefer physical LAN interfaces over VPN/WSL/Hyper-V/virtual adapters.
     if (Platform.isMacOS) {
       int rank(String name) => name == 'en0'
           ? 0
@@ -156,13 +156,40 @@ extension DeviceLink on LibraryModel {
           ? 1
           : 2;
       addresses.sort((a, b) => rank(a.name).compareTo(rank(b.name)));
+    } else if (Platform.isWindows) {
+      int rank(NetworkInterface iface) {
+        final name = iface.name.toLowerCase();
+        final virtual = RegExp(
+          r'vethernet|wsl|hyper-v|docker|vmware|virtualbox|vbox|tap|tun|clash|mihomo|wireguard|tailscale|zerotier|vpn|bluetooth|loopback|teredo|isatap',
+        ).hasMatch(name);
+        if (virtual) return 3;
+        if (RegExp(r'wi-?fi|wlan|无线').hasMatch(name)) return 0;
+        if (RegExp(r'ethernet|以太网').hasMatch(name)) return 1;
+        return 2;
+      }
+      addresses.sort((a, b) => rank(a).compareTo(rank(b)));
     }
-    final choices = addresses.expand((e) => e.addresses).where((a) {
-      final b = a.rawAddress;
-      return b[0] == 10 ||
-          b[0] == 192 && b[1] == 168 ||
-          b[0] == 172 && b[1] >= 16 && b[1] <= 31;
-    });
+    final private = addresses
+        .expand((e) => e.addresses)
+        .where((a) {
+          final b = a.rawAddress;
+          return b[0] == 10 ||
+              b[0] == 192 && b[1] == 168 ||
+              b[0] == 172 && b[1] >= 16 && b[1] <= 31;
+        })
+        .toList();
+    if (Platform.isWindows && private.length > 1) {
+      // On home Wi-Fi/LAN, 192.168.x.x is usually the physical router subnet
+      // rather than a virtual switch (172.16-31.x.x) or proxy tunnel (10.x.x.x).
+      int subnetRank(InternetAddress a) {
+        final b = a.rawAddress;
+        if (b[0] == 192 && b[1] == 168) return 0;
+        if (b[0] == 10) return 1;
+        return 2;
+      }
+      private.sort((a, b) => subnetRank(a).compareTo(subnetRank(b)));
+    }
+    final choices = private;
     if (choices.isEmpty) throw StateError('请先连接家庭局域网。');
     final cert = _local('receiver.pem'), key = _local('receiver.key');
     if ((!cert.existsSync() || !key.existsSync()) && !Platform.isMacOS) {
@@ -281,7 +308,8 @@ extension DeviceLink on LibraryModel {
       final result = await client.sync(request);
       verifyPair();
       return result;
-    } on SocketException {
+    } catch (e) {
+      if (e is! SocketException && e is! TimeoutException) rethrow;
       // Resolve a changed address without initiating a whole library sync.
       verifyPair();
       final route = await native.invokeMapMethod<String, dynamic>(
@@ -289,10 +317,12 @@ extension DeviceLink on LibraryModel {
         client.fingerprint,
       );
       verifyPair();
-      if (route == null) throw StateError('未找到配对的 Mac，请检查局域网连接。');
+      if (route == null) throw StateError('未找到已配对的电脑，请检查局域网连接和电脑接收开关。');
       final moved = client.at(InternetAddress(route['host']), route['port']);
       final result = await moved.sync(request);
       verifyPair();
+      await native.invokeMethod('saveKey', moved.exportCredential());
+      _client = moved;
       return result;
     }
   }
@@ -434,9 +464,9 @@ class _ShortcutSetupState extends State<_ShortcutSetup> {
     } on MissingPluginException {
       hint = '请更新 iPhone 端的灵感库后重试。';
     } on TimeoutException {
-      hint = '准备指令超时，请确认 Mac 已联网并运行灵感库后重试。';
+      hint = '准备指令超时，请确认已配对的电脑正在运行灵感库且与手机在同一局域网后重试。';
     } catch (_) {
-      hint = '无法连接配对的 Mac。请确认电脑端正在运行，两台设备已接入同一局域网。';
+      hint = '无法连接已配对的电脑。请确认电脑端正在运行，两台设备已接入同一局域网。';
     } finally {
       if (!_opened) _stopTracking();
       if (mounted) setState(() => busy = false);
@@ -908,6 +938,21 @@ class _SettingsState extends State<_Settings> {
     ),
     const SizedBox(height: 8),
     const Text('直接添加灵感库的原生按钮会打开 App。后台快捷指令的按钮和灵动岛图标由 iOS 管理。'),
+    const SizedBox(height: 8),
+    const ExpansionTile(
+      tilePadding: EdgeInsets.zero,
+      childrenPadding: EdgeInsets.only(bottom: 8),
+      title: Text(
+        '使用 Windows 或手动添加',
+        style: TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
+      ),
+      children: [
+        Text(
+          'Windows 无法签名 iPhone 快捷指令。请在“快捷指令”中新建“存到灵感库”，先添加“获取剪贴板”，再添加“灵感库”并将“分享文本”设为剪贴板输出。添加后即可在控制中心使用。',
+          style: TextStyle(fontSize: 13, height: 1.45),
+        ),
+      ],
+    ),
     const Divider(height: 32, color: _line),
     const _CaptureAlerts(),
     const SizedBox(height: 8),

@@ -174,7 +174,9 @@ class _DesktopSettingsState extends State<_DesktopSettings> {
       const SizedBox(height: 10),
       if (Platform.isMacOS) _note('接收开启时，关闭窗口后仍可接收。按 ⌘Q 退出或让电脑睡眠会暂停接收。'),
       if (Platform.isWindows)
-        _note('接收开启时，关闭窗口后程序留在通知区域继续接收。在通知区域图标的菜单中选择“退出”或让电脑睡眠会暂停接收。'),
+        _note(
+          '接收开启时，关闭窗口后程序留在通知区域继续接收。在通知区域图标的菜单中选择“退出”或让电脑睡眠会暂停接收。若手机连不上，请确认网络已设为“专用网络”，并在 Windows 防火墙允许灵感库通信（TCP 19867）。',
+        ),
       Text('正在接收 · ${m._server!.address.address}'),
       if (m._server!.deviceHashes.isNotEmpty)
         Flexible(

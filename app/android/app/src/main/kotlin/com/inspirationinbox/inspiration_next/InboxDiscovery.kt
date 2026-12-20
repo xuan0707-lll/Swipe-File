@@ -25,10 +25,16 @@ internal object InboxDiscovery {
         fun matches(name: String?, type: String?): Boolean =
             name == serviceName && type?.trim('.') == serviceType
 
-        /** Private IPv4 first, then IPv6 ULA, like the iOS channel. */
+        /** Private IPv4 first (preferring 192.168.x.x LAN over virtual subnets), then IPv6 ULA. */
         fun pick(hosts: List<String>, port: Int): Endpoint? {
             if (port !in 1..65535) return null
-            val v4 = hosts.firstOrNull { privateV4(it) }
+            val v4 = hosts.filter { privateV4(it) }.minByOrNull { host ->
+                when {
+                    host.startsWith("192.168.") -> 0
+                    host.startsWith("10.") -> 1
+                    else -> 2
+                }
+            }
             val v6 = hosts.firstOrNull { ula(it) }
             return (v4 ?: v6)?.let { Endpoint(it, port) }
         }
@@ -70,6 +76,10 @@ internal object InboxDiscovery {
         search.begin(seconds)
     }
 
+    fun cancel() {
+        main.post { active?.finish(null) }
+    }
+
     // Holds only the application context, for at most one bounded search.
     @android.annotation.SuppressLint("StaticFieldLeak")
     private class Search(val context: Context, val target: Target, val done: (Endpoint?) -> Unit) {
@@ -106,28 +116,42 @@ internal object InboxDiscovery {
             resolving = true
             val handle: (NsdServiceInfo?) -> Unit = { resolved ->
                 main.post {
-                    resolving = false
                     if (resolved != null && !finished && target.matches(resolved.serviceName, resolved.serviceType)) {
                         val hosts = if (Build.VERSION.SDK_INT >= 34) resolved.hostAddresses.mapNotNull { it.hostAddress }
                             else listOfNotNull(resolved.host?.hostAddress)
-                        target.pick(hosts.map { it.substringBefore('%') }, resolved.port)?.let { finish(it) }
+                        val picked = target.pick(hosts.map { it.substringBefore('%') }, resolved.port)
+                        if (picked != null) {
+                            resolving = false
+                            finish(picked)
+                            return@post
+                        }
                     }
+                    if (Build.VERSION.SDK_INT >= 34) {
+                        serviceCallback?.let { runCatching { nsd.unregisterServiceInfoCallback(it) } }
+                        serviceCallback = null
+                    }
+                    resolving = false
                 }
             }
-            if (Build.VERSION.SDK_INT >= 34) {
-                val callback = object : NsdManager.ServiceInfoCallback {
-                    override fun onServiceInfoCallbackRegistrationFailed(code: Int) = handle(null)
-                    override fun onServiceUpdated(updated: NsdServiceInfo) = handle(updated)
-                    override fun onServiceLost() {}
-                    override fun onServiceInfoCallbackUnregistered() {}
+            try {
+                if (Build.VERSION.SDK_INT >= 34) {
+                    serviceCallback?.let { runCatching { nsd.unregisterServiceInfoCallback(it) } }
+                    val callback = object : NsdManager.ServiceInfoCallback {
+                        override fun onServiceInfoCallbackRegistrationFailed(code: Int) = handle(null)
+                        override fun onServiceUpdated(updated: NsdServiceInfo) = handle(updated)
+                        override fun onServiceLost() {}
+                        override fun onServiceInfoCallbackUnregistered() {}
+                    }
+                    serviceCallback = callback
+                    nsd.registerServiceInfoCallback(info, resolver, callback)
+                } else {
+                    nsd.resolveService(info, object : NsdManager.ResolveListener {
+                        override fun onResolveFailed(i: NsdServiceInfo, code: Int) = handle(null)
+                        override fun onServiceResolved(i: NsdServiceInfo) = handle(i)
+                    })
                 }
-                serviceCallback = callback
-                nsd.registerServiceInfoCallback(info, resolver, callback)
-            } else {
-                nsd.resolveService(info, object : NsdManager.ResolveListener {
-                    override fun onResolveFailed(i: NsdServiceInfo, code: Int) = handle(null)
-                    override fun onServiceResolved(i: NsdServiceInfo) = handle(i)
-                })
+            } catch (_: Exception) {
+                resolving = false
             }
         }
 

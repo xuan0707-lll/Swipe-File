@@ -63,7 +63,7 @@ internal object CaptureAlerts {
     fun pending(message: String) = message == "已入库，正在排队" ||
         message == "已入库，正在转写" || message == "已入库，等待重试"
 
-    fun show(context: Context, id: String, message: String, refresh: Boolean = false) {
+    fun show(context: Context, id: String, message: String, refresh: Boolean = false, untilMs: Long = 0L) {
         if (status(context) != "ready") return
         val manager = context.getSystemService(NotificationManager::class.java)
         if (Build.VERSION.SDK_INT >= 26) {
@@ -74,6 +74,11 @@ internal object CaptureAlerts {
         val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val remaining = if (refresh && untilMs > 0L) {
+            (untilMs - System.currentTimeMillis()).coerceAtLeast(1_000L)
+        } else {
+            ttl
+        }
         val notification = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_collect)
             .setContentTitle("灵感库")
@@ -81,7 +86,7 @@ internal object CaptureAlerts {
             .setContentIntent(open)
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
-            .setTimeoutAfter(ttl)
+            .setTimeoutAfter(remaining)
             .setSilent(true)
             .build()
         manager.notify(id, 1, notification)
@@ -93,7 +98,7 @@ internal object CaptureAlerts {
             val job = JobInfo.Builder(id.hashCode() and Int.MAX_VALUE, ComponentName(context, CaptureStatusJob::class.java))
                 .setExtras(extra)
                 .setMinimumLatency(4_000)
-                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_ANY)
+                .setRequiredNetworkType(JobInfo.NETWORK_TYPE_UNMETERED)
                 .setBackoffCriteria(10_000, JobInfo.BACKOFF_POLICY_EXPONENTIAL)
                 .build()
             context.getSystemService(JobScheduler::class.java).schedule(job)
@@ -133,13 +138,29 @@ class CaptureStatusJob : JobService() {
                     main.post {
                         if (active[params.jobId] !== this) return@post
                         if (!watching()) return@post finish(false)
-                        if (result.isFailure) return@post finish(true)
+                        if (result.isFailure) {
+                            val err = result.exceptionOrNull()
+                            val permanent = err is PendingSync.Failed && (
+                                err.failure == PendingSync.Failure.Rejected ||
+                                err.failure == PendingSync.Failure.ChangedIdentity ||
+                                err.failure == PendingSync.Failure.InvalidDevice
+                            )
+                            return@post finish(!permanent)
+                        }
                         val message = result.getOrNull()
                         if (message == null) {
                             manager.cancel(id, 1)
                             return@post finish(false)
                         }
-                        runCatching { CaptureAlerts.show(this@CaptureStatusJob, id, message, refresh = true) }
+                        runCatching {
+                            CaptureAlerts.show(
+                                this@CaptureStatusJob,
+                                id,
+                                message,
+                                refresh = true,
+                                untilMs = params.extras.getLong("until"),
+                            )
+                        }
                         if (!CaptureAlerts.pending(message)) return@post finish(false)
                         if (next >= delays.size) return@post finish(true)
                         main.postDelayed(this, delays[next++])

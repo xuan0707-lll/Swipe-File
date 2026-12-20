@@ -5,6 +5,7 @@ No user-supplied URLs, paths, prompts, tokens or media enter the installer.
 """
 import argparse
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -566,7 +567,7 @@ def main():
     except SetupError as exc:
         emit(error=str(exc))
         return 1
-    except (OSError, ValueError, EOFError):
+    except (OSError, ValueError, EOFError, http.client.HTTPException):
         emit(error='模型准备中断，请检查网络、可用空间和本地目录权限后重试。')
         return 1
     return 0

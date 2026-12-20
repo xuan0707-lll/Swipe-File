@@ -117,7 +117,10 @@ bool Background::Advertise(const std::string& fingerprint, int port) {
   const std::wstring name = service_ + kServiceType;
   wchar_t host[256] = {};
   DWORD size = 256;
-  GetComputerNameExW(ComputerNameDnsHostname, host, &size);
+  if (!GetComputerNameExW(ComputerNameDnsHostname, host, &size) || size == 0) {
+    g_register_status = GetLastError();
+    return false;
+  }
   const std::wstring hostname = std::wstring(host) + L".local";
   instance_ = DnsServiceConstructInstance(name.c_str(), hostname.c_str(), nullptr,
                                           nullptr, static_cast<WORD>(port), 0, 0,
@@ -338,7 +341,8 @@ bool ClaimSingleInstance() {
   const std::wstring key = InstanceKey();
   const std::wstring name = L"Local\\InspirationInboxNext-" + key;
   g_instance_mutex = CreateMutexW(nullptr, TRUE, name.c_str());
-  if (g_instance_mutex && GetLastError() != ERROR_ALREADY_EXISTS) return true;
+  if (!g_instance_mutex) return true;
+  if (GetLastError() != ERROR_ALREADY_EXISTS) return true;
   // Find the running window with the same key and bring it forward.
   struct Search {
     std::wstring key;
