@@ -14,12 +14,11 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
 import android.os.PersistableBundle
 import android.provider.Settings
 import androidx.core.app.NotificationCompat
-import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.Executors
-import java.util.concurrent.Future
 
 /** The short in-app confirmation is independent of this optional notification. */
 internal object CaptureAlerts {
@@ -55,6 +54,7 @@ internal object CaptureAlerts {
     }
 
     fun label(message: String): String = when (message) {
+        OneTap.noText -> "请先复制作品分享链接"
         "已入库，正在排队" -> "已入库，等待电脑转写"
         "已入库，请查看“待处理”" -> "转写未完成，请查看“待处理”"
         else -> message
@@ -103,8 +103,9 @@ internal object CaptureAlerts {
 
 /** Only a receipt ID is scheduled. Stop on dismissal, expiry or a terminal result. */
 class CaptureStatusJob : JobService() {
-    private val worker = Executors.newSingleThreadExecutor()
-    private val active = ConcurrentHashMap<Int, Future<*>>()
+    private val worker = Executors.newFixedThreadPool(2)
+    private val main = Handler(android.os.Looper.getMainLooper())
+    private val active = mutableMapOf<Int, Runnable>()
 
     override fun onStartJob(params: JobParameters): Boolean {
         val id = params.extras.getString("receipt") ?: return false
@@ -112,42 +113,53 @@ class CaptureStatusJob : JobService() {
         fun watching() = params.extras.getLong("until") > System.currentTimeMillis() &&
             manager.activeNotifications.any { it.tag == id && it.id == 1 }
         if (!watching()) return false
-        active[params.jobId] = worker.submit {
-            val result = runCatching {
-                val credential = DeviceCredential(noBackupFilesDir).read() ?: return@runCatching null
-                PendingSync.status(credential, id)
-            }
-            mainExecutorCompat {
-                if (active.remove(params.jobId) == null) return@mainExecutorCompat
-                var retry = false
-                if (watching()) {
-                    val message = result.getOrNull()
-                    if (result.isFailure) {
-                        retry = true
-                    } else if (message == null) {
-                        manager.cancel(id, 1)
-                    } else {
-                        runCatching { CaptureAlerts.show(this, id, message, refresh = true) }
-                        retry = CaptureAlerts.pending(message)
-                    }
-                }
+        // Android may batch fresh jobs for minutes. Keep the first few reads
+        // in this job, then hand long tasks back to the system for backoff.
+        val delays = longArrayOf(6_000, 12_000, 22_000)
+        var next = 0
+        val task = object : Runnable {
+            fun finish(retry: Boolean) {
+                active.remove(params.jobId)
                 jobFinished(params, retry)
             }
+
+            override fun run() {
+                if (!watching()) return finish(false)
+                worker.execute {
+                    val result = runCatching {
+                        val credential = DeviceCredential(noBackupFilesDir).read() ?: return@runCatching null
+                        PendingSync.status(credential, id)
+                    }
+                    main.post {
+                        if (active[params.jobId] !== this) return@post
+                        if (!watching()) return@post finish(false)
+                        if (result.isFailure) return@post finish(true)
+                        val message = result.getOrNull()
+                        if (message == null) {
+                            manager.cancel(id, 1)
+                            return@post finish(false)
+                        }
+                        runCatching { CaptureAlerts.show(this@CaptureStatusJob, id, message, refresh = true) }
+                        if (!CaptureAlerts.pending(message)) return@post finish(false)
+                        if (next >= delays.size) return@post finish(true)
+                        main.postDelayed(this, delays[next++])
+                    }
+                }
+            }
         }
+        active[params.jobId] = task
+        main.post(task)
         return true
     }
 
-    private fun mainExecutorCompat(body: () -> Unit) {
-        android.os.Handler(mainLooper).post(body)
-    }
-
     override fun onStopJob(params: JobParameters): Boolean {
-        active.remove(params.jobId)?.cancel(true)
+        active.remove(params.jobId)?.let { main.removeCallbacks(it) }
         return params.extras.getLong("until") > System.currentTimeMillis()
     }
 
     override fun onDestroy() {
         active.clear()
+        main.removeCallbacksAndMessages(null)
         worker.shutdownNow()
         super.onDestroy()
     }
