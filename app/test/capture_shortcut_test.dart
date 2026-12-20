@@ -7,6 +7,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:inspiration_core/inspiration_core.dart';
 import 'package:inspiration_next/capture_shortcut.dart';
 import 'package:inspiration_next/controller.dart';
+import 'package:path/path.dart' as p;
 
 const team = 'DEMO123456';
 const base = 'com.inspirationinbox.inspirationNext';
@@ -82,7 +83,7 @@ void main() {
   test('旧魔法棒指令即使校验完整也不再导入，新版可离线复用', () async {
     final key = sha256.convert(utf8.encode('$team/$base.$team'));
     final legacy = [...bytes]..last = 123;
-    final oldCache = File('${root.path}/capture-shortcut-v1-$key');
+    final oldCache = File(p.join(root.path, 'capture-shortcut-v1-$key'));
     oldCache.writeAsBytesSync([...sha256.convert(legacy).bytes, ...legacy]);
     final oldMac = CaptureShortcut(root, native, (data) async {
       expect(data['icon'], 'app');
@@ -102,7 +103,10 @@ void main() {
       return {'file': base64Encode(bytes)};
     });
     expect(await setup.prepare(), bytes);
-    expect(File('${root.path}/capture-shortcut-v2-$key').existsSync(), isTrue);
+    expect(
+      File(p.join(root.path, 'capture-shortcut-v2-$key')).existsSync(),
+      isTrue,
+    );
     expect(await setup.prepare(), bytes);
     expect(requests, 1);
   });
