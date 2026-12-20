@@ -32,8 +32,8 @@ internal object PendingSync {
     private const val stepMs = 3_000
     private const val maxReply = 8192
 
-    private enum class Failure { InvalidDevice, Rejected, Unconfirmed, Offline, ChangedIdentity, LocalStorage }
-    private class Failed(val failure: Failure) : Exception()
+    internal enum class Failure { InvalidDevice, Rejected, Unconfirmed, Offline, ChangedIdentity, LocalStorage }
+    internal class Failed(val failure: Failure) : Exception()
 
     private class Device(val id: String, val key: String, val host: String, val port: Int, val sha256: String)
 
