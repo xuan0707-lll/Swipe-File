@@ -1,0 +1,53 @@
+name: 用户反馈
+description: 提交使用中遇到的问题、连接异常或功能建议。
+title: "[反馈] "
+labels: ["feedback"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢使用灵感库（Swipe File）。请勿在这里粘贴个人密码、配对码、私密文案或完整本机用户名路径。
+  - type: dropdown
+    id: kind
+    attributes:
+      label: 反馈类型
+      options:
+        - 功能故障或报错
+        - 手机与电脑连接 / 同步问题
+        - 语音转写 / 图文识别问题
+        - 安装或软件更新问题
+        - 功能建议或文案改进
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: 软件版本
+      placeholder: 例如 0.4.11
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: 所在平台
+      multiple: true
+      options:
+        - macOS
+        - Windows
+        - iOS
+        - Android
+        - Chrome 扩展
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: 遇到的问题或建议
+      description: 请简要说明当时做了什么操作、预期发生什么、实际出现了什么提示。
+    validations:
+      required: true
+  - type: textarea
+    id: extra
+    attributes:
+      label: 补充信息或截图（可选）
+      description: 可以直接拖入遮去隐私信息后的截图，或说明是否使用了 WSL、VPN、OneDrive 等环境。

@@ -1,6 +1,20 @@
 # 灵感库 · Swipe File 更新说明
 
-[图文使用教程](docs/使用说明.md) · [安装与配对](INSTALL.md) · [浏览器扩展](browser/README.md)
+[图文使用教程](docs/使用说明.md) · [安装与配对](INSTALL.md) · [AI Agent 引导说明](AGENT_SETUP.md) · [浏览器扩展](browser/README.md)
+
+## 0.4.11 构建 20
+
+电脑端和手机端的“设置 → 关于”新增 **用户反馈** 入口，可直接跳转 GitHub 反馈表单提交问题或建议（仅附带版本与系统类型，不含任何文案或本机隐私信息）。仓库同时新增 [AI Agent 引导说明](AGENT_SETUP.md) 与中文、英文、德文正式说明页，方便新用户借助自己的 AI Agent 分步完成安装、配对和快捷收藏设置。
+
+本次集中修复了一批 Windows 与手机双端连接问题：
+
+- Windows 局域网接收新增物理网卡与 `192.168.x.x` 优先级排序，避开 WSL2、Hyper-V、Docker 和 VPN 虚拟网卡，并在设置页补充“专用网络与 TCP 19867 防火墙”提示。
+- iOS 与 Android 局域网发现均优先选择 `192.168.x.x` 地址；修复 Android 14+ `ServiceInfoCallback` 泄漏并在引擎销毁时取消活跃搜索；iOS 配置快捷指令补上超时重发现并放宽待机唤醒超时。
+- iPhone 端“设置 → 从控制中心收藏”补齐 Windows 手动配置说明，修正硬编码的“Mac”报错提示与参数绑定说明。
+- Android `PendingSync` 区分真正的证书异常与普通 TLS 握手断连；`CaptureAlerts` 停止对永久错误空转重试，仅在未计费网络下轮询并对齐通知过期时间；添加快捷按钮超时对齐为 30 秒。
+- 修复部分无标题图文误显示为“第 1 张”的问题；为 Windows `windows_llama.py` 补齐中文/非 ASCII 模型路径的 ASCII 别名处理；修复 `openDesktopUrl` 把 Windows `explorer.exe` 正常退出码 `1` 误报为失败；修复 `models.py` 断流异常捕获。
+- 加固 Windows 更新器 `updater.ps1`：忽略 `desktop.ini` / `Thumbs.db` 系统文件、修正尾反斜杠与 `LOCALAPPDATA` 判空，并在替换前和回滚分支同时结束 `python.exe` 与 `SwipeFileSigner.exe`。
+- 修复 `flutter_window.cpp` 的 `WM_FONTCHANGE` 空指针、`background.cpp` 主机名与互斥锁错误处理、`iphone_signing.dart` 删除临时目录容错和 `iphone_device.dart` 异常列表判空。
 
 ## 0.4.10 构建 19
 

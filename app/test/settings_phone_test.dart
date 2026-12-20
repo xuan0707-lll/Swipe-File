@@ -128,9 +128,12 @@ void main() {
       expect(find.text('开源协议'), findsNothing);
       expect(find.text('GPL-3.0'), findsNothing);
       expect(find.text('项目仓库'), findsNothing);
-      const urls = {
+      final os = platform == TargetPlatform.iOS ? 'iOS' : 'Android';
+      final urls = {
         '我萱布': 'https://github.com/xuan0707-lll',
         '全部仓库': 'https://github.com/xuan0707-lll?tab=repositories',
+        '用户反馈':
+            'https://github.com/xuan0707-lll/inspiration-next/issues/new?template=feedback.yml&version=$appVersion&platform=$os',
       };
       expect(find.text('Swipe File'), findsOneWidget);
       for (final item in urls.entries) {
@@ -149,7 +152,7 @@ void main() {
       await _open(tester, platform: platform, textScale: 1.4);
       tester.view.physicalSize = const Size(320, 640);
       await tester.pumpAndSettle();
-      for (final text in ['我萱布', '全部仓库']) {
+      for (final text in ['我萱布', '全部仓库', '用户反馈']) {
         final link = find.widgetWithText(TextButton, text);
         await tester.ensureVisible(link);
         await tester.pumpAndSettle();

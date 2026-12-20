@@ -150,6 +150,7 @@ void main() {
         '制作者',
         '我萱布',
         '项目仓库',
+        '用户反馈',
       ]) {
         expect(
           find.descendant(of: find.byKey(_content), matching: find.text(text)),

@@ -4,6 +4,21 @@ const _creatorPage = 'https://github.com/xuan0707-lll';
 const _repositoriesPage = '$_creatorPage?tab=repositories';
 const _projectPage = 'https://github.com/$updateRepository';
 
+String _feedbackUrl() {
+  final platform = switch (_updatePlatform) {
+    'macos' => 'macOS',
+    'windows' => 'Windows',
+    'ios' => 'iOS',
+    'android' => 'Android',
+    _ => _updatePlatform,
+  };
+  return Uri.https('github.com', '/$updateRepository/issues/new', {
+    'template': 'feedback.yml',
+    'version': appVersion,
+    'platform': platform,
+  }).toString();
+}
+
 /// These destinations are fixed, not taken from shared notes or a server.
 class _ProductInfo extends StatelessWidget {
   final LibraryModel model;
@@ -134,6 +149,12 @@ class _ProductInfo extends StatelessWidget {
                   _repositoriesPage,
                   '我萱布的 GitHub 全部仓库',
                 ),
+              destination(
+                '反馈',
+                '用户反馈',
+                _feedbackUrl(),
+                '提交灵感库问题或建议到 GitHub Issues',
+              ),
             ],
           ),
         ],
