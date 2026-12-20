@@ -23,9 +23,9 @@
 
 视频转写支持抖音、小红书和哔哩哔哩，逐图文字识别适用于小红书图文作品。
 
-**[下载 Mac 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Mac-arm64-0.4.6.zip)　·　[下载 Windows 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Windows-x64-0.4.6.zip)　·　[下载安卓 APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Android-0.4.6.apk)　·　[iPhone 安装指南](INSTALL.md#首次安装)**
+**[下载 Mac 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Mac-arm64-0.4.7.zip)　·　[下载 Windows 版](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Windows-x64-0.4.7.zip)　·　[下载安卓 APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Android-0.4.7.apk)　·　[iPhone 安装指南](INSTALL.md#首次安装)**
 
-[0.4.6 公开预览版](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)　·　[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Guide-0.4.6.html)　·　[更新说明](CHANGELOG.md)
+[0.4.7 公开预览版](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.7)　·　[图文使用教程](docs/使用说明.md)　·　[安装与配对](INSTALL.md)　·　[离线手册](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Guide-0.4.7.html)　·　[更新说明](CHANGELOG.md)
 
 <p align="center">
   <a href="docs/images/mac-library.png"><img src="docs/images/mac-library.png" width="960" alt="Mac 文案库中的抖音作品详情，右侧显示原封面、标题、发布文案与原视频链接"></a>
@@ -33,7 +33,23 @@
 
 ## 收藏与转写
 
-首次使用时，请在电脑端“设置” > “浏览器扩展”中[安装并连接 Chrome 扩展](docs/使用说明.md#安装浏览器扩展)。保持灵感库运行，在抖音、小红书或哔哩哔哩的作品页按 **Ctrl + Shift + Y**（Mac 使用 Control），即可直接收藏当前作品，无需复制链接或切换窗口。
+### 手机收藏
+
+首次打开手机端，轻点“欢迎使用灵感库”页面的“下一步”，按引导[连接电脑](docs/使用说明.md#连接手机与电脑)，再完成快捷收藏设置。配对后双方会同步整个文案库，请仅连接自己的设备。
+
+**[安卓](docs/使用说明.md#android-收藏)**　轻点“添加灵感库快捷按钮”，按系统提示添加。复制作品链接后，下拉快捷设置并轻点“灵感库”。也可在系统分享菜单中直接选择“灵感库”。
+
+**[iPhone](docs/使用说明.md#iphone-收藏)**　按引导添加并验证“存到灵感库”快捷指令。复制作品链接后，在控制中心运行该指令，即可继续浏览原页面。
+
+电脑休眠时，已完成设置的手机会先将链接保存在“待处理”中，恢复连接后再提交至电脑。转写完成后，可在手机上查看文案。
+
+<p align="center">
+  <a href="docs/images/mobile-article.png"><img src="docs/images/mobile-article.png" width="672" alt="同一篇视频文案在 iPhone 布局中的作品信息和安卓模拟器上的视频转写，右上角可复制正文"></a>
+</p>
+
+### 电脑网页收藏
+
+首次使用时，请在电脑端“设置” > “浏览器扩展”中[安装并连接 Chrome 扩展](docs/使用说明.md#安装浏览器扩展)。保持灵感库运行，在抖音、小红书或哔哩哔哩的作品页按 **Control + Shift + Y**（Mac）或 **Ctrl + Shift + Y**（Windows），即可直接收藏当前作品，无需复制链接或切换窗口。
 
 <p align="center">
   <a href="docs/images/extension-hotkey.png"><img src="docs/images/extension-hotkey.png" width="940" alt="在 Chrome 的作品页直接按 Ctrl + Shift + Y，扩展显示“已加入待处理”"></a>
@@ -47,12 +63,6 @@
   <a href="docs/images/mac-transcript.png"><img src="docs/images/mac-transcript.png" width="716" alt="同一篇文案中的视频转写、概要和五条大纲，截取自 Mac 的两个滚动位置"></a>
 </p>
 
-手机与电脑[配对](docs/使用说明.md#连接手机与电脑)后，可在手机上查看文案。电脑休眠时，手机先将链接保存在“待处理”中，恢复连接后再提交至电脑。
-
-<p align="center">
-  <a href="docs/images/mobile-article.png"><img src="docs/images/mobile-article.png" width="672" alt="同一篇视频文案在 iPhone 布局中的作品信息和安卓模拟器上的视频转写，右上角可复制正文"></a>
-</p>
-
 ## 使用说明
 
 [下载与安装](docs/使用说明.md#01-下载与安装)　·　[首次使用](docs/使用说明.md#02-首次使用)　·　[收藏作品](docs/使用说明.md#03-收藏作品)　·　[浏览器扩展与历史收藏导入](docs/使用说明.md#04-浏览器扩展与历史收藏导入)
@@ -61,7 +71,7 @@
 
 [连接其他 AI 工具](docs/使用说明.md#09-连接其他-ai-工具)　·　[数据存储与备份](docs/使用说明.md#10-数据存储与备份)　·　[软件更新与使用限制](docs/使用说明.md#11-软件更新与使用限制)
 
-[网页快捷键收藏](docs/使用说明.md#收藏当前作品)　·　[其他应用中的剪贴板收藏](docs/使用说明.md#全局快捷键收藏)
+[安卓收藏](docs/使用说明.md#android-收藏)　·　[iPhone 收藏](docs/使用说明.md#iphone-收藏)　·　[网页快捷键收藏](docs/使用说明.md#收藏当前作品)　·　[其他应用中的剪贴板收藏](docs/使用说明.md#全局快捷键收藏)
 
 [完整图文使用说明](docs/使用说明.md)　·　[安装与配对指南](INSTALL.md)　·　[浏览器扩展](browser/README.md)　·　[常见问题](docs/使用说明.md#常见问题)
 
@@ -70,7 +80,7 @@
 <details>
 <summary><strong>安装空间与运行内存</strong></summary>
 
-各平台安装包大小见[下载页](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)。整理已有文案无需安装模型。Apple 芯片 Mac 上，应用、语音转写模型及依赖合计约 2.29 GB，另装概要和画面识别所需模型后合计约 5.48 GB。请为安装工具、独立 Python、临时下载和附件预留空间，原有运行环境会保留。
+各平台安装包大小见[下载页](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.7)。整理已有文案无需安装模型。Apple 芯片 Mac 上，应用、语音转写模型及依赖合计约 2.29 GB，另装概要和画面识别所需模型后合计约 5.48 GB。请为安装工具、独立 Python、临时下载和附件预留空间，原有运行环境会保留。
 
 使用含 11 篇示例及指南的临时库实测，Mac 版应用空闲时占用的内存中位数约 128 MiB。处理约 36 秒的合成中文语音并生成概要时，应用与处理进程合计峰值约 2.84 GiB，任务结束后回到约 128 MiB。实际用量取决于模型、作品和设备。
 
@@ -83,7 +93,7 @@
 
 [iOS](app/ios/README.md) 个人测试版仅供本人设备使用，未在 App Store 上架。免费个人签名通常有效 7 天，使用前请阅读[账户、签名和续签说明](INSTALL.md#首次安装)。签名不授予平台内容访问权，相关规则见 [Apple 开发者账户说明](https://developer.apple.com/help/account/basics/about-your-developer-account/) 和 [App 审核指南第 5.2 节](https://developer.apple.com/app-store/review/guidelines/#intellectual-property)。
 
-各平台的测试条件和限制详见[更新说明](CHANGELOG.md#验证范围)。发布页同时提供[安装包校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SHA256SUMS.txt)与[第三方组件的许可及对应源码](THIRD_PARTY.md)。
+各平台的测试条件和限制详见[更新说明](CHANGELOG.md#构建-16-验证范围)。发布页同时提供[安装包校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SHA256SUMS.txt)与[第三方组件的许可及对应源码](THIRD_PARTY.md)。
 
 </details>
 

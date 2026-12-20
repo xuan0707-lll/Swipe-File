@@ -1,34 +1,40 @@
 # 灵感库安装与配对指南
 
-[选择安装包](#选择安装包) · [更新已有版本](#更新已有版本) · [配对文案库](#配对文案库) · [iPhone 个人测试版](#首次安装) · [控制中心收藏](#从控制中心收藏)
+[选择安装包](#选择安装包) · [配对文案库](#配对文案库) · [安卓快捷收藏](#安卓快捷收藏) · [iPhone 个人测试版](#首次安装) · [iPhone 快捷指令](#从控制中心收藏) · [更新已有版本](#更新已有版本)
 
-转写在电脑上完成。在电脑上[连接 Chrome 扩展](browser/README.md#首次连接)后，可在作品页按 **Ctrl + Shift + Y** 直接收藏，无需复制链接。已有链接也可[手动添加](docs/使用说明.md#手动添加链接)。手机端可离线收藏，连接电脑后同步文案。
+转写在电脑上完成。手机首次使用需配对电脑，完成快捷收藏设置后，即使电脑暂时离线，也可先将作品链接保存在手机上。只使用电脑时无需配对手机。
 
 ## 选择安装包
 
-[0.4.6 公开预览版（构建 13）](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.6)的安装包可直接从下方下载。GitHub 的“Code” > “Download ZIP”和“Source code”仅提供源代码。发布页提供 [SHA-256 校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SHA256SUMS.txt)，供下载后核对。
+[0.4.7 公开预览版（构建 16）](https://github.com/xuan0707-lll/inspiration-next/releases/tag/v0.4.7)的安装包可直接从下方下载。GitHub 的“Code” > “Download ZIP”和“Source code”仅提供源代码。发布页提供 [SHA-256 校验值](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SHA256SUMS.txt)，供下载后核对。
 
-**[Mac · Apple 芯片](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Mac-arm64-0.4.6.zip)**　需要 macOS 13 或更高版本。解压 ZIP，将“灵感库·预览版”移到“应用程序”文件夹。此版本采用本机签名，未经 Apple 公证。如系统提示无法验证开发者，请核对下载来源及校验值，并参阅 [Apple 的应用打开说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
+**[Mac · Apple 芯片](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Mac-arm64-0.4.7.zip)**　需要 macOS 13 或更高版本。解压 ZIP，将“灵感库·预览版”移到“应用程序”文件夹。此版本采用本机签名，未经 Apple 公证。如系统提示无法验证开发者，请核对下载来源及校验值，并参阅 [Apple 的应用打开说明](https://support.apple.com/zh-cn/guide/mac-help/mh40616/mac)。
 
-**[Windows · x64](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Windows-x64-0.4.6.zip)**　将 ZIP 完整解压到独立文件夹，打开其中的 `inspiration_next.exe`。请保留程序旁的文件清单及其他文件，个人资料另行存放。安装包未使用商业代码签名，系统可能提示未知发布者。
+**[Windows · x64](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Windows-x64-0.4.7.zip)**　将 ZIP 完整解压到独立文件夹，打开其中的 `inspiration_next.exe`。请保留程序旁的文件清单及其他文件，个人资料另行存放。安装包未使用商业代码签名，系统可能提示未知发布者。
 
-**[安卓 · APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Android-0.4.6.apk)**　在手机浏览器中下载并打开 APK，按系统提示安装后即可[配对](#配对文案库)，无需续签。如需允许当前来源安装应用，请先核对来源，安装后可关闭该权限。
+**[安卓 · APK](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Android-0.4.7.apk)**　在手机浏览器中下载并打开 APK，按系统提示安装。首次打开时，请先[配对电脑](#配对文案库)，再[添加下拉快捷按钮](#安卓快捷收藏)。安卓无需续签。如需允许当前来源安装应用，请先核对来源，安装后可关闭该权限。
 
-**[iPhone · 个人测试版](#首次安装)**　手机安装组件已包含在 Mac 和 Windows 桌面包内。请先在电脑安装灵感库，阅读[账户和设备授权说明](#使用前请了解)后再连接 iPhone。此版本未在 App Store 上架，无法从手机浏览器直接安装。已安装的用户可直接[配对](#配对文案库)。
+**[iPhone · 个人测试版](#首次安装)**　手机安装组件已包含在 Mac 和 Windows 桌面包内。请先在电脑安装灵感库，阅读[账户和设备授权说明](#使用前请了解)后再连接 iPhone。此版本未在 App Store 上架，无法从手机浏览器直接安装。安装后按引导[配对电脑](#配对文案库)，再[配置快捷指令](#从控制中心收藏)。
 
-**[Chrome 扩展 0.4.6.1](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.6/SwipeFile-Browser-0.4.6.1.zip)**　桌面版已内置扩展，无需重复下载。独立安装时先解压 ZIP，然后按[首次连接说明](browser/README.md#首次连接)操作。
+**[Chrome 扩展 0.4.7](https://github.com/xuan0707-lll/inspiration-next/releases/download/v0.4.7/SwipeFile-Browser-0.4.7.zip)**　桌面版已内置扩展，无需重复下载。独立安装时先解压 ZIP，然后按[首次连接说明](browser/README.md#首次连接)操作。在作品页按 **Control + Shift + Y**（Mac）或 **Ctrl + Shift + Y**（Windows）直接收藏，无需复制链接。已有链接也可[手动添加](docs/使用说明.md#手动添加链接)。
 
 ## 更新已有版本
 
 **请保留原应用。** 如有未同步的收藏，在手机“设置” > “连接电脑”中轻点“立即同步”，再到电脑核对任务。更换安装方式前，可在电脑“设置” > “文案管理”中点击“打开文案文件夹”，将整个[文案库连同附件一起备份](docs/使用说明.md#同步与备份)。
 
-在电脑“设置” > “关于”或安卓“设置” > “软件更新”中点击“检查更新”，按提示选择“立即更新”或“查看更新方法”。若已安装较早的 0.4.6 预览包，系统不会提示同版本更新。请下载对应平台的构建 13，按原安装方式更新。
+在电脑“设置” > “关于”或安卓“设置” > “软件更新”中点击“检查更新”，按提示选择“立即更新”或“查看更新方法”。请按原方式覆盖更新。手机已有有效配对时，无需重新扫码。若更新后进入快捷收藏设置，请按引导确认现有按钮或验证快捷指令。
 
-### Windows 和安卓更新
+### Mac 更新
 
-**Windows**　若提示原目录缺少文件清单、含有额外文件或文件已改动，请将新版解压到另一文件夹，确认文案和设置正常后再整理原目录。
+按应用提示更新，或退出灵感库，将新版应用拖到原安装目录并选择替换。更新时请保留原文案和设置目录。
 
-**安卓**　首次更新如需授权，请先确认安装包来自本项目，再为灵感库开启“允许来自此来源”，返回应用重新点击“立即更新”。安装后可关闭该权限。
+### Windows 更新
+
+若提示原目录缺少文件清单、含有额外文件或文件已改动，请将新版解压到另一文件夹，确认文案和设置正常后再整理原目录。
+
+### 安卓更新
+
+首次更新如需授权，请先确认安装包来自本项目，再为灵感库开启“允许来自此来源”，返回应用重新点击“立即更新”。安装后可关闭该权限。
 
 ### iPhone 更新
 
@@ -44,13 +50,29 @@ iPhone 个人测试版请沿用原电脑、Apple 账户和安装方式。若桌�
   <a href="docs/images/mac-devices.png"><img src="docs/images/mac-devices.png" width="800" alt="电脑端的设备连接设置，显示生成配对码和安装 iPhone 测试版入口"></a>
 </p>
 
-在手机“设置” > “连接电脑”中轻点“扫码配对”，允许使用相机和本地网络后扫码。也可在电脑上点击“复制配对码”，在手机上选择“输入配对码”并粘贴。配对码两分钟内有效，请勿转发。
+首次打开手机端会显示“欢迎使用灵感库”。轻点“下一步”，在“连接电脑”页面选择“扫码配对”，允许相机和局域网访问后扫描电脑上的二维码。也可在电脑上点击“复制配对码”，在手机上选择“输入配对码”并粘贴。配对码两分钟内有效，请勿转发。
 
 <p align="center">
-  <a href="docs/images/mobile-connect.png"><img src="docs/images/mobile-connect.png" width="695" alt="在手机设置中进入连接电脑，轻点扫码配对"></a>
+  <a href="docs/images/mobile-connect.png"><img src="docs/images/mobile-connect.png" width="695" alt="手机端的“连接电脑”页面提供扫码和输入配对码两种方式"></a>
 </p>
 
-配对后，电脑保持唤醒并运行灵感库即可接收手机收藏的链接。需要核对进度时，打开“待处理”查看。转写完成后打开手机应用同步正文。电脑休眠时请参阅[离线收藏](docs/使用说明.md#离线收藏)。
+配对完成后，手机会进入快捷收藏设置。按对应系统的说明完成[安卓快捷按钮](#安卓快捷收藏)或 [iPhone 快捷指令](#从控制中心收藏)设置后，即可进入文案库。电脑保持唤醒并运行灵感库即可接收手机收藏的链接。需要核对进度时，打开“待处理”查看。转写完成后打开手机应用同步正文。电脑休眠时请参阅[离线收藏](docs/使用说明.md#离线收藏)。
+
+## 安卓快捷收藏
+
+在“设置下拉快捷收藏”页面轻点“添加灵感库快捷按钮”。Android 13 及以上版本可在系统窗口中选择“添加”。
+
+<p align="center">
+  <a href="docs/images/android-quick-add.png"><img src="docs/images/android-quick-add.png" width="310" alt="Android 16 模拟器上请求将“灵感库”添加到快捷设置的系统确认窗口"></a>
+</p>
+
+若系统未提供该窗口，请下拉展开快捷设置，轻点“编辑”，将“灵感库”拖到常用区域，返回引导页点“检查是否已添加”。
+
+<p align="center">
+  <a href="docs/images/android-setup.png"><img src="docs/images/android-setup.png" width="702" alt="安卓下拉快捷设置中的编辑界面和灵感库按钮"></a>
+</p>
+
+复制作品分享链接后，下拉快捷设置，轻点“灵感库”即可收藏。也可直接在系统分享菜单中选择“灵感库”。日后可从“设置” > “下拉快捷收藏”重新添加按钮，详见[安卓收藏图解](docs/使用说明.md#android-收藏)。
 
 ## 首次安装
 
@@ -96,16 +118,20 @@ iPhone 个人测试版请沿用原电脑、Apple 账户和安装方式。若桌�
 
 ## 从控制中心收藏
 
-首次生成快捷指令需要已配对的 Mac 联网并运行灵感库。Windows 可以接收收藏，暂不支持生成指令。
+配对后，iPhone 会进入“从控制中心收藏”。已有可用指令时，可直接进入验证步骤。
 
-在 iPhone 端“设置” > “从控制中心收藏”中轻点“添加后台收藏快捷指令”，在系统预览页确认添加。“获取剪贴板”和“灵感库”两个动作已配置好，无需编辑。Apple 会验证含应用标识的指令模板，模板不含剪贴板内容和文案。
+**已配对 Mac**　保持 Mac 联网并运行灵感库。轻点“添加后台收藏快捷指令”，在系统页面确认添加。“获取剪贴板”和“灵感库”两个动作已配置好，无需编辑。Apple 会验证含应用标识的指令模板，模板不含剪贴板内容和文案。
+
+**已配对 Windows**　Windows 可以接收收藏，暂不支持自动生成指令。展开“使用 Windows 或手动添加”，按说明在 iPhone 的“快捷指令”中新建“存到灵感库”，依次添加“获取剪贴板”和“灵感库”两个动作，将第二个动作的分享文本设为第一个动作的结果。
 
 <p align="center">
-  <a href="docs/images/iphone-shortcut.png"><img src="docs/images/iphone-shortcut.png" width="655" alt="iPhone 设置中添加后台收藏快捷指令和开启保存失败通知的入口"></a>
+  <a href="docs/images/iphone-verify.png"><img src="docs/images/iphone-verify.png" width="310" alt="在 iPhone 上添加后台收藏快捷指令，复制验证文字并运行一次指令"></a>
 </p>
 
-在 iOS 18 及以上版本，打开控制中心，轻点“＋” > “添加控制” > “快捷指令” > “选取”，指定刚添加的“灵感库”。已有控件可在编辑模式下重新选取指令。直接添加灵感库的原生控件会打开应用。
+在 iOS 18 及以上版本，打开控制中心，轻点“＋” > “添加控制” > “快捷指令” > “选取”，指定“存到灵感库”。已有控件可在编辑模式下重新选取指令。直接添加灵感库的原生控件会打开应用。iOS 16 或 17 可在“快捷指令”中运行。
 
-复制作品链接后，轻点控制中心的“灵感库”。首次运行如提示共享文本，请核对内容和接收应用，按需选择“允许一次”或“始终允许”。收起控制中心后可继续浏览原页面，待指令成功结束后再复制下一条。
+**验证快捷指令**　在引导页轻点“复制验证文字”，两分钟内运行一次“存到灵感库”，返回灵感库即可检查结果。此操作会替换剪贴板内容，验证文字不会存入文案库。首次运行如提示共享文本，请核对内容和接收应用，按需选择“允许一次”或“始终允许”。
+
+收藏作品时，复制分享链接后运行“存到灵感库”，收起控制中心即可继续浏览原页面。待指令成功结束后再复制下一条，详见 [iPhone 收藏图解](docs/使用说明.md#iphone-收藏)。
 
 [项目首页](README.md) · [图文使用教程](docs/使用说明.md) · [更新说明](CHANGELOG.md)
