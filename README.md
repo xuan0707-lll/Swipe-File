@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md) · [Deutsch](README.de.md)
 
-[**下载 Apple 芯片 Mac 版 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.12/SwipeFile-Mac-arm64-0.4.12.zip) · [**下载 Windows x64 版 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.12/SwipeFile-Windows-x64-0.4.12.zip) · [**下载 Android 版 APK**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.12/SwipeFile-Android-0.4.12.apk) · [**iPhone 安装与使用**](#iphone-安装与使用)
+[**下载 Apple 芯片 Mac 版 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.13/SwipeFile-Mac-arm64-0.4.13.zip) · [**下载 Windows x64 版 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.13/SwipeFile-Windows-x64-0.4.13.zip) · [**下载 Android 版 APK**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.13/SwipeFile-Android-0.4.13.apk) · [**iPhone 安装与使用**](#iphone-安装与使用)
 
 灵感库是一款自动提取抖音、小红书和哔哩哔哩视频文案与图文文字，并保存到本地文案库的跨平台工具。复制作品链接或通过浏览器快捷键提交后，电脑端会优先读取可用字幕，没有字幕时在本地将语音转写为文字，图文作品则按图片顺序识别文字。所有文案、概要、大纲和按需生成的画面描述均以标准 Markdown 保存于本地设备中，支持全文检索、直接编辑以及手机与电脑之间的局域网加密同步。
 
@@ -162,11 +162,11 @@ Mac 和 Windows 的主窗口采用相同的三栏布局，文案编辑、搜索�
 
 ### 1. 安装 Mac 版
 
-适用于 Apple 芯片、macOS 13 及以上版本的 Mac。解压 `SwipeFile-Mac-arm64-0.4.12.zip`，把应用拖入“应用程序”文件夹后打开。由于采用本地运行与开源分发方式（未走应用商店流程），首次打开时如遇系统提示，请核对发布页提供的 SHA-256 校验值后在“系统设置 → 隐私与安全性”中确认“仍要打开”，并在提示局域网访问权限时点击“允许”。
+适用于 Apple 芯片、macOS 13 及以上版本的 Mac。解压 `SwipeFile-Mac-arm64-0.4.13.zip`，把应用拖入“应用程序”文件夹后打开。由于采用本地运行与开源分发方式（未走应用商店流程），首次打开时如遇系统提示，请核对发布页提供的 SHA-256 校验值后在“系统设置 → 隐私与安全性”中确认“仍要打开”，并在提示局域网访问权限时点击“允许”。
 
 ### 2. 安装 Windows 版
 
-适用于 Windows 10/11 x64。下载 `SwipeFile-Windows-x64-0.4.12.zip` 后务必**完整解压**到独立的、有写入权限的文件夹中（建议放在桌面或文档目录），保留同目录下的全部随包文件，再运行 `inspiration_next.exe`。首次打开如出现系统安全提示，核对发布页校验值后选择“更多信息 → 仍要运行”。
+适用于 Windows 10/11 x64。下载 `SwipeFile-Windows-x64-0.4.13.zip` 后务必**完整解压**到独立的、有写入权限的文件夹中（建议放在桌面或文档目录），保留同目录下的全部随包文件，再运行 `inspiration_next.exe`。首次打开如出现系统安全提示，核对发布页校验值后选择“更多信息 → 仍要运行”。
 
 与手机配对前，请将当前 Wi-Fi 设为“专用网络”，并在防火墙提示中允许灵感库通过 TCP `19867` 端口通信；程序已自动优先选择物理局域网网卡，避开常见的 WSL、Hyper-V、Docker 与虚拟网卡。
 
@@ -225,7 +225,7 @@ Android 端支持 Android 7 及以上版本，直接下载安装 APK 即可使�
 
 ### 1. 下载并安装 APK
 
-在手机浏览器点击本页顶部的“下载 Android 版 APK”，下载完成后从通知栏或“下载”文件夹打开 `SwipeFile-Android-0.4.12.apk`，按系统提示允许当前来源安装并确认安装。
+在手机浏览器点击本页顶部的“下载 Android 版 APK”，下载完成后从通知栏或“下载”文件夹打开 `SwipeFile-Android-0.4.13.apk`，按系统提示允许当前来源安装并确认安装。
 
 <p align="center">
   <a href="docs/images/android-downloads.png"><img src="docs/images/android-downloads.png" width="230" alt="Android 下载文件夹中的灵感库 APK"></a>
@@ -459,7 +459,7 @@ Copyright © 2026 xuan0707-lll
 
 以北京时间记录各版本发布时间，点击下方链接可查阅完整历史：[完整更新记录（CHANGELOG.md）](CHANGELOG.md)。
 
-- **0.4.12（构建 21）· 2026-12-21**：电脑端打开或切回前台时也自动检查更新并弹出提醒（移除 24 小时缓存限制）；未更新前“设置”“关于”“软件更新”“检查更新”始终保留小红点提示；iPhone 更新页提供清晰的“去电脑更新（查看步骤）”指引；仓库名正式切换为 `Swipe-File` 并重写带红圈标注的单页说明；安卓更新下载增加自动重试。
+- **0.4.13（构建 22）· 2026-12-21**：电脑端打开或切回前台时也自动检查更新并弹出提醒（移除 24 小时缓存限制）；未更新前“设置”“关于”“软件更新”“检查更新”始终保留小红点提示；iPhone 更新页提供清晰的“去电脑更新（查看步骤）”指引；仓库名正式切换为 `Swipe-File` 并重写带红圈标注的单页说明；安卓更新下载增加自动重试。
 - **0.4.11（构建 20）· 2026-12-21 01:54**：新增应用内“用户反馈”入口及 GitHub 表单、AI Agent 分步引导说明；优化 Windows 物理网卡排序与中文用户名本地模型路径、加固更新器回滚；修复部分图文标题误显示为“第 1 张”及双端重连提示。
 - **0.4.10（构建 19）· 2026-12-20 18:33**：修复有标题作品转写后误显示“未命名”的问题；平台图标移至作者名前；手机端增加主界面自动更新提醒、删除线旧版本号与体积对比、升级后“本次更新”弹窗及 iPhone 返回自动继续。
 - **0.4.9（构建 18）· 2026-12-20 16:05**：调整手机首次引导顺序为欢迎页 → 连接电脑 → 快捷入口；安卓增加保存提示和转写进度通知；Mac 优化语音组件缺失提示与长段重复重识别。

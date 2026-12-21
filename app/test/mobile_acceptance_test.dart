@@ -434,10 +434,10 @@ void _installedReleaseTests() {
       expect(find.text('灵感库 $appVersion'), findsOneWidget);
       expect(find.text('新增功能'), findsOneWidget);
       expect(find.text('问题修复'), findsOneWidget);
-      expect(find.textContaining('Swipe-File'), findsOneWidget);
+      expect(find.textContaining('自动续签'), findsWidgets);
       expect(find.text('发现新版本'), findsNothing);
       expect(
-        find.textContaining('去电脑更新'),
+        find.textContaining('无需等到 7 天到期'),
         platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
       );
       expect(db.setting('update.seenVersion'), isNot(appVersion));
