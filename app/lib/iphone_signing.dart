@@ -437,7 +437,7 @@ class SidelightSigning
         } catch (_) {
           throw const InstallIssue('无法核对手机和两个签名的有效期，已停止无线续签。');
         }
-        if (!expiry.isAfter(target.previousExpiry!) ||
+        if ((!target.packageUpgrade && !expiry.isAfter(target.previousExpiry!)) ||
             !expiry.isAfter(DateTime.now().toUtc())) {
           throw const InstallIssue('有效期没有延长，未安装。请检查 Apple 账户。');
         }

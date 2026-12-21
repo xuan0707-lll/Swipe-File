@@ -163,15 +163,16 @@ void main() {
     expect(fake.removals, 1);
     expect(dir.listSync(), isEmpty);
   });
-  test('新的电脑端安装包不能静默覆盖原手机包', () async {
+  test('电脑端包含新版安装包时，开启自动续签会在未到期前也自动同步更新', () async {
     await model.run(enableAfter: true);
     model.dispose();
     fake.packageKey = '2' * 64;
-    now = now.add(const Duration(days: 5));
+    now = now.add(const Duration(days: 1));
     model = create()..start();
-    await model.check();
-    expect(model.paused, true);
-    expect(fake.attempts, 1);
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(model.paused, false);
+    expect(fake.attempts, 2);
+    expect(model.status, 'iPhone 已同步更新到新版。');
   });
   test('校验手机和两个授权文件，使用较早到期时间', () {
     expect(

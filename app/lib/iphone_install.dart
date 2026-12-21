@@ -74,9 +74,10 @@ class IphoneInstall extends ChangeNotifier {
       _offerVerification = json['verify'] == true;
       if (_offerVerification && paused)
         status = '请用首次安装的 Apple 账户重新验证，无需清除登录记录。';
-      if (_package != signing.packageKey) {
-        paused = true;
-        status = '电脑端的 iPhone 包有变化，请核对后手动更新。';
+      if (_package != signing.packageKey && !paused && automatic) {
+        status = '检测到电脑端有新版 iPhone 安装包，将在连接原手机后自动更新。';
+      } else if (_package != signing.packageKey && !paused) {
+        status = '检测到电脑端有新版 iPhone 安装包，可点击“手动续签”更新。';
       }
     } catch (_) {
       paused = true;
@@ -89,9 +90,11 @@ class IphoneInstall extends ChangeNotifier {
   bool get installed => expires != null;
   bool get hasComponent =>
       Directory(p.join(directory.path, 'component')).existsSync();
+  bool get packageChanged => installed && _package != signing.packageKey;
   bool get due =>
       installed &&
-      !clock().toUtc().isBefore(expires!.subtract(const Duration(days: 3)));
+      (packageChanged ||
+          !clock().toUtc().isBefore(expires!.subtract(const Duration(days: 3))));
   bool get attention => automatic && (paused || due);
 
   void _notify() {
@@ -151,14 +154,22 @@ class IphoneInstall extends ChangeNotifier {
     final saved = _key;
     final service = signing;
     final canRecover =
-        saved != null &&
-        expires != null &&
-        _package == service.packageKey &&
-        service is PairedPhoneDiscovery;
+        saved != null && expires != null && service is PairedPhoneDiscovery;
     try {
       final phones = await service.discover();
       final found = phones
           .where((d) => saved == null ? d.usb && !d.coreDevice : d.key == saved)
+          .map(
+            (d) => saved != null && packageChanged
+                ? PhoneTarget(
+                    d.serial,
+                    usb: d.usb,
+                    coreDevice: d.coreDevice,
+                    previousExpiry: d.previousExpiry ?? expires,
+                    packageUpgrade: true,
+                  )
+                : d,
+          )
           .toList();
       if (found.isNotEmpty || !canRecover) return found;
     } on InstallIssue catch (error) {
@@ -177,15 +188,14 @@ class IphoneInstall extends ChangeNotifier {
         usb: false,
         coreDevice: true,
         previousExpiry: expires,
+        packageUpgrade: packageChanged,
       ),
     ];
   }
 
   Future<void> run({bool background = false, bool enableAfter = false}) async {
     if (_closed || busy || !available) return;
-    if (background &&
-        (!automatic || paused || !due || _package != signing.packageKey))
-      return;
+    if (background && (!automatic || paused || !due)) return;
     busy = true;
     void report(String text) {
       status = text;
@@ -213,6 +223,7 @@ class IphoneInstall extends ChangeNotifier {
         paused = true;
         _save();
       }
+      final upgrading = packageChanged;
       final until = (await signing.install(
         device,
         automatic: background,
@@ -220,7 +231,7 @@ class IphoneInstall extends ChangeNotifier {
       )).toUtc();
       if (_closed) return;
       if (!until.isAfter(clock().toUtc()) ||
-          (expires != null && !until.isAfter(expires!))) {
+          (!upgrading && expires != null && !until.isAfter(expires!))) {
         throw const InstallIssue('签名有效期没有延长，未确认续签。请检查手机和 Apple 账户后重试。');
       }
       _offerVerification = false;
@@ -232,10 +243,14 @@ class IphoneInstall extends ChangeNotifier {
       if (first) automatic = enableAfter;
       paused = false;
       _save();
-      status = first ? '安装服务已完成，请在手机上打开灵感库，再扫码配对。' : '已续签，新的到期时间已核对。';
+      status = first
+          ? '安装服务已完成，请在手机上打开灵感库，再扫码配对。'
+          : upgrading
+          ? 'iPhone 已同步更新到新版。'
+          : '已续签，新的到期时间已核对。';
     } on InstallIssue catch (error) {
       _offerVerification = error.canRevalidate && (!background || !error.retry);
-      paused = installed && (!error.retry || _package != signing.packageKey);
+      paused = installed && !error.retry;
       status = automatic && !paused && error.retry
           ? '${error.message}将在 15 分钟后重试。'
           : error.message;

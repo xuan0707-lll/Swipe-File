@@ -13,11 +13,13 @@ class PhoneTarget {
   final bool usb;
   final bool coreDevice;
   final DateTime? previousExpiry;
+  final bool packageUpgrade;
   const PhoneTarget(
     this.serial, {
     required this.usb,
     this.coreDevice = false,
     this.previousExpiry,
+    this.packageUpgrade = false,
   });
   String get key =>
       sha256.convert(utf8.encode(serial.toLowerCase())).toString();
