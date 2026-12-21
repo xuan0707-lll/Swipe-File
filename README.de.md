@@ -37,10 +37,10 @@ Swipe File extrahiert automatisch Videotranskripte und Texterkennung (OCR) aus D
 ## Desktop-Einrichtung, Android & iPhone
 
 <details>
-<summary><strong>Schritt-für-Schritt-Prompt für Ihren KI-Agenten</strong></summary>
+<summary><strong>Swipe File direkt von Ihrem KI-Agenten installieren und einrichten lassen</strong></summary>
 
 ```text
-Bitte lies zuerst https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md und frage mich dann nach meinem Computer- und Smartphone-System. Führe mich anschließend einzeln Schritt für Schritt durch Installation, LAN-Kopplung, Schnellzugriff und den Test meines ersten Videotranskripts.
+Bitte lies zuerst https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md und richte Swipe File dann für mich ein. Prüfe automatisch mein System, die Architektur, freien Speicherplatz und das Netzwerk, frage nach meinem Smartphone-System (Android oder iPhone) und ob ich die Chrome-Erweiterung möchte, und erledige Download, SHA-256-Prüfung, Installation, Start, LAN-/Firewall-Prüfung und Fehlerprotokoll direkt selbst. Halte nur dann für einen kurzen Einzelschritt an, wenn meine Bestätigung wirklich nötig ist (Systemfreigabe, Apple-Anmeldung, QR-Kopplung oder Tippen am Smartphone).
 ```
 
 </details>

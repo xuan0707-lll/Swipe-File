@@ -207,12 +207,12 @@ Windows 版默认使用 **Ctrl + Alt + Space**，并可在此关闭入库提示�
 </p>
 
 <details>
-<summary><strong>把安装与配对交给你的 AI Agent 一步步带你完成</strong></summary>
+<summary><strong>把安装、校验与配对直接交给你的 AI Agent 帮你做好</strong></summary>
 
-如果你不熟悉解压、防火墙放行、手机配对或快捷入口设置，把下面这段话直接发给你的 AI Agent 即可。它会读取 [AGENT_SETUP.md](AGENT_SETUP.md)，先问清你的电脑和手机系统，再一次只带你完成一个小步骤，不会一次性丢给你大段终端命令。
+如果你不想自己找安装包、解压、查防火墙或折腾配置，把下面这段话直接发给你的 AI Agent 即可。它会先读取 [AGENT_SETUP.md](AGENT_SETUP.md)，自动检测你的电脑环境、下载并校验安装包、完成安装与局域网检查并记录进度；只有在必须由你本人确认系统弹窗、登录验证或手机扫码时，才会一次只请你点一下。
 
 ```text
-请先阅读 https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md ，然后先问清我的电脑系统（Mac 还是 Windows）和手机系统（Android 还是 iPhone）。接下来请严格按照一步一个操作的方式引导我下载安装灵感库、完成局域网配对和快捷提交配置，并带我测试提交第一条视频验证文案转写结果。每一步等我回复完成后再继续下一步，不要一次性给出大段命令。
+请先阅读 https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md ，然后直接帮我把灵感库（Swipe File）装好并配通。请你先自动检查我的电脑系统、架构、可用空间和网络环境，问清我用的手机系统（Android 还是 iPhone）以及要不要装 Chrome 扩展，再由你直接完成下载、SHA-256 校验、解压安装、打开软件、局域网与防火墙检查并做好排查记录。能你做的都尽量直接帮我做好，只有必须我本人操作的系统权限弹窗、Apple 登录验证、扫码配对或手机点击时，才一次只给我一个简短步骤，等我确认后再继续下一步。
 ```
 
 </details>

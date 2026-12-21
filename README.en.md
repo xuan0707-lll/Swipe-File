@@ -83,10 +83,10 @@ Install macOS (Apple Silicon, macOS 13+) or extract the entire Windows x64 zip i
 <p align="center"><a href="docs/images/mac-devices.png"><img src="docs/images/mac-devices.png" width="820" alt="Device pairing panel"></a></p>
 
 <details>
-<summary><strong>Guided Setup Prompt for Your AI Agent</strong></summary>
+<summary><strong>Let Your AI Agent Install, Verify, and Configure Swipe File for You</strong></summary>
 
 ```text
-Please read https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md first, then ask which desktop OS (Mac or Windows) and phone OS (Android or iPhone) I use. Guide me through installing Swipe File, LAN pairing, shortcut setup, and testing my first video transcript strictly one step at a time, waiting for my confirmation before continuing.
+Please read https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main/AGENT_SETUP.md first, then set up Swipe File for me. Automatically inspect my computer OS, architecture, disk space, and network environment, ask which phone OS (Android or iPhone) I use and whether I want the Chrome extension, and handle downloading, SHA-256 verification, installation, launching, LAN/firewall checks, and troubleshooting logs directly. Only pause to ask me for one short action at a time when a human step is required (system permission prompt, Apple sign-in, QR pairing, or tapping on the phone).
 ```
 
 </details>
