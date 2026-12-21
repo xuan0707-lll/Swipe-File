@@ -298,7 +298,11 @@ class CoreDeviceBridge {
     return path.replaceFirst(RegExp(r'^/private/var/'), '/var/');
   }
 
-  Future<String> _installedPath(String device, _Bundle bundle) async {
+  Future<String> _installedPath(
+    String device,
+    _Bundle bundle, {
+    bool requireSameVersion = true,
+  }) async {
     final result = await _ctl([
       'device',
       'info',
@@ -312,9 +316,12 @@ class CoreDeviceBridge {
     if (apps is List && apps.length == 1) {
       final app = apps.single as Map;
       final path = _appPath(app['url']);
+      final versionMatches =
+          !requireSameVersion ||
+          (app['version'] == bundle.version &&
+              app['bundleVersion'].toString() == bundle.build);
       if (app['bundleIdentifier'] == bundle.id &&
-          app['version'] == bundle.version &&
-          app['bundleVersion'].toString() == bundle.build &&
+          versionMatches &&
           app['builtByDeveloper'] == true &&
           app['containerAccessible'] == true &&
           path != null) {
@@ -388,7 +395,11 @@ class CoreDeviceBridge {
         throw const FormatException();
       }
 
-      final before = await _installedPath(device, bundle);
+      final before = await _installedPath(
+        device,
+        bundle,
+        requireSameVersion: !target.packageUpgrade,
+      );
       await _ready(target, expectedID: device);
       // A timeout from this point may hide a completed installation.
       submitted = true;

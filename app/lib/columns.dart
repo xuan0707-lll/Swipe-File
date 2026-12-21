@@ -263,6 +263,35 @@ extension _Rail on _LibraryScreenState {
               ],
             ),
           ),
+          if (model.library.desktop)
+            ListenableBuilder(
+              listenable: model.iphone,
+              builder: (context, _) {
+                final phone = model.iphone;
+                if (!phone.attention || phone.busy) {
+                  return const SizedBox.shrink();
+                }
+                final label = phone.paused
+                    ? 'iPhone 续签已暂停（点击查看）'
+                    : '请连接 iPhone 续签（点击查看）';
+                return Tooltip(
+                  message: label,
+                  child: IconButton(
+                    key: const ValueKey('窄栏iPhone续签提醒'),
+                    onPressed: () => model.settings(context),
+                    icon: const Badge(
+                      smallSize: 7,
+                      backgroundColor: _danger,
+                      child: Icon(
+                        CupertinoIcons.exclamationmark_triangle_fill,
+                        size: 18,
+                        color: _dangerText,
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
           Tooltip(
             message: '展开侧栏',
             child: IconButton(

@@ -393,4 +393,33 @@ void main() {
       }
     },
   );
+
+  test(
+    'wireless package upgrade accepts older installed version before install and requires new version after',
+    () async {
+      const upgradingPhone = PhoneTarget(
+        '00000001-000000000000ABCD',
+        usb: false,
+        coreDevice: true,
+        packageUpgrade: true,
+      );
+      fake = Fixture()
+        ..before['version'] = '0.4.12'
+        ..before['bundleVersion'] = '21';
+      await fake.bridge.installSigned(upgradingPhone, ipa, scratch);
+      expect(fake.installs, 1);
+
+      // Post-install still reporting the old version must halt verification.
+      fake = Fixture()
+        ..before['version'] = '0.4.12'
+        ..before['bundleVersion'] = '21'
+        ..after['version'] = '0.4.12'
+        ..after['bundleVersion'] = '21';
+      await expectLater(
+        fake.bridge.installSigned(upgradingPhone, ipa, scratch),
+        issue(false),
+      );
+      expect(fake.installs, 1);
+    },
+  );
 }
