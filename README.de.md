@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · [English](README.en.md) · **Deutsch**
 
-[**macOS (Apple Silicon) ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.13/SwipeFile-Mac-arm64-0.4.13.zip) · [**Windows x64 ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.13/SwipeFile-Windows-x64-0.4.13.zip) · [**Android APK laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.13/SwipeFile-Android-0.4.13.apk) · [**iPhone-Einrichtung**](#iphone-installation-und-nutzung)
+[**macOS (Apple Silicon) ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.14/SwipeFile-Mac-arm64-0.4.14.zip) · [**Windows x64 ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.14/SwipeFile-Windows-x64-0.4.14.zip) · [**Android APK laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.14/SwipeFile-Android-0.4.14.apk) · [**iPhone-Einrichtung**](#iphone-installation-und-nutzung)
 
 Swipe File extrahiert automatisch Videotranskripte und Texterkennung (OCR) aus Douyin, Xiaohongshu und Bilibili und speichert alles als lokale Markdown-Dateien mit verschlüsselter LAN-Synchronisierung zwischen Computer und Smartphone.
 

@@ -434,7 +434,10 @@ void _installedReleaseTests() {
       expect(find.text('灵感库 $appVersion'), findsOneWidget);
       expect(find.text('新增功能'), findsOneWidget);
       expect(find.text('问题修复'), findsOneWidget);
-      expect(find.textContaining('自动续签'), findsWidgets);
+      expect(
+        find.textContaining('自动续签'),
+        platform == TargetPlatform.android ? findsNothing : findsWidgets,
+      );
       expect(find.text('发现新版本'), findsNothing);
       expect(
         find.textContaining('无需等到 7 天到期'),

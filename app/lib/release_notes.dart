@@ -2,7 +2,7 @@ part of 'controller.dart';
 
 // Ship this version's copy with the app. Remote latest.json may already
 // describe another release by the time a device first opens this build.
-const _notesVersion = '0.4.13';
+const _notesVersion = '0.4.14';
 const _seenVersionKey = 'update.seenVersion';
 
 class _InstalledRelease extends StatelessWidget {
@@ -11,18 +11,15 @@ class _InstalledRelease extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = switch (_updatePlatform) {
-      'android' => '未更新前每次打开应用都会弹出更新提醒；“设置”“软件更新”和“检查更新”始终保留小红点提示。',
+      'android' => '支持通过系统下载管理器在锁屏或后台下载更新包，并在通知栏显示进度；未更新前继续保留红点提示。',
       'ios' => '电脑端升级到新版后，只要开启了自动续签且两台设备在同一 Wi-Fi，电脑会自动将新版无线推送到 iPhone（无需等到 7 天到期）。',
-      _ => '电脑端升级到新版后，只要开启了 iPhone 自动续签，就会自动检测到新版 iPhone 组件并无线同步推送到已配对手机。',
+      _ => '桌面端双栏拖动热区加宽至 14px 并增加悬停高亮，收起侧栏后新增“展开侧栏”按钮；窄栏同步保留 iPhone 自动续签状态提醒图标。',
     };
-    const titleFix = '修复电脑端更新后误将 iPhone 自动续签暂停、且签名未到期时无法覆盖升级新版的问题。';
-    final fix =
-        titleFix +
-        switch (_updatePlatform) {
-          'android' => '保留下载自动重试与浏览器下载兜底。',
-          'ios' => '保留清晰的两步更新指引与持续小红点提示。',
-          _ => '恢复无线发现已配对手机，确保跨版本升级后无需手动解除暂停。',
-        };
+    final fix = switch (_updatePlatform) {
+      'android' => '修复后台下载中断后需重头开始的问题，保留浏览器下载兜底与自动重试。',
+      'ios' => '修复电脑端跨版本无线推送新版 iPhone 包时的预检版本拦截问题。',
+      _ => '修复从旧版跨版本无线升级 iPhone 时预检误拦导致自动续签暂停的问题，并去掉双栏收起后的盲拉死区。',
+    };
     const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
     const body = TextStyle(fontSize: 15, height: 1.55);
     return AlertDialog(

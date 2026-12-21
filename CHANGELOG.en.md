@@ -4,6 +4,12 @@
 
 Versions appear in reverse chronological order. Each entry combines all changes for one version and lists its final build number and date. Dates and times follow Beijing time (UTC+8) and come from GitHub Releases for public builds and development records for test builds.
 
+## 0.4.14 (build 23) · 2026-12-21
+
+- Fixed a pre-install version check that blocked cross-version wireless iPhone upgrades and paused automatic renewal. Post-install verification still strictly checks the new app version and install path.
+- Widened both desktop column resize handles from 7px to 14px with visible hairlines, hover highlights, and smooth reopening without blind dead zones. The collapsed icon rail now includes an Expand Sidebar button and retains the iPhone renewal warning icon when attention is needed.
+- Added direct README links to full Chinese, English, and German changelogs covering all 18 previous versions.
+
 ## 0.4.13 (build 22) · 2026-12-21 11:26
 
 - If you enable automatic signature renewal, your paired iPhone receives updates over Wi-Fi or USB when you update the desktop app, even if the current signature is still valid. Fixed two issues that could pause automatic renewal after a desktop update or block an early upgrade through “Renew manually.”

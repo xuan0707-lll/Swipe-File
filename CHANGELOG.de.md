@@ -4,6 +4,12 @@
 
 Die neueste Version steht oben. Jeder Eintrag fasst alle Änderungen einer Version zusammen und nennt nur die Nummer und das Datum des letzten Builds. Alle Zeitangaben beziehen sich auf die Pekinger Zeit (UTC+8). Für veröffentlichte Builds gilt der Zeitpunkt der Veröffentlichung auf GitHub, für Testversionen das Datum aus dem Entwicklungsprotokoll.
 
+## 0.4.14 (Build 23) · 2026-12-21
+
+- Fehler bei der Vorabprüfung behoben, der drahtlose iPhone-Versionssprünge blockierte und die automatische Verlängerung pausierte. Nach der Installation werden neue Versionsnummer und Installationspfad weiterhin streng geprüft.
+- Beide Ziehgriffe der Desktop-Spalten wurden von 7 px auf 14 px verbreitert, mit sichtbaren Trennlinien, Hover-Hervorhebung und sanftem Wiederöffnen ohne blinde Zonen. Die eingeklappte Symbolleiste bietet jetzt eine Schaltfläche „Seitenleiste erweitern“ und zeigt bei Bedarf weiterhin die Warnung zur iPhone-Verlängerung.
+- Direkte Links von der Startseite zu vollständigen Änderungsprotokollen auf Chinesisch, Englisch und Deutsch für alle 18 vorherigen Versionen ergänzt.
+
 ## 0.4.13 (Build 22) · 2026-12-21 11:26
 
 - Ist die automatische Signaturverlängerung aktiviert, überträgt der Computer nach einem Update auch die neue Version für das gekoppelte iPhone per WLAN oder USB. Das funktioniert bereits vor Ablauf der Signatur. Zwei Fehler wurden behoben, die nach einem Update die automatische Verlängerung unterbrechen oder ein vorzeitiges Update über „Manuell verlängern“ verhindern konnten.
