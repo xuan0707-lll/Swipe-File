@@ -61,6 +61,33 @@ class MainActivity : FlutterActivity() {
                         reply.error("busy", "正在查找电脑。", null)
                     }
                 }
+                "startUpdateDownload" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val url = args?.get("url") as? String
+                    val sha = args?.get("sha256") as? String
+                    val version = args?.get("version") as? String ?: ""
+                    if (url == null || sha == null) {
+                        reply.error("invalid", "请检查传入的内容。", null)
+                        return
+                    }
+                    try {
+                        reply.success(UpdateDownload.start(this, url, sha, version))
+                    } catch (e: IllegalArgumentException) {
+                        reply.error("invalid", "更新地址无效，请重试。", null)
+                    } catch (e: IllegalStateException) {
+                        reply.error("unavailable", "系统下载器暂不可用。", null)
+                    }
+                }
+                "updateDownloadStatus" -> reply.success(UpdateDownload.status(this))
+                "cancelUpdateDownload" -> {
+                    val removeFile = call.arguments as? Boolean ?: true
+                    UpdateDownload.cancel(this, removeFile)
+                    reply.success(true)
+                }
+                "clearUpdateDownload" -> {
+                    UpdateDownload.clear(this)
+                    reply.success(true)
+                }
                 "installUpdate" -> {
                     val path = text
                     if (path == null) {

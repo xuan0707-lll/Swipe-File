@@ -33,11 +33,11 @@ internal object UpdateInstall {
 
     /** Pure decision, tested on the JVM. [readArchive] parses the APK (null if it is not one). */
     fun plan(path: String, files: File, cache: File, self: Archive, canInstall: Boolean,
-             readArchive: (File) -> Archive?): Plan {
+             external: File? = null, readArchive: (File) -> Archive?): Plan {
         val file = File(path)
         if (!file.isAbsolute) return Plan.Rejected("invalid")
         val real = runCatching { file.canonicalFile }.getOrNull() ?: return Plan.Rejected("invalid")
-        val folders = listOf(files, cache).map { File(it, "updates").canonicalFile }
+        val folders = listOfNotNull(files, cache, external).map { File(it, "updates").canonicalFile }
         if (real.parentFile !in folders || !real.isFile || !real.name.endsWith(".apk")) {
             return Plan.Rejected("invalid")
         }
@@ -57,7 +57,7 @@ internal object UpdateInstall {
         val self = signers(pm.getPackageInfo(context.packageName, signingFlags()))
             ?: throw IllegalArgumentException("signature")
         val canInstall = Build.VERSION.SDK_INT < 26 || pm.canRequestPackageInstalls()
-        return plan(path, context.filesDir, context.cacheDir, self, canInstall) {
+        return plan(path, context.filesDir, context.cacheDir, self, canInstall, context.getExternalFilesDir(null)) {
             @Suppress("DEPRECATION")
             pm.getPackageArchiveInfo(it.path, signingFlags())?.let(::signers)
         }

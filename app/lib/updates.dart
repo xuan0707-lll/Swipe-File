@@ -56,10 +56,15 @@ class AppUpdates {
   bool _networkFailed = false;
   int _received = 0;
   int? _total;
+  bool _systemDownloading = false;
+  bool _systemPaused = false;
+  bool _systemCancelRequested = false;
 
   String get transferLabel {
     final total = _total ?? offer?.downloadBytes;
     final size = total == null ? '' : ' / ${_formatMB(total)}';
+    if (_systemPaused) return '已下载 ${_formatMB(_received)}$size（后台等待网络）';
+    if (_systemDownloading) return '已下载 ${_formatMB(_received)}$size（可锁屏继续）';
     return '已下载 ${_formatMB(_received)}$size';
   }
 
@@ -138,6 +143,9 @@ class AppUpdates {
     if (_started && !_m._closed && !_pending) {
       unawaited(autoCheck());
     }
+    if (_updatePlatform == 'android' && _started && !_m._closed && !downloading) {
+      unawaited(_resumeAndroidDownload());
+    }
   }
 
   bool _pending = false, _showing = false;
@@ -172,6 +180,9 @@ class AppUpdates {
     } finally {
       checking = false;
       _m._notify();
+    }
+    if (_updatePlatform == 'android' && !downloading && !_m._closed) {
+      unawaited(_resumeAndroidDownload());
     }
   }
 
@@ -258,9 +269,20 @@ class AppUpdates {
       checking = false;
       _m._notify();
     }
+    if (_updatePlatform == 'android' && !downloading && !_m._closed) {
+      unawaited(_resumeAndroidDownload());
+    }
   }
 
-  void cancel() => _cancel?.cancel();
+  void cancel() {
+    if (_systemDownloading) {
+      _systemCancelRequested = true;
+      unawaited(
+        native.invokeMethod<bool>('cancelUpdateDownload', true).catchError((_) => null),
+      );
+    }
+    _cancel?.cancel();
+  }
 
   Future<void> openNotes() async {
     final page = offer?.page;
@@ -314,19 +336,38 @@ class AppUpdates {
       } else {
         downloadFolder = folder;
       }
-      final file = await c.download(
-        target,
-        File(p.join(folder.path, name)),
-        cancel: cancel,
-        onProgress: (got, total) {
-          _received = got;
-          _total = total ?? target.downloadBytes;
-          progress = _total == null || _total! <= 0
-              ? null
-              : (got / _total!).clamp(0.0, 1.0);
-          _m._notify();
-        },
-      );
+      final File file;
+      if (android) {
+        final systemFile = await _downloadWithAndroidManager(target, cancel);
+        if (_m._closed) return;
+        file = systemFile ?? await c.download(
+          target,
+          File(p.join(folder.path, name)),
+          cancel: cancel,
+          onProgress: (got, total) {
+            _received = got;
+            _total = total ?? target.downloadBytes;
+            progress = _total == null || _total! <= 0
+                ? null
+                : (got / _total!).clamp(0.0, 1.0);
+            _m._notify();
+          },
+        );
+      } else {
+        file = await c.download(
+          target,
+          File(p.join(folder.path, name)),
+          cancel: cancel,
+          onProgress: (got, total) {
+            _received = got;
+            _total = total ?? target.downloadBytes;
+            progress = _total == null || _total! <= 0
+                ? null
+                : (got / _total!).clamp(0.0, 1.0);
+            _m._notify();
+          },
+        );
+      }
       switch (_updatePlatform) {
         case 'android':
           handedToAndroid = true;
@@ -369,9 +410,178 @@ class AppUpdates {
           downloadFolder?.deleteSync(recursive: true);
         } on FileSystemException {}
       }
+      _systemDownloading = false;
+      _systemPaused = false;
+      _systemCancelRequested = false;
       _cancel = null;
       progress = null;
       _m._notify();
+    }
+  }
+
+  Future<File?> _downloadWithAndroidManager(
+    UpdateOffer target,
+    UpdateCancel cancel,
+  ) async {
+    final url = target.download?.toString();
+    final expectedSha = target.sha256;
+    if (url == null || expectedSha == null) return null;
+    Map<Object?, Object?>? status;
+    try {
+      final raw = await native.invokeMethod<Map<Object?, Object?>>(
+        'startUpdateDownload',
+        {'url': url, 'sha256': expectedSha, 'version': target.version},
+      );
+      status = raw;
+    } on MissingPluginException {
+      return null;
+    } on PlatformException catch (e) {
+      if (e.code == 'unavailable' || e.code == 'invalid') return null;
+      rethrow;
+    }
+    if (status == null) return null;
+    _systemDownloading = true;
+    _m._notify();
+    return _awaitAndroidDownload(target, expectedSha, cancel, initial: status);
+  }
+
+  Future<void> _resumeAndroidDownload() async {
+    final target = offer;
+    if (target == null ||
+        target.download == null ||
+        target.sha256 == null ||
+        downloading ||
+        _m._closed) {
+      return;
+    }
+    Map<Object?, Object?>? status;
+    try {
+      status = await native.invokeMethod<Map<Object?, Object?>>(
+        'updateDownloadStatus',
+      );
+    } on Object {
+      return;
+    }
+    if (status == null || downloading || _m._closed) return;
+    final state = status['state'];
+    final activeUrl = status['url'];
+    final activeSha = status['sha256'];
+    if (state != 'running' ||
+        activeUrl != target.download.toString() ||
+        activeSha != target.sha256) {
+      return;
+    }
+    final cancel = _cancel = UpdateCancel();
+    _systemDownloading = true;
+    _systemCancelRequested = false;
+    message = '';
+    _networkFailed = false;
+    _m._notify();
+    try {
+      final file = await _awaitAndroidDownload(
+        target,
+        target.sha256!,
+        cancel,
+        initial: status,
+      );
+      if (file == null || _m._closed) return;
+      final action = await native.invokeMethod<String>('installUpdate', file.path);
+      if (action == 'settings') {
+        message = '请在系统设置中开启“允许来自此来源”，然后返回灵感库再点“立即更新”。';
+      } else if (action != 'installer') {
+        message = '安装包已下载完成，请点击“立即更新”继续安装。';
+      }
+    } on UpdateException catch (e) {
+      message = e.message;
+      _networkFailed = e.canUseBrowser;
+    } on PlatformException catch (e) {
+      message = e.code == 'background'
+          ? '安装包已在后台下载完成，请点“立即更新”安装。'
+          : (e.message ?? '未能打开系统安装器，请重试。');
+    } finally {
+      _systemDownloading = false;
+      _systemPaused = false;
+      _systemCancelRequested = false;
+      _cancel = null;
+      progress = null;
+      _m._notify();
+    }
+  }
+
+  Future<File?> _awaitAndroidDownload(
+    UpdateOffer target,
+    String expectedSha,
+    UpdateCancel cancel, {
+    required Map<Object?, Object?> initial,
+  }) async {
+    var status = initial;
+    while (true) {
+      if (_m._closed) return null;
+      if (cancel.cancelled || _systemCancelRequested) {
+        await native
+            .invokeMethod<bool>('cancelUpdateDownload', true)
+            .catchError((_) => null);
+        throw const UpdateException('已取消下载。');
+      }
+      final state = status['state'] as String?;
+      final received = (status['received'] as num?)?.toInt() ?? 0;
+      final rawTotal = (status['total'] as num?)?.toInt() ?? -1;
+      final total = rawTotal > 0 ? rawTotal : target.downloadBytes;
+      _received = received;
+      _total = total;
+      _systemPaused = status['paused'] == true;
+      progress = total == null || total <= 0
+          ? null
+          : (received / total).clamp(0.0, 1.0);
+      _m._notify();
+
+      if (state == 'successful') {
+        final path = status['path'] as String?;
+        if (path == null || path.isEmpty) {
+          await native
+              .invokeMethod<bool>('cancelUpdateDownload', true)
+              .catchError((_) => null);
+          throw const UpdateException(
+            '后台下载未找到安装包，请重试或使用浏览器下载。',
+            canUseBrowser: true,
+          );
+        }
+        final file = File(path);
+        final digest = await sha256.bind(file.openRead()).first;
+        if (cancel.cancelled || _systemCancelRequested) {
+          await native
+              .invokeMethod<bool>('cancelUpdateDownload', true)
+              .catchError((_) => null);
+          throw const UpdateException('已取消下载。');
+        }
+        if (digest.toString() != expectedSha) {
+          await native
+              .invokeMethod<bool>('cancelUpdateDownload', true)
+              .catchError((_) => null);
+          throw const UpdateException('下载的文件未通过校验，未安装。');
+        }
+        await native
+            .invokeMethod<bool>('clearUpdateDownload')
+            .catchError((_) => null);
+        return file;
+      }
+      if (state == 'failed') {
+        await native
+            .invokeMethod<bool>('cancelUpdateDownload', true)
+            .catchError((_) => null);
+        throw const UpdateException(
+          '后台下载失败，请检查网络或使用浏览器下载。',
+          canUseBrowser: true,
+        );
+      }
+      if (state == 'none') {
+        throw const UpdateException('后台下载任务已中断，请重试。', canUseBrowser: true);
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+      final next = await native.invokeMethod<Map<Object?, Object?>>(
+        'updateDownloadStatus',
+      );
+      status = next ?? const {'state': 'none'};
     }
   }
 
