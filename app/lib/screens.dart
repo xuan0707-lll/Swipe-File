@@ -1158,7 +1158,11 @@ class _LibraryScreenState extends State<LibraryScreen>
                     onPressed: () => model.settings(context),
                     style: TextButton.styleFrom(foregroundColor: _dangerText),
                     child: Text(
-                      phone.paused ? 'iPhone 续签已暂停' : '请连接 iPhone 续签',
+                      phone.paused
+                          ? 'iPhone 续签已暂停'
+                          : phone.canRevalidate
+                          ? 'iPhone 验证服务暂不可用'
+                          : '请连接 iPhone 续签',
                       style: const TextStyle(fontSize: 12),
                     ),
                   );

@@ -273,6 +273,8 @@ extension _Rail on _LibraryScreenState {
                 }
                 final label = phone.paused
                     ? 'iPhone 续签已暂停（点击查看）'
+                    : phone.canRevalidate
+                    ? 'iPhone 验证服务暂不可用（点击查看）'
                     : '请连接 iPhone 续签（点击查看）';
                 return Tooltip(
                   message: label,

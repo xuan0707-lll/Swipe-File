@@ -29,7 +29,7 @@ class SigningServiceRoute {
         '<MacBookPro17,1> <Mac OS X;27.2.1;26B131> <com.apple.AuthKit/1 (com.apple.akd/1.0)>',
     'user_agent': 'akd/1.0 CFNetwork/3896.200.61 Darwin/27.2.0',
   };
-  static const _timeout = Duration(seconds: 4);
+  static const _timeout = Duration(seconds: 12);
   static const _busy = InstallIssue('签名正在进行，请稍后再试。', retry: true);
   static const _unsafe = InstallIssue('签名配置无效或已发生变化，已停止操作。');
   static const _unavailable = InstallIssue(
