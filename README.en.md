@@ -10,7 +10,7 @@ Swipe File automatically extracts video transcripts and image-post OCR text from
 
 [Feature 1: Auto Transcript Extraction](#feature-1-automatic-transcript-extraction) · [Feature 2: Summary, Outline & Frame Analysis](#feature-2-summary-outline-and-frame-analysis) · [Feature 3: Chrome Extension](#feature-3-chrome-extension) · [Feature 4: Batch History Import](#feature-4-batch-history-import)
 
-[Desktop Setup](#desktop-installation-and-setup) · [Android Guide](#android-installation-and-usage) · [iPhone Guide](#iphone-installation-and-usage) · [Local Storage & AI Access](#local-storage-and-ai-tool-access) · [Changelog](#changelog)
+[Desktop Setup](#desktop-installation-and-setup) · [Android Guide](#android-installation-and-usage) · [iPhone Guide](#iphone-installation-and-usage) · [Local Storage & AI Access](#local-storage-and-ai-tool-access) · [Changelog](CHANGELOG.en.md)
 
 ## Feature 1: Automatic Transcript Extraction
 
@@ -125,14 +125,4 @@ Notes and attachments live as plain UTF-8 Markdown files locally. Open the libra
 
 Submit bugs or suggestions via **Settings → About → 用户反馈** or [GitHub Issues](https://github.com/xuan0707-lll/Swipe-File/issues/new?template=feedback.yml). Licensed under [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`); see [THIRD_PARTY.md](THIRD_PARTY.md) for bundled components.
 
-## Changelog
-
-Full chronological changelog (Beijing time): [CHANGELOG.md](CHANGELOG.md).
-
-- **0.4.12 (build 21) · 2026-12-21**: Desktop auto-checks and prompts on launch/foreground (24h cache removed); persistent red dots on Settings, About, Software Update, and Check for Updates; clear two-step computer renewal guide on iPhone; retry download up to 3 times; repo renamed to `Swipe-File`; single-page annotated README with separated Feature 3 and Feature 4.
-- **0.4.11 (build 20) · 2026-12-21 01:54**: In-app feedback button and Issue template, AI Agent guided setup, Windows NIC ranking / non-ASCII model paths / updater rollback, mobile discovery and retry fixes, OCR title fix skipping `第 1 张`.
-- **0.4.10 (build 19) · 2026-12-20 18:33**: Preserved video titles when overlapping description, platform icons moved before author names, mobile auto-prompt, strikethrough version/size comparison, What's New dialog, iPhone shortcut return flow.
-- **0.4.9 (build 18) · 2026-12-20 16:05**: Reordered mobile onboarding and added Android save/progress notifications.
-- **0.4.8 (build 17) · 2026-12-20 15:13**: Switched update checks to direct `latest.json` manifest fetching.
-- **0.4.7 (build 16) · 2026-12-20 13:36**: Added Android 13+ tile prompt and Mac-signed iPhone shortcut import.
-- **0.4.6 (build 13) · 2026-12-20 01:11**: Renamed to Swipe File, added Chrome extension hotkeys, batch import, mobile multi-select, offline queue, and Windows runtime bundling.
+## [Changelog](CHANGELOG.en.md)

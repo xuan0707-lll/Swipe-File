@@ -8,7 +8,7 @@ Swipe File extrahiert automatisch Videotranskripte und Texterkennung (OCR) aus D
 
 > **Warum lokale und offene Verteilung**: Da Swipe File öffentliche Beiträge von Drittplattformen ausliest und transkribiert, lassen sich die vollständigen Funktionen über reguläre App-Stores dauerhaft nicht abbilden. Deshalb ist die Software Open Source und läuft vollständig lokal ohne Cloud-Konto.
 
-[Funktion 1: Transkripte](#funktion-1-automatische-videotranskription) · [Funktion 2: Zusammenfassung & Bildanalyse](#funktion-2-zusammenfassung-gliederung-und-bildanalyse) · [Funktion 3: Chrome-Erweiterung](#funktion-3-chrome-erweiterung) · [Funktion 4: Stapelimport](#funktion-4-stapelimport-aus-verlaufslisten) · [Änderungsprotokoll](#änderungsprotokoll)
+[Funktion 1: Transkripte](#funktion-1-automatische-videotranskription) · [Funktion 2: Zusammenfassung & Bildanalyse](#funktion-2-zusammenfassung-gliederung-und-bildanalyse) · [Funktion 3: Chrome-Erweiterung](#funktion-3-chrome-erweiterung) · [Funktion 4: Stapelimport](#funktion-4-stapelimport-aus-verlaufslisten) · [Änderungsprotokoll](CHANGELOG.de.md)
 
 ## Funktion 1: Automatische Videotranskription
 
@@ -55,11 +55,4 @@ Bitte lies zuerst https://raw.githubusercontent.com/xuan0707-lll/Swipe-File/main
 
 Nutzen Sie **Einstellungen → Über → 用户反馈** oder [GitHub Issues](https://github.com/xuan0707-lll/Swipe-File/issues/new?template=feedback.yml). Lizenz: [GNU GPL v3.0](LICENSE) (`GPL-3.0-only`), Drittkomponenten: [THIRD_PARTY.md](THIRD_PARTY.md).
 
-## Änderungsprotokoll
-
-Vollständige Liste (Peking-Zeit): [CHANGELOG.md](CHANGELOG.md).
-
-- **0.4.12 (Build 21) · 2026-12-21**: Desktop-Update-Prüfung ohne 24h-Sperre; dauerhafte rote Punkte an Einstellungen, Über, Software-Update und Nach Updates suchen; klare 2-Schritt-Anleitung für iPhone; 3 Download-Wiederholungsversuche; Repository in `Swipe-File` umbenannt; einseitiges README mit getrennten Funktionen 3 & 4.
-- **0.4.11 (Build 20) · 2026-12-21 01:54**: In-App-Feedback, Agent-Anleitung, Windows-Adapter/ASCII-Pfade/Updater-Rollback, Mobil-Korrekturen und OCR-Titel-Fix.
-- **0.4.10 (Build 19) · 2026-12-20 18:33**: Videotitel erhalten, Plattform-Icons vor Autorennamen, automatische Update-Hinweise und Größenvergleich.
-- **0.4.9–0.4.6 · 2026-12-20**: Onboarding-Reihenfolge, direkte `latest.json`-Prüfung, Android-Kachel, iPhone-Kurzbefehl und Windows-Laufzeitpaket.
+## [Änderungsprotokoll](CHANGELOG.de.md)
