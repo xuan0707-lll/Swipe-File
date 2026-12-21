@@ -11,7 +11,11 @@ class _Columns {
   bool listHidden;
   // Where the pointer would put the edge, before clamping or snapping.
   double _rawSide = 0, _rawList = 0;
-  _Columns(this.side, this.list, this.listHidden);
+  double _sideBefore = _sideDefault;
+  bool _wasRail = false;
+  _Columns(this.side, this.list, this.listHidden) {
+    if (!rail) _sideBefore = side;
+  }
 
   bool get rail => side <= _railWidth;
 
@@ -34,53 +38,128 @@ class _Columns {
     library.setSetting('layout.list.hidden', listHidden ? '1' : '0');
   }
 
-  void startSide() => _rawSide = side;
+  void startSide() {
+    _rawSide = side;
+    _wasRail = rail;
+    if (!rail) _sideBefore = side;
+  }
+
+  // Expand cleanly after a short drag from the narrow icon rail instead of
+  // forcing a 68px blind drag, and add hysteresis so small wobbles never
+  // strobe between the icon rail and the full sidebar.
   void dragSide(double dx) {
     _rawSide += dx;
-    side = _rawSide < _sideMin
-        ? _railWidth
-        : _rawSide.clamp(_sideMin, _sideMax);
+    if (_wasRail) {
+      if (_rawSide >= _railWidth + 24) {
+        final target = _sideBefore.clamp(_sideMin, _sideMax);
+        _rawSide = target;
+        _wasRail = false;
+        side = target;
+      } else {
+        side = _railWidth;
+      }
+      return;
+    }
+    if (_rawSide < 96) {
+      side = _railWidth;
+    } else {
+      side = _rawSide.clamp(_sideMin, _sideMax);
+    }
   }
 
   double _listBefore = _listDefault;
+  bool _wasListHidden = false;
   void startList() {
     _rawList = listHidden ? 0 : list;
-    _listBefore = list;
+    _wasListHidden = listHidden;
+    if (!listHidden) _listBefore = list;
   }
 
-  // A collapsed list reopens at the width it had before the drag.
+  // A collapsed list reopens cleanly after a short drag instead of forcing a
+  // 140px blind pull, and tracks smoothly from its previous width.
   void dragList(double dx) {
     _rawList += dx;
+    if (_wasListHidden) {
+      if (_rawList >= 24) {
+        final target = _listBefore.clamp(_listMin, _listMax);
+        _rawList = target;
+        _wasListHidden = false;
+        listHidden = false;
+        list = target;
+      } else {
+        listHidden = true;
+      }
+      return;
+    }
     listHidden = _rawList < _listCollapse;
     list = listHidden ? _listBefore : _rawList.clamp(_listMin, _listMax);
   }
 }
 
-Widget _columnHandle(
-  Key key, {
-  required VoidCallback onStart,
-  required ValueChanged<double> onDrag,
-  required VoidCallback onEnd,
-  bool line = true,
-}) => MouseRegion(
-  cursor: SystemMouseCursors.resizeColumn,
-  child: GestureDetector(
-    key: key,
-    behavior: HitTestBehavior.opaque,
-    onHorizontalDragStart: (_) => onStart(),
-    onHorizontalDragUpdate: (d) => onDrag(d.delta.dx),
-    onHorizontalDragEnd: (_) => onEnd(),
-    child: SizedBox(
-      width: 7,
-      height: double.infinity,
-      child: line
-          ? const Center(
-              child: VerticalDivider(width: 1, thickness: 1, color: _line),
-            )
-          : null,
-    ),
-  ),
-);
+const _handleHitWidth = 14.0;
+
+class _ColumnHandle extends StatefulWidget {
+  const _ColumnHandle({
+    super.key,
+    required this.onStart,
+    required this.onDrag,
+    required this.onEnd,
+  });
+
+  final VoidCallback onStart;
+  final ValueChanged<double> onDrag;
+  final VoidCallback onEnd;
+
+  @override
+  State<_ColumnHandle> createState() => _ColumnHandleState();
+}
+
+class _ColumnHandleState extends State<_ColumnHandle> {
+  bool _hovered = false;
+  bool _dragging = false;
+
+  void _finish() {
+    if (_dragging) setState(() => _dragging = false);
+    widget.onEnd();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final active = _hovered || _dragging;
+    return MouseRegion(
+      cursor: SystemMouseCursors.resizeColumn,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onHorizontalDragStart: (_) {
+          setState(() => _dragging = true);
+          widget.onStart();
+        },
+        onHorizontalDragUpdate: (d) => widget.onDrag(d.delta.dx),
+        onHorizontalDragEnd: (_) => _finish(),
+        onHorizontalDragCancel: _finish,
+        child: SizedBox(
+          width: _handleHitWidth,
+          height: double.infinity,
+          child: Center(
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
+              width: active ? 3 : 1,
+              height: double.infinity,
+              decoration: BoxDecoration(
+                color: active
+                    ? _accent.withValues(alpha: _dragging ? 0.85 : 0.55)
+                    : _line,
+                borderRadius: BorderRadius.circular(2),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 extension _Rail on _LibraryScreenState {
   /// The sidebar narrowed to icons. Each icon names its section in a tooltip.
@@ -182,6 +261,16 @@ extension _Rail on _LibraryScreenState {
                       ),
                     ),
               ],
+            ),
+          ),
+          Tooltip(
+            message: '展开侧栏',
+            child: IconButton(
+              onPressed: () {
+                setState(() => _columns.side = _columns._sideBefore.clamp(_sideMin, _sideMax));
+                _columns.save(model.library);
+              },
+              icon: const Icon(CupertinoIcons.sidebar_left, size: 17, color: _slate),
             ),
           ),
           Tooltip(

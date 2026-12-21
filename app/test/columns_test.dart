@@ -154,4 +154,33 @@ void main() {
     expect(_width(tester, _list), closeTo(list, 1));
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('两条分隔线热区加宽至 14px，收起后轻拖即可展开，也可一键点开侧栏', (tester) async {
+    final library = await _library(tester);
+    await _launch(tester, library);
+    expect(_width(tester, _sideHandle), 14);
+    expect(_width(tester, _listHandle), 14);
+
+    // Collapse side rail, then a short 36px drag pops it straight back open.
+    await _drag(tester, _sideHandle, -120);
+    expect(_width(tester, _side), closeTo(52, 1));
+    await _drag(tester, _sideHandle, 36);
+    expect(_width(tester, _side), greaterThan(120));
+
+    // Collapse side rail again, then click the expand button directly.
+    await _drag(tester, _sideHandle, -120);
+    expect(_width(tester, _side), closeTo(52, 1));
+    await tester.tap(find.byTooltip('展开侧栏'));
+    await tester.pumpAndSettle();
+    expect(_width(tester, _side), greaterThan(120));
+
+    // Collapse list, then a short 36px drag reopens it without a 140px dead zone.
+    final list = _width(tester, _list);
+    await _drag(tester, _listHandle, -list);
+    expect(find.byKey(_list), findsNothing);
+    await _drag(tester, _listHandle, 36);
+    expect(find.byKey(_list), findsOneWidget);
+    expect(_width(tester, _list), closeTo(list, 1));
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -994,37 +994,60 @@ class _LibraryScreenState extends State<LibraryScreen>
                         : LayoutBuilder(
                             builder: (context, constraints) {
                               void save() => _columns.save(model.library);
-                              return Row(
+                              final listEdge =
+                                  _columns.side +
+                                  (_columns.listHidden ? 0 : _columns.list);
+                              final maxLeft = (constraints.maxWidth -
+                                      _handleHitWidth)
+                                  .clamp(0.0, double.infinity);
+                              return Stack(
                                 children: [
-                                  SizedBox(
-                                    key: const ValueKey('侧栏'),
-                                    width: _columns.side,
-                                    child: _columns.rail
-                                        ? rail(pending)
-                                        : side(pending),
+                                  Row(
+                                    children: [
+                                      SizedBox(
+                                        key: const ValueKey('侧栏'),
+                                        width: _columns.side,
+                                        child: _columns.rail
+                                            ? rail(pending)
+                                            : side(pending),
+                                      ),
+                                      if (!_columns.listHidden)
+                                        SizedBox(
+                                          key: const ValueKey('文案列表'),
+                                          width: _columns.list,
+                                          child: list(rows, item, false),
+                                        ),
+                                      Expanded(child: page),
+                                    ],
                                   ),
-                                  _columnHandle(
-                                    const ValueKey('侧栏分隔线'),
-                                    line: false,
-                                    onStart: _columns.startSide,
-                                    onDrag: (dx) =>
-                                        setState(() => _columns.dragSide(dx)),
-                                    onEnd: save,
-                                  ),
-                                  if (!_columns.listHidden)
-                                    SizedBox(
-                                      key: const ValueKey('文案列表'),
-                                      width: _columns.list,
-                                      child: list(rows, item, false),
+                                  Positioned(
+                                    left: (_columns.side - _handleHitWidth / 2)
+                                        .clamp(0.0, maxLeft),
+                                    top: 0,
+                                    bottom: 0,
+                                    child: _ColumnHandle(
+                                      key: const ValueKey('侧栏分隔线'),
+                                      onStart: _columns.startSide,
+                                      onDrag: (dx) => setState(
+                                        () => _columns.dragSide(dx),
+                                      ),
+                                      onEnd: save,
                                     ),
-                                  _columnHandle(
-                                    const ValueKey('列表分隔线'),
-                                    onStart: _columns.startList,
-                                    onDrag: (dx) =>
-                                        setState(() => _columns.dragList(dx)),
-                                    onEnd: save,
                                   ),
-                                  Expanded(child: page),
+                                  Positioned(
+                                    left: (listEdge - _handleHitWidth / 2)
+                                        .clamp(0.0, maxLeft),
+                                    top: 0,
+                                    bottom: 0,
+                                    child: _ColumnHandle(
+                                      key: const ValueKey('列表分隔线'),
+                                      onStart: _columns.startList,
+                                      onDrag: (dx) => setState(
+                                        () => _columns.dragList(dx),
+                                      ),
+                                      onEnd: save,
+                                    ),
+                                  ),
                                 ],
                               );
                             },
