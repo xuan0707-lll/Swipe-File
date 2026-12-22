@@ -4,6 +4,12 @@
 
 Die neueste Version steht oben. Jeder Eintrag fasst alle Änderungen einer Version zusammen und nennt nur die Nummer und das Datum des letzten Builds. Alle Zeitangaben beziehen sich auf die Pekinger Zeit (UTC+8). Für veröffentlichte Builds gilt der Zeitpunkt der Veröffentlichung auf GitHub, für Testversionen das Datum aus dem Entwicklungsprotokoll.
 
+## 0.4.15 (Build 24) · 2026-12-22
+
+- Fehler bei Bilibili-Audiostreams behoben, wenn Streams über Port `8082` oder `edge.mountaintoys.cn` ausgeliefert wurden. Offizielle CDN-Knoten werden weiterhin bevorzugt genutzt.
+- Zeitlimit für die Prüfung des iPhone-Signaturdienstes von 4 auf 12 Sekunden erhöht und Hinweise für „Verifizierungsdienst nicht erreichbar“ sowie „iPhone zum Verlängern verbinden“ getrennt.
+- Agent-Hinweis in der README und `AGENT_SETUP.md` aktualisiert, damit KI-Agenten Umgebung, Download, SHA-256-Prüfung, Installation und LAN-/Firewall-Prüfung aktiv übernehmen und lokale Sicherheitshinweise verständlich erklären.
+
 ## 0.4.14 (Build 23) · 2026-12-21
 
 - Fehler bei der Vorabprüfung behoben, der drahtlose iPhone-Versionssprünge blockierte und die automatische Verlängerung pausierte. Nach der Installation werden neue Versionsnummer und Installationspfad weiterhin streng geprüft.

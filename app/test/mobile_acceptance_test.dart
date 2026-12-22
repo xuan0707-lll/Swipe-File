@@ -436,7 +436,7 @@ void _installedReleaseTests() {
       expect(find.text('问题修复'), findsOneWidget);
       expect(
         find.textContaining('自动续签'),
-        platform == TargetPlatform.android ? findsNothing : findsWidgets,
+        platform == TargetPlatform.iOS ? findsWidgets : findsNothing,
       );
       expect(find.text('发现新版本'), findsNothing);
       expect(

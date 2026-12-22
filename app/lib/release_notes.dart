@@ -2,7 +2,7 @@ part of 'controller.dart';
 
 // Ship this version's copy with the app. Remote latest.json may already
 // describe another release by the time a device first opens this build.
-const _notesVersion = '0.4.14';
+const _notesVersion = '0.4.15';
 const _seenVersionKey = 'update.seenVersion';
 
 class _InstalledRelease extends StatelessWidget {
@@ -11,14 +11,14 @@ class _InstalledRelease extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = switch (_updatePlatform) {
-      'android' => '支持通过系统下载管理器在锁屏或后台下载更新包，并在通知栏显示进度；未更新前继续保留红点提示。',
-      'ios' => '电脑端升级到新版后，只要开启了自动续签且两台设备在同一 Wi-Fi，电脑会自动将新版无线推送到 iPhone（无需等到 7 天到期）。',
-      _ => '桌面端双栏拖动热区加宽至 14px 并增加悬停高亮，收起侧栏后新增“展开侧栏”按钮；窄栏同步保留 iPhone 自动续签状态提醒图标。',
+      'android' => '支持在锁屏或后台通过系统下载管理器下载更新，并保留红点提示与浏览器下载兜底。',
+      'ios' => '电脑端开启自动续签后，同一 Wi-Fi 下会自动将新版无线推送到 iPhone（无需等到 7 天到期）。',
+      _ => 'B 站音轨抓取兼容 8082 端口与 edge.mountaintoys.cn 备用节点，并优先选择官方节点；iPhone 验证服务探测超时放宽至 12 秒。',
     };
     final fix = switch (_updatePlatform) {
-      'android' => '修复后台下载中断后需重头开始的问题，保留浏览器下载兜底与自动重试。',
-      'ios' => '修复电脑端跨版本无线推送新版 iPhone 包时的预检版本拦截问题。',
-      _ => '修复从旧版跨版本无线升级 iPhone 时预检误拦导致自动续签暂停的问题，并去掉双栏收起后的盲拉死区。',
+      'android' => '保留下载校验与系统安装引导，更新期间不再因息屏中断。',
+      'ios' => '区分验证服务暂时超时与手机断开提示，减少误报。',
+      _ => '修复 B 站部分视频因音频节点过滤导致“平台没有返回可读的音轨或视频流”的报错，并区分验证服务超时与手机未连接提示。',
     };
     const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
     const body = TextStyle(fontSize: 15, height: 1.55);

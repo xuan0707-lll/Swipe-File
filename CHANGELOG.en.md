@@ -4,6 +4,12 @@
 
 Versions appear in reverse chronological order. Each entry combines all changes for one version and lists its final build number and date. Dates and times follow Beijing time (UTC+8) and come from GitHub Releases for public builds and development records for test builds.
 
+## 0.4.15 (build 24) · 2026-12-22
+
+- Fixed Bilibili audio extraction failing with “平台没有返回可读的音轨或视频流” when streams were served over port `8082` or `edge.mountaintoys.cn`. Official CDN mirrors are still preferred whenever available.
+- Increased the iPhone signing verification service probe timeout from 4 seconds to 12 seconds and separated “verification service unavailable” from “connect iPhone to renew” notices to reduce false disconnects on slower links.
+- Updated the README Agent directive and `AGENT_SETUP.md` so AI Agents proactively inspect the environment, download, verify SHA-256, install, check LAN/firewall settings, and clearly explain local open-source security prompts.
+
 ## 0.4.14 (build 23) · 2026-12-21
 
 - Fixed a pre-install version check that blocked cross-version wireless iPhone upgrades and paused automatic renewal. Post-install verification still strictly checks the new app version and install path.

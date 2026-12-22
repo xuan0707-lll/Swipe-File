@@ -6,7 +6,7 @@ import org.junit.Test
 
 class UpdateDownloadTest {
     private val validSha = "a".repeat(64)
-    private val validUrl = "https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.14/SwipeFile-Android-0.4.14.apk"
+    private val validUrl = "https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Android-0.4.15.apk"
 
     @Test fun acceptsOfficialReleaseApk() {
         assertTrue(UpdateDownload.isAllowedRequest(validUrl, validSha))
