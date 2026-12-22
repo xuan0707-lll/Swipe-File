@@ -83,7 +83,8 @@ class WindowsOcrTests(unittest.TestCase):
     def test_gallery_text_is_recognized_per_image(self):
         _, text = self.post()
         self.assertEqual([len(call) for call in json.loads(self.log.read_text())], [2])
-        self.assertIn('### 第 1 张\n\n窗边布光的三个办法\n第1张图 Step 2说明', text)
+        self.assertIn('### 第 1 张\n\n![第 1 张](../附件/', text)
+        self.assertIn('窗边布光的三个办法\n第1张图 Step 2说明', text)
         self.assertIn('### 第 2 张', text)
         self.assertIn('内容类型: "图文"', text)
 

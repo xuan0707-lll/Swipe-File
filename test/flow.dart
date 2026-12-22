@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'package:crypto/crypto.dart';
 import 'package:inspiration_core/inspiration_core.dart';
 import 'package:path/path.dart' as p;
 
@@ -186,6 +187,32 @@ Future<void> main(List<String> args) async {
       }
       check(refused, '拒绝无效公众号链接');
     }
+    final png = base64Decode(
+        'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a7JkAAAAASUVORK5CYII=');
+    final pngName = '${sha256.convert(png)}.png';
+    final fakeName = '${'0' * 64}.png';
+    final wx = Capture.fromShare('https://mp.weixin.qq.com/s/InlineImgTest');
+    mac.enqueue(wx);
+    await mac.processNext((_) async => {
+          'status': 'ready',
+          'title': '图文测试',
+          'markdown':
+              '---\n来源: "${wx.url}"\n平台: "公众号"\n内容类型: "文章"\n标题: "图文测试"\n---\n\n'
+                  '## 文章正文\n\n第一段\n\n![配图](../附件/$pngName)\n\n![坏图](../附件/$fakeName)\n\n第二段\n',
+          'images': {
+            pngName: base64Encode(png),
+            fakeName: 'not-valid-base64!!!',
+          },
+        });
+    final wxDoc = mac.get(wx.key)!;
+    check(
+        wxDoc.markdown.contains(pngName) &&
+            !wxDoc.markdown.contains(fakeName) &&
+            mac.imageFile('../附件/$pngName') != null &&
+            plainCopy(wxDoc.markdown).contains('第一段') &&
+            plainCopy(wxDoc.markdown).contains('第二段') &&
+            !plainCopy(wxDoc.markdown).contains('附件/'),
+        '公众号内嵌多图入库、剔除坏图且纯正文不含图片链接');
     final douyin = mac.create('抖音样例', '---\n平台: "douyin"\n作者: "某人"\n---\n\n正文。',
         folder: '抖音');
     final tools = mac.createFolder('AI 工具');

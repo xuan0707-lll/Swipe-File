@@ -166,6 +166,22 @@ class ExtractorTests(unittest.TestCase):
         self.assertEqual(info['url'], 'https://sns.xhscdn.com/clip')
         self.assertEqual(info['original_title'], '')
 
+    def test_douyin_note_image_post(self):
+        url = 'https://www.douyin.com/note/987654'
+        item = {'gid': '987654', 'item_title': '抖音图文测试', 'desc': '文案说明',
+                'media_user': {'screen_name': '某作者'},
+                'images': [{'url_list': ['https://p1.douyinpic.com/a.jpg']},
+                           {'url_list': ['https://evil.test/skip.jpg', 'http://p2.bytecdn.cn/b.jpg']}]}
+        state = {'data': {'storeState': {'detail': {'videoData': {'result': item}}}}}
+        info = self.materialize(url, '_SSR_DATA', state)
+        self.assertEqual(info['webpage_url'], url)
+        self.assertEqual(info['post_images'], [
+            'https://p1.douyinpic.com/a.jpg',
+            'https://p2.bytecdn.cn/b.jpg',
+        ])
+        self.assertEqual(info['thumbnail'], 'https://p1.douyinpic.com/a.jpg')
+        self.assertEqual(info['uploader'], '某作者')
+
 
 if __name__ == '__main__':
     unittest.main()

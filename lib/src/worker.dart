@@ -110,24 +110,67 @@ class LocalWorker {
 /// Desktop workers claim different document keys. A killed process leaves its job queued.
 extension Processing on Library {
   String _withCover(Json outcome) {
-    final text = _requiredString(outcome, 'markdown', _maxMd);
-    if (outcome['cover'] == null) return text;
-    try {
-      final bytes = base64Decode(_requiredString(outcome, 'cover', 3000000));
-      final name = _imageKey(bytes);
-      if (_imageNames(text).contains(name)) {
-        storeImage(bytes);
-        return text;
+    var text = _requiredString(outcome, 'markdown', _maxMd);
+    final referenced = _imageNames(text).toSet();
+    final saved = <String>{};
+    if (outcome['cover'] != null) {
+      try {
+        final bytes = base64Decode(_requiredString(outcome, 'cover', 3000000));
+        final name = _imageKey(bytes);
+        if (referenced.contains(name)) {
+          storeImage(bytes);
+          saved.add(name);
+        }
+      } on FormatException {
+        // Keep recognized text even if an optional cover fails validation.
+      } on FileSystemException {
+        // A missing image must not force a second transcription.
       }
-    } on FormatException {
-      // Keep recognized text even if an optional cover fails validation.
-    } on FileSystemException {
-      // A missing image must not force a second transcription.
+      if (saved.isEmpty) {
+        text = text.replaceAll(
+            RegExp('!\\[(?:${NoteFormat.coverLabels.map(RegExp.escape).join('|')})'
+                r'\]\(\.\./附件/[a-f0-9]{64}\.(?:jpg|png|webp|gif)\)'),
+            '');
+      }
     }
-    return text.replaceAll(
-        RegExp('!\\[(?:${NoteFormat.coverLabels.map(RegExp.escape).join('|')})'
-            r'\]\(\.\./附件/[a-f0-9]{64}\.(?:jpg|png|webp|gif)\)'),
-        '');
+    final extras = outcome['images'];
+    if (extras is Map) {
+      var count = 0;
+      for (final entry in extras.entries) {
+        if (count++ >= 50) break;
+        final expected = entry.key;
+        final raw = entry.value;
+        if (expected is! String ||
+            !_imageName.hasMatch(expected) ||
+            !referenced.contains(expected) ||
+            saved.contains(expected) ||
+            raw is! String ||
+            raw.length > 3000000) {
+          continue;
+        }
+        try {
+          final bytes = base64Decode(raw);
+          if (_imageKey(bytes) != expected) continue;
+          storeImage(bytes);
+          saved.add(expected);
+        } on FormatException {
+          // Drop only the failed attachment; keep the note body intact.
+        } on FileSystemException {
+          // Keep the note body even if writing one optional image fails.
+        }
+      }
+      // Strip inline tags whose image bytes failed validation or were omitted.
+      final missing = referenced.difference(saved);
+      for (final name in missing) {
+        if (imageFile('$_imagePrefix$name') != null) continue;
+        text = text.replaceAll(
+            RegExp(r'!\[[^\]\r\n]{0,512}\]\(\.\./附件/' +
+                RegExp.escape(name) +
+                r'\)\n*'),
+            '');
+      }
+    }
+    return text;
   }
 
   /// Add missing sections without touching a custom title, text or attachment.

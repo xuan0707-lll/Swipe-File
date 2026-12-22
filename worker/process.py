@@ -77,6 +77,8 @@ def process(request, fixture=None, *, transcript=None, visual=False):
     result = {'status': 'ready', 'title': title, 'markdown': markdown}
     if info.get('_cover'):
         result['cover'] = info['_cover']
+    if info.get('_images'):
+        result['images'] = info['_images']
     return result
 
 

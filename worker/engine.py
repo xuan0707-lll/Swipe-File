@@ -2,6 +2,7 @@
 
 Only process.py accepts client input. No vault paths, launch agents or cloud AI.
 """
+import base64
 from hashlib import sha256
 import html
 import json
@@ -162,46 +163,100 @@ def public_xiaohongshu_metadata(url):
     raise ValueError('小红书公开页没有可读的视频媒体。')
 
 
+def _douyin_picture(image):
+    if isinstance(image, dict):
+        choices = [image.get('url'), *(image.get('url_list') or [])]
+        for choice in choices:
+            try:
+                address = _trusted_media(choice)
+                host = (urlsplit(address).hostname or '').lower()
+                if host.endswith(('.douyinpic.com', '.bytecdn.cn')):
+                    return address
+            except ValueError:
+                pass
+    return ''
+
+
+class DouyinImageRedirects(HTTPRedirectHandler):
+    def redirect_request(self, request, response, code, message, headers, new_url):
+        address = _trusted_media(new_url)
+        host = (urlsplit(address).hostname or '').lower()
+        if not host.endswith(('.douyinpic.com', '.bytecdn.cn')):
+            raise ValueError('抖音图片地址无效。')
+        return super().redirect_request(request, response, code, message, headers, address)
+
+
 def public_douyin_metadata(url):
     headers = {'User-Agent': MOBILE_USER_AGENT}
     opener = build_opener(ShareRedirects())
     if urlsplit(url).hostname == 'v.douyin.com':
         with opener.open(Request(url, headers=headers), timeout=12) as response:
             url = response.geturl()
-    match = re.fullmatch(r'/(?:share/|m/)?video/([0-9]+)/?', urlsplit(url).path)
+    match = re.fullmatch(r'/(?:share/|m/)?(video|note)/([0-9]+)/?', urlsplit(url).path)
     if not match:
-        raise ValueError('分享链接没有指向一条抖音视频。')
-    video_id = match[1]
-    page = 'https://jingxuan.douyin.com/m/video/' + video_id
+        raise ValueError('分享链接没有指向一条抖音视频或图文。')
+    kind, item_id = match[1], match[2]
+    page = f'https://www.iesdouyin.com/share/note/{item_id}/' if kind == 'note' else 'https://jingxuan.douyin.com/m/video/' + item_id
     with opener.open(Request(page, headers=headers), timeout=15) as response:
         document = response.read(4_000_000).decode('utf-8')
+    detail = None
+    video = None
     marker = re.search(r'window\._SSR_DATA\s*=\s*', document)
-    if not marker:
-        raise ValueError('抖音公开播放页没有提供视频资料。')
+    if marker:
+        try:
+            state, _ = json.JSONDecoder().raw_decode(document[marker.end():])
+            detail = state['data']['storeState']['detail']
+            video = detail['videoData']['result']
+        except (KeyError, TypeError, AttributeError):
+            video = None
+    if video is None:
+        router = re.search(r'window\._ROUTER_DATA\s*=\s*', document)
+        if router:
+            try:
+                state, _ = json.JSONDecoder().raw_decode(document[router.end():])
+                for entry in (state.get('loaderData') or {}).values():
+                    if isinstance(entry, dict) and entry.get('videoInfoRes', {}).get('item_list'):
+                        video = entry['videoInfoRes']['item_list'][0]
+                        detail = {}
+                        break
+            except (KeyError, TypeError, AttributeError, ValueError):
+                video = None
+    if not isinstance(video, dict):
+        raise ValueError('抖音公开播放页没有提供作品资料。')
+    forbidden = detail.get('isForbiden') if isinstance(detail, dict) else False
+    if isinstance(forbidden, dict):
+        forbidden = forbidden.get('result')
+    found_id = str(video.get('gid') or video.get('aweme_id') or '')
+    if forbidden or found_id != item_id:
+        raise ValueError('抖音公开播放页没有返回这条作品。')
+    description = video.get('abstract') or video.get('desc') or ''
+    title = _original_title(video)
+    author = (video.get('media_user') or {}).get('screen_name') or (video.get('author') or {}).get('nickname')
+    raw_images = video.get('images') or []
+    if isinstance(raw_images, list) and raw_images:
+        post_images = [img for img in (_douyin_picture(item) for item in raw_images[:30]) if img]
+        if post_images:
+            cover = _trusted_media(video.get('cover_image_url')) or post_images[0]
+            return {'id': item_id, 'webpage_url': 'https://www.douyin.com/note/' + item_id,
+                    'title': title, 'original_title': title, 'description': description,
+                    'thumbnail': cover, 'uploader': author, 'post_images': post_images,
+                    'http_headers': {**headers, 'Referer': page}}
     try:
-        state, _ = json.JSONDecoder().raw_decode(document[marker.end():])
-        detail = state['data']['storeState']['detail']
-        video = detail['videoData']['result']
         model = json.loads(video['video_model'])
         streams = model['video_list']
     except (KeyError, TypeError, AttributeError) as error:
         raise ValueError('抖音公开播放页没有提供可读取的视频流。') from error
-    forbidden = detail.get('isForbiden')
-    if isinstance(forbidden, dict):
-        forbidden = forbidden.get('result')
-    if forbidden or str(video.get('gid')) != video_id or not isinstance(streams, list):
+    if not isinstance(streams, list):
         raise ValueError('抖音公开播放页没有返回这条视频。')
-    description = video.get('abstract') or video.get('desc') or ''
-    title = _original_title(video)
     for stream in streams:
         media = stream.get('main_url', '') if isinstance(stream, dict) else ''
         parts = urlsplit(media)
         if (parts.scheme == 'https' and not parts.username and not parts.password
                 and parts.port is None and (parts.hostname or '').endswith('.douyinvod.com')):
-            return {'id': video_id, 'webpage_url': 'https://www.douyin.com/video/' + video_id,
+            return {'id': item_id, 'webpage_url': 'https://www.douyin.com/video/' + item_id,
                     'title': title, 'original_title': title, 'description': description,
                     'thumbnail': _trusted_media(video.get('cover_image_url')),
-                    'uploader': (video.get('media_user') or {}).get('screen_name'),
+                    'uploader': author,
                     'duration': model.get('video_duration'), 'url': media,
                     'http_headers': {**headers, 'Referer': page}}
     raise ValueError('抖音公开视频没有提供可读取的媒体。')
@@ -764,10 +819,17 @@ def video_identity(info, url):
 
 
 def article_markdown(url, info, intent, entry):
-    paras = [p for p in info.get('article_paragraphs') or [] if isinstance(p, str) and p.strip()]
-    if not paras:
+    import wechat
+    blocks_with_images, images = wechat.download_article_images(info)
+    if not blocks_with_images:
         raise ValueError('这篇公众号文章没有可读取的正文内容。')
-    title, blocks = material.details(info, paras)
+    text_paras = [p for p in (info.get('article_text_paragraphs') or blocks_with_images)
+                  if isinstance(p, str) and p.strip() and not p.startswith('![配图](')]
+    title, blocks = material.details(info, text_paras or blocks_with_images)
+    cover_hash = sha256(base64.b64decode(info['_cover'])).hexdigest() + '.jpg' if info.get('_cover') else ''
+    embedded = {k: v for k, v in images.items() if k != cover_hash}
+    if embedded:
+        info['_images'] = embedded
     fields = {
         '来源': url, '平台': get_platform(url), '标题': title,
         '作者': info.get('uploader') or '', '内容类型': '文章', '入口': entry,
@@ -780,16 +842,19 @@ def article_markdown(url, info, intent, entry):
                       for key, value in fields.items()), '---', '']
     if intent.strip():
         blocks['remark'] = [intent.strip(), '']
-    blocks['article'] = ['\n\n'.join(paras), '']
+    blocks['article'] = ['\n\n'.join(blocks_with_images), '']
     return title, '\n'.join(lines + note_format.compose(blocks)) + '\n'
 
 
 def image_post_markdown(url, info, intent, followed, *, visual_only=False):
     if sys.platform not in ('darwin', 'win32'):
         raise ValueError('图文文字识别需要 Mac 的 Vision 或 Windows 的系统文字识别。')
-    opener = build_opener(XiaohongshuImageRedirects())
+    platform = get_platform(url)
+    redirects = DouyinImageRedirects() if platform == '抖音' else XiaohongshuImageRedirects()
+    opener = build_opener(redirects)
     with tempfile.TemporaryDirectory() as temporary:
         images = []
+        raw_images = []
         for index, image_url in enumerate(info['post_images'], 1):
             request = Request(image_url, headers=info['http_headers'])
             with opener.open(request, timeout=18) as response:
@@ -799,6 +864,7 @@ def image_post_markdown(url, info, intent, followed, *, visual_only=False):
             path = Path(temporary) / str(index)
             path.write_bytes(data)
             images.append(str(path))
+            raw_images.append(data)
         if visual_only:
             lines = material.image_view(images)
             if not lines:
@@ -819,7 +885,21 @@ def image_post_markdown(url, info, intent, followed, *, visual_only=False):
         if info.get('description'):
             paras.insert(0, info['description'])
         title, blocks = material.details(info, paras, images[0])
-    fields = {'来源': url, '原分享链接': info['shared_url'], '平台': get_platform(url),
+        cover_hash = sha256(base64.b64decode(info['_cover'])).hexdigest() + '.jpg' if info.get('_cover') else ''
+        embedded = {}
+        saved_names = []
+        for data in raw_images:
+            try:
+                jpg = material.jpeg(data, max_side=1240)
+                name = sha256(jpg).hexdigest() + '.jpg'
+                if name != cover_hash:
+                    embedded.setdefault(name, base64.b64encode(jpg).decode('ascii'))
+                saved_names.append(name)
+            except material.OPTIONAL_ERRORS:
+                saved_names.append('')
+        if embedded:
+            info['_images'] = embedded
+    fields = {'来源': url, '原分享链接': info['shared_url'], '平台': platform,
               '标题': title, '作者': info.get('uploader') or '', '视频编号': video_identity(info, url),
               '标题来源': info['_title_source'],
               '内容类型': '图文', '入口': '特别关注' if followed else '手动分享'}
@@ -829,5 +909,9 @@ def image_post_markdown(url, info, intent, followed, *, visual_only=False):
         blocks['remark'] = [intent.strip(), '']
     blocks['ocr'] = []
     for index, page in enumerate(pages, 1):
-        blocks['ocr'] += [f'### 第 {index} 张', '', '\n'.join(page) or '未识别到文字。', '']
+        blocks['ocr'] += [f'### 第 {index} 张', '']
+        name = saved_names[index - 1]
+        if name:
+            blocks['ocr'] += [f'![第 {index} 张](../附件/{name})', '']
+        blocks['ocr'] += ['\n'.join(page) or '未识别到文字。', '']
     return title, '\n'.join(lines + note_format.compose(blocks)) + '\n'

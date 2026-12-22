@@ -1,4 +1,5 @@
 """Public WeChat Official Account (公众号) article reader using only stdlib."""
+import base64
 from hashlib import sha256
 import html
 from html.parser import HTMLParser
@@ -6,9 +7,11 @@ import re
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 from urllib.request import Request, build_opener
 
-from sources import ShareRedirects, checked_share_url
+from sources import ShareRedirects, checked_media_url, checked_share_url, get_bytes
 
 MAX_HTML_BYTES = 5_000_000
+MAX_ARTICLE_IMAGES = 40
+MAX_IMAGE_BYTES = 12_000_000
 
 _VERIFY_MARKERS = (
     'secitptpage/verify',
@@ -27,7 +30,9 @@ _DELETED_MARKERS = (
 )
 _SKIP_TAGS = {'script', 'style', 'svg', 'noscript', 'iframe', 'template', 'mp-common-profile'}
 _BLOCK_TAGS = {'p', 'div', 'section', 'article', 'blockquote', 'pre', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'li', 'tr'}
+_BOLD_TAGS = {'strong', 'b'}
 _ZERO_WIDTH = re.compile(r'[\u200b\u200c\u200d\ufeff]')
+_IMG_PLACEHOLDER = re.compile(r'^\x00WXIMG:(\d+)\x00$')
 
 
 def _clean(value):
@@ -40,7 +45,6 @@ def _clean(value):
 def _js_unescape(value):
     if not value:
         return ''
-    # Decode common JS hex/unicode escapes used in inline msg_title / nickname / msg_cdn_url.
     def replace(match):
         token = match.group(0)
         if token.startswith(r'\x') and len(token) == 4:
@@ -107,11 +111,47 @@ def _extract_js_content(document):
     return document[pos:]
 
 
+def _wechat_image_url(attrs):
+    data = {k.lower(): (v or '').strip() for k, v in attrs}
+    # Ignore tiny tracking/spacer icons.
+    for dim in ('width', 'height'):
+        raw = re.sub(r'px$', '', data.get(dim, ''), flags=re.I).strip()
+        if raw.isdigit() and int(raw) <= 2:
+            return ''
+    raw_url = data.get('data-src') or data.get('src') or ''
+    if not raw_url or raw_url.startswith('data:'):
+        return ''
+    try:
+        safe = checked_media_url(raw_url)
+    except ValueError:
+        return ''
+    host = (urlsplit(safe).hostname or '').lower()
+    if host in ('mmbiz.qpic.cn', 'mmbiz.qlogo.cn') or host.endswith(('.mmbiz.qpic.cn', '.mmbiz.qlogo.cn')):
+        return safe
+    return ''
+
+
+def _wrap_bold(text):
+    stripped = text.strip()
+    if not stripped:
+        return ''
+    lead = text[:len(text) - len(text.lstrip())]
+    trail = text[len(text.rstrip()):]
+    # Keep bold markers inside single lines so Markdown renders cleanly.
+    if '\n' in stripped:
+        lines = [f'**{line.strip()}**' if line.strip() else '' for line in stripped.split('\n')]
+        return lead + '\n'.join(lines) + trail
+    return f'{lead}**{stripped}**{trail}'
+
+
 class _ArticleParser(HTMLParser):
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.blocks = []
+        self.image_urls = []
         self._buf = []
+        self._bold_buf = []
+        self._bold_depth = 0
         self._skip_depth = 0
         self._heading = None
         self._blockquote_depth = 0
@@ -128,7 +168,18 @@ class _ArticleParser(HTMLParser):
                     return True
         return False
 
+    def _flush_bold(self):
+        if self._bold_buf:
+            chunk = _ZERO_WIDTH.sub('', ''.join(self._bold_buf))
+            self._bold_buf.clear()
+            if chunk:
+                formatted = chunk if self._heading or self._in_pre else _wrap_bold(chunk)
+                if formatted:
+                    self._buf.append(formatted)
+
     def _flush(self):
+        if self._bold_depth > 0:
+            self._flush_bold()
         if not self._buf:
             return
         raw = ''.join(self._buf)
@@ -143,6 +194,8 @@ class _ArticleParser(HTMLParser):
         text = '\n'.join(line for line in lines if line).strip()
         if not text:
             return
+        # Merge adjacent **a****b** caused by consecutive bold spans.
+        text = text.replace('****', '')
         if self._heading:
             self.blocks.append(f'### {text}')
         elif self._in_li:
@@ -153,6 +206,12 @@ class _ArticleParser(HTMLParser):
         else:
             self.blocks.append(text)
 
+    def _append_text(self, text):
+        if self._bold_depth > 0:
+            self._bold_buf.append(text)
+        else:
+            self._buf.append(text)
+
     def handle_starttag(self, tag, attrs):
         tag = tag.lower()
         hidden = self._hidden(attrs)
@@ -161,8 +220,20 @@ class _ArticleParser(HTMLParser):
             if tag not in {'br', 'hr', 'img', 'meta', 'input', 'link'}:
                 self._skip_depth += 1
             return
+        if tag == 'img':
+            if len(self.image_urls) < MAX_ARTICLE_IMAGES:
+                img_url = _wechat_image_url(attrs)
+                if img_url:
+                    self._flush()
+                    idx = len(self.image_urls)
+                    self.image_urls.append(img_url)
+                    self.blocks.append(f'\x00WXIMG:{idx}\x00')
+            return
         if tag == 'br':
-            self._buf.append('\n')
+            self._append_text('\n')
+            return
+        if tag in _BOLD_TAGS:
+            self._bold_depth += 1
             return
         if tag in {'ul', 'ol'}:
             self._flush()
@@ -189,6 +260,12 @@ class _ArticleParser(HTMLParser):
             return
         if self._style_stack:
             self._style_stack.pop()
+        if tag in _BOLD_TAGS:
+            if self._bold_depth > 0:
+                self._bold_depth -= 1
+                if self._bold_depth == 0:
+                    self._flush_bold()
+            return
         if tag in {'ul', 'ol'}:
             self._flush()
             self._list_depth = max(0, self._list_depth - 1)
@@ -206,16 +283,15 @@ class _ArticleParser(HTMLParser):
 
     def handle_data(self, data):
         if self._skip_depth == 0:
-            self._buf.append(data)
+            self._append_text(data)
 
     def finish(self):
         self._flush()
-        # Deduplicate immediate identical empty/divider noise while keeping genuine repeats.
         cleaned = []
         for block in self.blocks:
-            if block and (not cleaned or block != cleaned[-1] or len(block) > 4):
+            if block and (not cleaned or block != cleaned[-1] or len(block) > 4 or _IMG_PLACEHOLDER.match(block)):
                 cleaned.append(block)
-        return cleaned
+        return cleaned, self.image_urls
 
 
 def canonical_article_url(url):
@@ -265,9 +341,11 @@ def parse_wechat_html(url, document, user_agent=''):
     if content_html:
         parser.feed(content_html)
         parser.close()
-    blocks = parser.finish()
-    if not blocks and description:
+    blocks, image_urls = parser.finish()
+    text_blocks = [b for b in blocks if not _IMG_PLACEHOLDER.match(b)]
+    if not text_blocks and not image_urls and description:
         blocks = [description]
+        text_blocks = [description]
     if not blocks:
         if any(marker.lower() in lower for marker in _VERIFY_MARKERS):
             raise ValueError('公众号文章触发了微信验证，请稍后再试或手动复制正文。')
@@ -279,12 +357,44 @@ def parse_wechat_html(url, document, user_agent=''):
         'webpage_url': canonical,
         'title': title,
         'original_title': title,
-        'description': description if description and description != blocks[0] else '',
+        'description': description if description and (not text_blocks or description != text_blocks[0]) else '',
         'thumbnail': thumbnail,
         'uploader': author,
         'article_paragraphs': blocks,
+        'article_text_paragraphs': text_blocks,
+        'article_image_urls': image_urls,
         'http_headers': {'User-Agent': user_agent, 'Referer': 'https://mp.weixin.qq.com/'},
     }
+
+
+def download_article_images(info):
+    """Download inline WeChat images into resized JPEGs and resolve placeholders."""
+    image_urls = info.get('article_image_urls') or []
+    if not image_urls:
+        return [b for b in info.get('article_paragraphs') or [] if not _IMG_PLACEHOLDER.match(b)], {}
+    import material
+    headers = info.get('http_headers') or {}
+    resolved = {}
+    images = {}
+    for idx, img_url in enumerate(image_urls[:MAX_ARTICLE_IMAGES]):
+        try:
+            raw = get_bytes(img_url, headers, limit=MAX_IMAGE_BYTES)
+            jpg = material.jpeg(raw, max_side=1240)
+            name = sha256(jpg).hexdigest() + '.jpg'
+            images.setdefault(name, base64.b64encode(jpg).decode('ascii'))
+            resolved[str(idx)] = name
+        except material.OPTIONAL_ERRORS:
+            continue
+    blocks = []
+    for block in info.get('article_paragraphs') or []:
+        match = _IMG_PLACEHOLDER.match(block)
+        if match:
+            name = resolved.get(match.group(1))
+            if name:
+                blocks.append(f'![配图](../附件/{name})')
+        else:
+            blocks.append(block)
+    return blocks, images
 
 
 def public_wechat_article(url, user_agent):
@@ -303,5 +413,4 @@ def public_wechat_article(url, user_agent):
     if len(raw) > MAX_HTML_BYTES:
         raise ValueError('公众号文章体积超出限制。')
     document = raw.decode('utf-8', errors='replace')
-    info = parse_wechat_html(final_url, document, user_agent=user_agent)
-    return info
+    return parse_wechat_html(final_url, document, user_agent=user_agent)
