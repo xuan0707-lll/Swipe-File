@@ -158,11 +158,34 @@ Future<void> main(List<String> args) async {
 
     // 0.4 sidebar: sources are views by platform, my folders carry a color.
     check(
-        Library.sources.join(',') == '抖音,小红书,哔哩哔哩' &&
+        Library.sources.join(',') == '抖音,小红书,哔哩哔哩,公众号' &&
             mac.myFolders.contains('使用指南') &&
             !mac.myFolders.any(Library.sources.contains) &&
             mac.folderPaths.toSet().containsAll(Library.sources),
         '旧库升级后平台文件夹归入来源，不在我的文件夹重复，也不丢失');
+    check(
+        Capture.fromShare('分享 http://mp.weixin.qq.com/s/Abc_123。').url ==
+                'https://mp.weixin.qq.com/s/Abc_123' &&
+            Capture.fromShare(
+                    'https://mp.weixin.qq.com/s?__biz=MzA=&mid=1&idx=1&sn=abc')
+                .url
+                .contains('__biz=MzA=') &&
+            sourcePlatform('mp.weixin.qq.com') == '公众号' &&
+            sourcePlatform('微信公众号') == '公众号',
+        '公众号链接规范化与来源识别');
+    for (final bad in [
+      'https://mp.weixin.qq.com/s',
+      'https://mp.weixin.qq.com/mp/profile_ext?action=home',
+      'https://mp.weixin.qq.com.evil.test/s/Abc123',
+    ]) {
+      bool refused = false;
+      try {
+        Capture.fromShare(bad);
+      } on FormatException {
+        refused = true;
+      }
+      check(refused, '拒绝无效公众号链接');
+    }
     final douyin = mac.create('抖音样例', '---\n平台: "douyin"\n作者: "某人"\n---\n\n正文。',
         folder: '抖音');
     final tools = mac.createFolder('AI 工具');

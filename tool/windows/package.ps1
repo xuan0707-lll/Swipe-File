@@ -74,7 +74,7 @@ try {
     New-Item -ItemType Directory -Force -Path $worker | Out-Null
     foreach ($file in 'engine.py', 'material.py', 'note_format.py', 'note_format.json', 'models.py',
                       'windows_audio.py', 'windows_llama.py', 'windows_ocr.py', 'windows_ocr.ps1',
-                      'windows_models.json', 'sources.py', 'process.py', 'summarize.py', 'transcribe_mlx.py',
+                      'windows_models.json', 'sources.py', 'wechat.py', 'process.py', 'summarize.py', 'transcribe_mlx.py',
                       'describe_frames.py', 'LICENSE', 'media-requirements.txt') {
         Copy-Item -Force (Join-Path $repo "worker\$file") $worker
     }

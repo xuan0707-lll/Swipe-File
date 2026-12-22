@@ -3,7 +3,7 @@ part of '../inspiration_core.dart';
 // Logical paths use '/' on every platform. Only validated components are
 // passed to path.join. In particular, never trust host OS basename semantics
 // to reject a Windows path on iOS or vice versa.
-const _platforms = ['小红书', '哔哩哔哩', '抖音'];
+const _platforms = ['小红书', '哔哩哔哩', '抖音', '公众号'];
 final _reserved = {
   '全部文案',
   '最近收藏',
@@ -51,6 +51,7 @@ String _platform(String raw) => switch (raw.toLowerCase().replaceAll(' ', '')) {
       'b站' || 'bilibili' => '哔哩哔哩',
       'douyin' => '抖音',
       'xiaohongshu' => '小红书',
+      '微信公众号' || '公众号' || 'wechat' || 'weixin' => '公众号',
       _ => raw
     };
 
@@ -65,6 +66,7 @@ String sourcePlatform(String raw) {
   if (on('douyin.com') || on('iesdouyin.com')) return '抖音';
   if (on('xiaohongshu.com') || on('xhslink.com')) return '小红书';
   if (on('bilibili.com') || on('b23.tv')) return '哔哩哔哩';
+  if (on('mp.weixin.qq.com')) return '公众号';
   return '';
 }
 

@@ -162,8 +162,8 @@ class Library {
   final _processingKeys = <String>{};
   final _verifiedImages = <String, FileStat>{};
   final _imageUploads = <String, _ImageBuffer>{};
-  static const folders = ['使用指南', '小红书', '哔哩哔哩', '抖音'];
-  static const sources = ['抖音', '小红书', '哔哩哔哩'];
+  static const folders = ['使用指南', '小红书', '哔哩哔哩', '抖音', '公众号'];
+  static const sources = ['抖音', '小红书', '哔哩哔哩', '公众号'];
   // 'gray' is the default and is stored as no color.
   static const folderColorNames = [
     'gray',

@@ -250,7 +250,8 @@ def cover(info, image=None):
         return {}
     key = sha256(data).hexdigest() + '.jpg'
     info['_cover'] = base64.b64encode(data).decode('ascii')
-    label = note_format.COVER['gallery' if info.get('post_images') else 'video']
+    label = note_format.COVER['article' if info.get('article_paragraphs') else
+                              'gallery' if info.get('post_images') else 'video']
     # Since 0.4 a new note has no cover title section (no OCR of the cover).
     return {'cover': [f'![{label}](../附件/{key})', '']}
 

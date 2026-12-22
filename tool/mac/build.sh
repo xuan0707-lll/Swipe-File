@@ -112,7 +112,7 @@ if [[ -n "$ipa" ]]; then cp "$ipa" "$resources/Inspiration-iPhone.ipa"; fi
 
 worker="$resources/worker"
 mkdir -p "$worker"
-for file in engine.py material.py note_format.py note_format.json models.py windows_audio.py sources.py process.py summarize.py transcribe_mlx.py describe_frames.py read_frames.swift LICENSE media-requirements.txt; do
+for file in engine.py material.py note_format.py note_format.json models.py windows_audio.py sources.py wechat.py process.py summarize.py transcribe_mlx.py describe_frames.py read_frames.swift LICENSE media-requirements.txt; do
     cp "$src/worker/$file" "$worker/"
 done
 cp -R "$src/worker/fixtures" "$worker/"

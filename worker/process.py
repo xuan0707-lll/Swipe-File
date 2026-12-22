@@ -48,12 +48,17 @@ def process(request, fixture=None, *, transcript=None, visual=False):
     if visual:
         if not os.environ.get('INSPIRATION_VISION_MODEL'):
             raise ValueError('请在电脑的「本地模型」中准备画面模型。')
+        if info.get('article_paragraphs'):
+            raise ValueError('公众号文章不含视频画面。')
         if info.get('post_images'):
             _, body = engine.image_post_markdown(url, info, note, False, visual_only=True)
         else:
             body = '\n'.join(engine.visual_reference_lines(url, info, note))
         return {'status': 'ready', 'markdown': body}
-    if info.get('post_images'):
+    if info.get('article_paragraphs'):
+        material.report('article')
+        title, markdown = engine.article_markdown(url, info, note, '手动分享')
+    elif info.get('post_images'):
         material.report('images')
         title, markdown = engine.image_post_markdown(url, info, note, False)
     else:

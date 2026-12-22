@@ -55,15 +55,29 @@ class Capture {
         u.userInfo.isNotEmpty ||
         u.host.startsWith('.') ||
         u.host.contains('..')) return false;
-    return const [
+    final allowed = const [
       'douyin.com',
       'iesdouyin.com',
       'xiaohongshu.com',
       'xhslink.cn',
       'xhslink.com',
       'bilibili.com',
-      'b23.tv'
+      'b23.tv',
+      'mp.weixin.qq.com',
     ].any((d) => u.host == d || u.host.endsWith('.$d'));
+    if (!allowed) return false;
+    if (u.host == 'mp.weixin.qq.com' || u.host.endsWith('.mp.weixin.qq.com')) {
+      final path = u.path.replaceFirst(RegExp(r'/$'), '');
+      if (RegExp(r'^/s/[A-Za-z0-9_-]+$').hasMatch(path)) return true;
+      if (path == '/s') {
+        final q = u.queryParameters;
+        return (q['__biz'] ?? '').isNotEmpty &&
+            (q['mid'] ?? '').isNotEmpty &&
+            (q['sn'] ?? '').isNotEmpty;
+      }
+      return false;
+    }
+    return true;
   }
 
   factory Capture.fromShare(String text, {String note = ''}) {
@@ -75,7 +89,8 @@ class Capture {
       final url = m[0]!
           .replaceFirst(RegExp(r'[.,;:!?\)\]\}]+$'), '')
           .replaceFirstMapped(
-              RegExp(r'^http://(xhslink\.(?:com|cn))/', caseSensitive: false),
+              RegExp(r'^http://(xhslink\.(?:com|cn)|mp\.weixin\.qq\.com)/',
+                  caseSensitive: false),
               (m) => 'https://${m[1]}/');
       if (_validUrl(url))
         return Capture.fromJson({
@@ -86,7 +101,7 @@ class Capture {
           'version': 1
         });
     }
-    throw const FormatException('请复制抖音、小红书或 B 站的作品链接。');
+    throw const FormatException('请复制抖音、小红书、B 站或公众号的作品链接。');
   }
   Json toJson() => {
         'id': id,

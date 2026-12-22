@@ -10,17 +10,20 @@ HOSTS = {
            'www.iesdouyin.com', 'iesdouyin.com', 'm.douyin.com'},
     'B 站': {'b23.tv', 'www.bilibili.com', 'bilibili.com', 'm.bilibili.com'},
     '小红书': {'xiaohongshu.com', 'www.xiaohongshu.com', 'xhslink.com', 'xhslink.cn'},
+    '公众号': {'mp.weixin.qq.com'},
 }
 SHORT = {'v.douyin.com', 'b23.tv', 'xhslink.com', 'xhslink.cn'}
 PATHS = {
     '抖音': r'/(?:share/|m/)?(?:video|note)/[0-9]+/?',
     'B 站': r'/video/(?:BV[a-zA-Z0-9]+|av[0-9]+)/?',
     '小红书': r'/(?:explore|discovery/item)/[0-9a-fA-F]+/?',
+    '公众号': r'/s(?:/[A-Za-z0-9_-]+)?/?',
 }
 MEDIA_SUFFIXES = ('bilivideo.com', 'bilivideo.cn', 'hdslb.com', 'bilivideo.net',
                   'bilibili.com', 'douyinvod.com', 'douyin.com', 'bytecdn.cn',
                   'xhscdn.com', 'xiaohongshu.com', 'douyinpic.com',
-                  'edge.mountaintoys.cn')
+                  'edge.mountaintoys.cn', 'mmbiz.qpic.cn', 'mmbiz.qlogo.cn',
+                  'mp.weixin.qq.com')
 BILIBILI_MEDIA_SUFFIXES = ('bilivideo.com', 'bilivideo.cn', 'bilivideo.net',
                            'edge.mountaintoys.cn')
 BILIBILI_MEDIA_PORTS = {443, 8082}
@@ -47,10 +50,10 @@ def checked_share_url(url):
     # Older RedNote share text still uses an HTTP short link. Upgrade it
     # before making any request, just as the phone does on import.
     if isinstance(url, str):
-        url = re.sub(r'^http://(?=xhslink\.(?:com|cn)/)', 'https://', url, flags=re.I)
+        url = re.sub(r'^http://(?=xhslink\.(?:com|cn)/|mp\.weixin\.qq\.com/)', 'https://', url, flags=re.I)
     platform = get_platform(url)
     if not platform:
-        raise ValueError('请提供抖音、B 站或小红书的 HTTPS 分享链接。')
+        raise ValueError('请提供抖音、B 站、小红书或公众号的 HTTPS 分享链接。')
     parts = _parts(url)
     if platform == '抖音':
         for key, value in parse_qsl(parts.query, max_num_fields=256):
@@ -58,7 +61,11 @@ def checked_share_url(url):
                 return 'https://www.douyin.com/video/' + value
     pattern = r'/(?:[a-zA-Z0-9_-]+/)?[a-zA-Z0-9_-]+/?' if parts.hostname in SHORT else PATHS[platform]
     if not re.fullmatch(pattern, parts.path):
-        raise ValueError('请提供单条视频或图文的分享链接。')
+        raise ValueError('请提供单条视频、图文或公众号文章的分享链接。')
+    if platform == '公众号' and parts.path.rstrip('/') == '/s':
+        params = dict(parse_qsl(parts.query, max_num_fields=256))
+        if not all(params.get(key) for key in ('__biz', 'mid', 'sn')):
+            raise ValueError('请提供完整的公众号文章链接。')
     return parts._replace(fragment='').geturl()
 
 
@@ -110,8 +117,11 @@ class ShareRedirects(HTTPRedirectHandler):
         platform = get_platform(request.full_url)
         # Some Bilibili and RedNote short URLs point to HTTP landing pages.
         # Only accept the HTTPS equivalent, and still validate host and path.
-        if platform in ('B 站', '小红书'):
+        if platform in ('B 站', '小红书', '公众号'):
             new_url = re.sub(r'^http://', 'https://', new_url, flags=re.I)
+        if platform == '公众号' and any(
+                token in new_url.lower() for token in ('wappoc_appmsgcaptcha', 'secitptpage/verify')):
+            raise ValueError('公众号文章触发了微信验证，请稍后再试或手动复制正文。')
         if not platform or get_platform(new_url) != platform:
             raise ValueError('分享链接跳转到其他网站。')
         return super().redirect_request(request, response, code, message, headers,

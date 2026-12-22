@@ -11,7 +11,7 @@ public enum CaptureError: Error, LocalizedError, Sendable {
         case .activationTimeout: "灵感库未能及时打开，请解锁手机后再点一次收藏。"
         case .emptyClipboard: "剪贴板中没有分享文字，请先复制作品链接并允许粘贴。"
         case .inputTooLong: "分享内容太长，请只复制链接。"
-        case .noSupportedLink: "请复制抖音、B 站或小红书的 HTTPS 分享链接。"
+        case .noSupportedLink: "请复制抖音、B 站、小红书或公众号的 HTTPS 分享链接。"
         case .noteTooLong: "批注太长，请缩短后重试。"
         case .cannotSave: "未能保存到本机，请检查存储空间后重试。"
         }
@@ -92,7 +92,7 @@ public struct Capture: Encodable, Equatable, Sendable {
 private enum ShareLink {
     private static let domains = [
         "douyin.com", "iesdouyin.com", "bilibili.com", "b23.tv",
-        "xiaohongshu.com", "xhslink.com", "xhslink.cn"
+        "xiaohongshu.com", "xhslink.com", "xhslink.cn", "mp.weixin.qq.com"
     ]
 
     /// Share buttons often copy surrounding Chinese prose and attribution with the URL.
@@ -116,8 +116,8 @@ private enum ShareLink {
         let rest = raw[separator.upperBound...]
         guard let pathStart = rest.firstIndex(of: "/") else { return nil }
         let host = rest[..<pathStart].lowercased()
-        // Some Xiaohongshu shares still carry HTTP. Never request or store them in cleartext.
-        guard scheme == "https" || (scheme == "http" && ["xhslink.com", "xhslink.cn"].contains(host)),
+        // Some Xiaohongshu and WeChat shares still carry HTTP. Never request or store them in cleartext.
+        guard scheme == "https" || (scheme == "http" && ["xhslink.com", "xhslink.cn", "mp.weixin.qq.com"].contains(host)),
               domains.contains(where: { host == $0 || host.hasSuffix("." + $0) }),
               host.utf8.count <= 253, host.utf8.allSatisfy({ (97...122).contains($0)
                 || (48...57).contains($0) || $0 == 45 || $0 == 46 }),
@@ -129,6 +129,17 @@ private enum ShareLink {
               components.host == host, components.path.contains(where: { $0 != "/" }),
               let absolute = components.url?.absoluteString, absolute.utf8.count <= 4096
         else { return nil }
+        if host == "mp.weixin.qq.com" || host.hasSuffix(".mp.weixin.qq.com") {
+            let path = components.path.hasSuffix("/") ? String(components.path.dropLast()) : components.path
+            let short = path.range(of: #"^/s/[A-Za-z0-9_-]+$"#, options: .regularExpression) != nil
+            if !short {
+                guard path == "/s" else { return nil }
+                let names = Set((components.queryItems ?? []).compactMap {
+                    ($0.value?.isEmpty == false) ? $0.name : nil
+                })
+                guard names.isSuperset(of: ["__biz", "mid", "sn"]) else { return nil }
+            }
+        }
         return absolute
     }
 }

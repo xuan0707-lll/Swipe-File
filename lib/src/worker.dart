@@ -79,6 +79,7 @@ class LocalWorker {
       final label = const {
         'step:metadata': '正在读取作品信息',
         'step:images': '正在识别图文',
+        'step:article': '正在读取文章正文',
         'step:subtitles': '正在查找字幕',
         'step:speech': '正在提取音频并转写',
         'step:digest': '正在整理概要和大纲',

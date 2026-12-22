@@ -530,6 +530,9 @@ class _ArticleEditorState extends State<_ArticleEditor>
     final gallery =
         item.markdown.contains('## ${NoteFormat.name('ocr')}') ||
         item.markdown.contains('内容类型: "图文"');
+    final article =
+        item.markdown.contains('## ${NoteFormat.name('article')}') ||
+        item.markdown.contains('内容类型: "文章"');
     final body = _field(
       label: '文案正文',
       controller: _body,
@@ -628,7 +631,7 @@ class _ArticleEditorState extends State<_ArticleEditor>
                 children: [
                   Text(
                     '${platform.isEmpty ? '打开' : '在$platform打开'}'
-                    '${gallery ? '原图文' : '原视频'}',
+                    '${article ? '原文' : gallery ? '原图文' : '原视频'}',
                     style: link,
                   ),
                   const SizedBox(width: 3),

@@ -221,8 +221,15 @@ def _prepare_bilibili(info, url):
     return info
 
 
+def public_wechat_metadata(url):
+    import wechat
+    return wechat.public_wechat_article(url, MOBILE_USER_AGENT)
+
+
 def extract_metadata(url):
     platform = get_platform(url)
+    if platform == '公众号':
+        return public_wechat_metadata(url)
     if platform == 'B 站':
         url = bilibili_player_url(url)
     public_reader = {'抖音': public_douyin_metadata, '小红书': public_xiaohongshu_metadata}.get(platform)
@@ -754,6 +761,27 @@ def markdown(url, info, cues, source, intent, entry, visual_capture=False, media
 def video_identity(info, url):
     identity = re.sub(r'[^\w-]', '', str(info.get('id') or ''))[:50]
     return identity or sha256(url.encode()).hexdigest()[:12]
+
+
+def article_markdown(url, info, intent, entry):
+    paras = [p for p in info.get('article_paragraphs') or [] if isinstance(p, str) and p.strip()]
+    if not paras:
+        raise ValueError('这篇公众号文章没有可读取的正文内容。')
+    title, blocks = material.details(info, paras)
+    fields = {
+        '来源': url, '平台': get_platform(url), '标题': title,
+        '作者': info.get('uploader') or '', '内容类型': '文章', '入口': entry,
+        '视频编号': video_identity(info, url), '原视频标题': info['_published_title'],
+        '标题来源': info['_title_source'],
+    }
+    if info.get('shared_url') and info['shared_url'] != url:
+        fields['原分享链接'] = info['shared_url']
+    lines = ['---', *(f'{key}: {json.dumps(value, ensure_ascii=False)}'
+                      for key, value in fields.items()), '---', '']
+    if intent.strip():
+        blocks['remark'] = [intent.strip(), '']
+    blocks['article'] = ['\n\n'.join(paras), '']
+    return title, '\n'.join(lines + note_format.compose(blocks)) + '\n'
 
 
 def image_post_markdown(url, info, intent, followed, *, visual_only=False):

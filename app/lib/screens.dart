@@ -2083,7 +2083,7 @@ class _ComposerState extends State<_Composer> {
               onChanged: (v) => text = v,
               decoration: const InputDecoration(
                 labelText: '分享链接',
-                hintText: '粘贴抖音、小红书或哔哩哔哩的分享内容',
+                hintText: '粘贴抖音、小红书、哔哩哔哩或公众号的分享内容',
               ),
             ),
             const SizedBox(height: 12),

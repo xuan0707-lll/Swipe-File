@@ -5,6 +5,7 @@
     {"id": "transcript", "name": "视频文案转写", "legacy": ["视频口播全文", "口播正文"]},
     {"id": "recording", "name": "浏览器录制口播"},
     {"id": "ocr", "name": "图片文字（OCR）"},
+    {"id": "article", "name": "文章正文"},
     {"id": "summary", "name": "概要"},
     {"id": "outline", "name": "大纲"},
     {"id": "publish_title", "name": "发布标题"},
@@ -12,12 +13,12 @@
     {"id": "cover_title", "name": "封面标题"},
     {"id": "visual", "name": "画面参考"}
   ],
-  "order": ["cover", "remark", "publish_title", "cover_title", "caption", "transcript", "recording", "ocr", "summary", "outline", "visual"],
-  "transcripts": ["transcript", "recording", "ocr"],
+  "order": ["cover", "remark", "publish_title", "cover_title", "caption", "transcript", "recording", "ocr", "article", "summary", "outline", "visual"],
+  "transcripts": ["transcript", "recording", "ocr", "article"],
   "digest": ["summary", "outline"],
   "retired_digest": ["段落速览（原文摘录）", "简短框架"],
   "fillable": ["summary", "outline", "publish_title", "caption", "cover_title", "visual"],
-  "cover": {"video": "视频封面", "gallery": "图文封面"},
+  "cover": {"video": "视频封面", "gallery": "图文封面", "article": "文章封面"},
   "folders": {
     "visual": {"name": "画面识别", "legacy": ["画面灵感"]}
   }

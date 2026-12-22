@@ -110,6 +110,42 @@ class _PlatformMark extends CustomPainter {
             ..cubicTo(114, 145, 128, 146, 131, 130),
           pen..strokeWidth = 12,
         );
+      case '公众号':
+        // Two overlapping chat bubbles matching the optical weight of sibling marks.
+        final stroke = pen..strokeWidth = 17;
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(22, 34, 146, 134),
+            const Radius.circular(48),
+          ),
+          stroke,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(52, 128)
+            ..lineTo(38, 152)
+            ..lineTo(74, 134),
+          stroke,
+        );
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            const Rect.fromLTRB(86, 86, 194, 174),
+            const Radius.circular(42),
+          ),
+          Paint()
+            ..color = color
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 16,
+        );
+        canvas.drawPath(
+          Path()
+            ..moveTo(166, 170)
+            ..lineTo(182, 190)
+            ..lineTo(148, 174),
+          pen..strokeWidth = 16,
+        );
+        canvas.drawCircle(const Offset(66, 80), 8, Paint()..color = color);
+        canvas.drawCircle(const Offset(102, 80), 8, Paint()..color = color);
     }
     canvas.restore();
   }
