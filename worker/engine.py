@@ -416,7 +416,11 @@ def audio_transcription(info, media=None):
                _trusted_media(item.get('url'))
                and item.get('acodec') != 'none'
                and item.get('vcodec') == 'none']
-    sources = [info] if media or not formats else formats[-2:][::-1]
+    def _is_pcdn(item):
+        host = (urlsplit(_trusted_media(item.get('url'))).hostname or '').lower()
+        return 1 if host.endswith(('.mcdn.bilivideo.cn', '.edge.mountaintoys.cn')) else 0
+
+    sources = [info] if media or not formats else sorted(reversed(formats), key=_is_pcdn)[:3]
     with tempfile.TemporaryDirectory() as directory:
         for index, source in enumerate(sources):
             # Never mix partial WAV segments from two different CDN renditions.

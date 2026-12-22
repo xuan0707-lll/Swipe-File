@@ -19,7 +19,11 @@ PATHS = {
 }
 MEDIA_SUFFIXES = ('bilivideo.com', 'bilivideo.cn', 'hdslb.com', 'bilivideo.net',
                   'bilibili.com', 'douyinvod.com', 'douyin.com', 'bytecdn.cn',
-                  'xhscdn.com', 'xiaohongshu.com', 'douyinpic.com')
+                  'xhscdn.com', 'xiaohongshu.com', 'douyinpic.com',
+                  'edge.mountaintoys.cn')
+BILIBILI_MEDIA_SUFFIXES = ('bilivideo.com', 'bilivideo.cn', 'bilivideo.net',
+                           'edge.mountaintoys.cn')
+BILIBILI_MEDIA_PORTS = {443, 8082}
 
 
 def _parts(url):
@@ -59,15 +63,30 @@ def checked_share_url(url):
 
 
 def checked_media_url(url):
-    if not isinstance(url, str):
+    if not isinstance(url, str) or len(url) > 8192 or re.search(r'[\s\x00-\x1f\x7f\\<>"]', url):
         raise ValueError('媒体来源不受支持。')
     if url.startswith('//'):
         url = 'https:' + url
     if url.startswith('http://'):
         url = 'https://' + url[7:]
-    host = _parts(url).hostname
+    parsed = urlsplit(url)
+    host = (parsed.hostname or '').lower()
+    if parsed.scheme != 'https' or not host or parsed.username is not None or parsed.password is not None:
+        raise ValueError('媒体来源不受支持。')
+    try:
+        port = parsed.port
+    except ValueError:
+        raise ValueError('媒体来源不受支持。')
+    netloc = parsed.netloc.lower()
+    expected = host if port is None else f'{host}:{port}'
+    if netloc != expected:
+        raise ValueError('媒体来源不受支持。')
     if not any(host == base or host.endswith('.' + base) for base in MEDIA_SUFFIXES):
         raise ValueError('媒体来源不受支持。')
+    if port is not None:
+        is_bili = any(host == base or host.endswith('.' + base) for base in BILIBILI_MEDIA_SUFFIXES)
+        if not is_bili or port not in BILIBILI_MEDIA_PORTS:
+            raise ValueError('媒体来源不受支持。')
     return url
 
 

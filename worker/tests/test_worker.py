@@ -73,8 +73,21 @@ class ContractTests(unittest.TestCase):
                          'https://www.douyin.com/video/123456')
         self.assertEqual(checked_media_url('//example.bilivideo.com/sub'),
                          'https://example.bilivideo.com/sub')
-        with self.assertRaises(ValueError):
-            checked_media_url('https://media.xhscdn.com.evil.example/sub')
+        self.assertEqual(
+            checked_media_url('https://xy183x243x189x254xy.mcdn.bilivideo.cn:8082/v1/audio.m4s'),
+            'https://xy183x243x189x254xy.mcdn.bilivideo.cn:8082/v1/audio.m4s',
+        )
+        self.assertEqual(
+            checked_media_url('https://xy116x196x140x22xy.edge.mountaintoys.cn:8082/v1/audio.m4s'),
+            'https://xy116x196x140x22xy.edge.mountaintoys.cn:8082/v1/audio.m4s',
+        )
+        for bad in ('https://media.xhscdn.com.evil.example/sub',
+                    'https://xy116x196x140x22xy.edge.mountaintoys.cn.evil.example:8082/a',
+                    'https://up.bilivideo.com:22/audio',
+                    'https://user@xy183x243x189x254xy.mcdn.bilivideo.cn:8082/a',
+                    'https://media.douyinvod.com:8082/audio'):
+            with self.subTest(bad=bad), self.assertRaises(ValueError):
+                checked_media_url(bad)
         with self.assertRaises(ValueError):
             ShareRedirects().redirect_request(Request('https://b23.tv/abc'), None,
                                                302, 'Found', {}, 'https://v.douyin.com/foo')
