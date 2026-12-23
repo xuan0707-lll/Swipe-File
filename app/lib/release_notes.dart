@@ -2,7 +2,7 @@ part of 'controller.dart';
 
 // Ship this version's copy with the app. Remote latest.json may already
 // describe another release by the time a device first opens this build.
-const _notesVersion = '0.4.15';
+const _notesVersion = '0.4.16';
 const _seenVersionKey = 'update.seenVersion';
 
 class _InstalledRelease extends StatelessWidget {
@@ -11,14 +11,14 @@ class _InstalledRelease extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = switch (_updatePlatform) {
-      'android' => '支持在锁屏或后台通过系统下载管理器下载更新，并保留红点提示与浏览器下载兜底。',
-      'ios' => '电脑端开启自动续签后，同一 Wi-Fi 下会自动将新版无线推送到 iPhone（无需等到 7 天到期）。',
-      _ => 'B 站音轨抓取兼容 8082 端口与 edge.mountaintoys.cn 备用节点，并优先选择官方节点；iPhone 验证服务探测超时放宽至 12 秒。',
+      'android' => '支持收藏微信公众号文章，公众号配图、小红书与抖音图文均可按顺序嵌入笔记并与电脑同步。',
+      'ios' => '支持收藏微信公众号文章，公众号配图、小红书与抖音图文均可按顺序嵌入笔记并与电脑同步；继续支持同一 Wi-Fi 下自动续签与无线更新（无需等到 7 天到期）。',
+      _ => '新增微信公众号文章收藏并按原位保留加粗与配图（跳过语音转写）；小红书和抖音图文同步保存原图。',
     };
     final fix = switch (_updatePlatform) {
-      'android' => '保留下载校验与系统安装引导，更新期间不再因息屏中断。',
-      'ios' => '区分验证服务暂时超时与手机断开提示，减少误报。',
-      _ => '修复 B 站部分视频因音频节点过滤导致“平台没有返回可读的音轨或视频流”的报错，并区分验证服务超时与手机未连接提示。',
+      'android' => '优化手机端对公众号链接的识别与原位图文展示，纯文字复制仍会自动忽略图片链接。',
+      'ios' => '优化手机端对公众号链接的识别与原位图文展示，纯文字复制仍会自动忽略图片链接。',
+      _ => '修复 Mac 端在唤醒或开启虚拟机时误绑虚拟网卡并长期停留在不可达地址的问题，优先绑定并自动切回真实 Wi-Fi。',
     };
     const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
     const body = TextStyle(fontSize: 15, height: 1.55);
