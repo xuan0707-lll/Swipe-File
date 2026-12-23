@@ -4,6 +4,12 @@
 
 Versions appear in reverse chronological order. Each entry combines all changes for one version and lists its final build number and date. Dates and times follow Beijing time (UTC+8) and come from GitHub Releases for public builds and development records for test builds.
 
+## 0.4.16 (build 26) · 2026-12-23
+
+- Added WeChat Official Account (`mp.weixin.qq.com`) article import: reads the title, author, cover, bold text, and body directly from the public article page, downloads up to 40 inline images resized to 1240 px in their original positions, and skips audio download and Whisper transcription. Verification walls and deleted posts display a clear notice instead of failing silently.
+- Xiaohongshu galleries and Douyin `/note/` image posts now save and embed each image in order inside the note alongside its OCR text. Plain-text copy continues to exclude image links.
+- Fixed a macOS LAN binding bug where waking from sleep or running Parallels, VMware, or Docker could pin the receiver permanently to a virtual bridge adapter. Desktop apps now prefer physical Wi-Fi/Ethernet adapters and automatically rebind whenever a better physical interface becomes available.
+
 ## 0.4.15 (build 24) · 2026-12-22
 
 - Fixed Bilibili audio extraction failing with “平台没有返回可读的音轨或视频流” when streams were served over port `8082` or `edge.mountaintoys.cn`. Official CDN mirrors are still preferred whenever available.

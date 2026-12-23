@@ -4,6 +4,12 @@
 
 Die neueste Version steht oben. Jeder Eintrag fasst alle Änderungen einer Version zusammen und nennt nur die Nummer und das Datum des letzten Builds. Alle Zeitangaben beziehen sich auf die Pekinger Zeit (UTC+8). Für veröffentlichte Builds gilt der Zeitpunkt der Veröffentlichung auf GitHub, für Testversionen das Datum aus dem Entwicklungsprotokoll.
 
+## 0.4.16 (Build 26) · 2026-12-23
+
+- Unterstützung für WeChat-Official-Account-Artikel (`mp.weixin.qq.com`) hinzugefügt: Titel, Autor, Titelbild, Fettdruck und Text werden direkt von der öffentlichen Artikelseite gelesen, bis zu 40 eingebettete Bilder (auf 1240 px skaliert) bleiben an ihrer ursprünglichen Position erhalten, ohne Audiodownload oder Whisper-Transkription. Bei Verifizierungsseiten oder gelöschten Beiträgen erscheint ein klarer Hinweis.
+- Xiaohongshu-Galerien und Douyin-`/note/`-Bildbeiträge speichern und betten nun jedes Bild in der Originalreihenfolge neben dem erkannten OCR-Text ein. Beim Kopieren als Klartext bleiben Bildlinks weiterhin ausgeschlossen.
+- Fehler bei der macOS-LAN-Bindung behoben: Nach dem Aufwachen oder bei laufenden virtuellen Adaptern (Parallels, VMware, Docker) konnte der Empfänger dauerhaft an einer virtuellen Bridge hängen bleiben. Desktop-Apps bevorzugen nun physische WLAN-/Ethernet-Adapter und binden sich automatisch neu, sobald eine bessere Verbindung verfügbar ist.
+
 ## 0.4.15 (Build 24) · 2026-12-22
 
 - Fehler bei Bilibili-Audiostreams behoben, wenn Streams über Port `8082` oder `edge.mountaintoys.cn` ausgeliefert wurden. Offizielle CDN-Knoten werden weiterhin bevorzugt genutzt.
