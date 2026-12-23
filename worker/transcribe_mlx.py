@@ -10,15 +10,116 @@ import mlx.core as mx
 import numpy as np
 
 
+PUNCT_RE = re.compile(r'[。！？；，,.!?;]')
+ZH_PROMPT = '以下是简体中文口播。请使用标准简体中文，并保留完整的标点符号，例如：你好，欢迎来到今天的分享！'
+
+
 def looping(text):
     # Re-decode a stuck window without previous tokens. Never delete repetitions
     # from speech just because the speaker might actually have repeated them.
     return re.search(r'(.{1,48}?)\1{7,}', ' '.join(text.split())) is not None
 
 
+def unpunctuated_runs(text, window=240, min_punct=2):
+    # Catch segments where the first minutes look fine and later minutes drop
+    # all punctuation after Whisper copies a single unpunctuated window forward.
+    compact = re.sub(r'\s+', '', text)
+    if len(compact) < window:
+        return 0
+    runs = 0
+    for start in range(0, len(compact) - window + 1, window // 2):
+        chunk = compact[start:start + window]
+        if len(re.findall(r'[\u3400-\u9fff]', chunk)) >= window // 2:
+            if len(PUNCT_RE.findall(chunk)) < min_punct:
+                runs += 1
+    return runs
+
+
 def transcript_quality(result):
     text = result['text'].strip()
-    return bool(text), -text.count('\ufffd'), len(re.findall(r'[。！？；，,.!?;]', text))
+    return (
+        bool(text),
+        -text.count('\ufffd'),
+        -unpunctuated_runs(text),
+        len(PUNCT_RE.findall(text)),
+    )
+
+
+def needs_retry(result, language):
+    text = result['text'].strip()
+    if not text:
+        return False
+    if '\ufffd' in text:
+        return True
+    if language == 'zh':
+        if unpunctuated_runs(text) > 0:
+            return True
+        if len(text) >= 300 and len(PUNCT_RE.findall(text)) * 100 < len(text):
+            return True
+    return False
+
+
+def repair_replacement_chars(waveform, result, model, language, prompt):
+    # Large-v3-turbo occasionally splits a multi-byte UTF-8 Chinese token and
+    # emits U+FFFD. Re-decode only the affected short slice without context.
+    segments = result.get('segments') or []
+    sample_rate = 16000
+    total_samples = len(waveform) if hasattr(waveform, '__len__') else 0
+    if not segments or total_samples == 0:
+        return result
+    repaired = []
+    changed = False
+    for segment in segments:
+        seg_text = (segment.get('text') or '').strip()
+        start = segment.get('start')
+        end = segment.get('end')
+        if ('\ufffd' not in seg_text
+                or not isinstance(start, (int, float))
+                or not isinstance(end, (int, float))
+                or end <= start):
+            repaired.append(segment)
+            continue
+        first = max(0, int((start - 0.4) * sample_rate))
+        last = min(total_samples, int((end + 0.4) * sample_rate))
+        if last - first < sample_rate // 2:
+            repaired.append(segment)
+            continue
+        clip = waveform[first:last]
+        best_text = seg_text
+        best_bad = seg_text.count('\ufffd')
+        orig_len = max(1, len(seg_text.replace('\ufffd', '')))
+        for temp in (0.0, 0.2):
+            try:
+                candidate = mlx_whisper.transcribe(
+                    clip,
+                    path_or_hf_repo=model,
+                    language=language,
+                    initial_prompt=prompt or None,
+                    condition_on_previous_text=False,
+                    temperature=temp,
+                    verbose=None,
+                )
+            except Exception:
+                continue
+            cand_text = (candidate.get('text') or '').strip()
+            cand_bad = cand_text.count('\ufffd')
+            if (cand_text
+                    and not looping(cand_text)
+                    and cand_bad < best_bad
+                    and len(cand_text) >= orig_len * 0.45
+                    and len(cand_text) <= orig_len * 2.2):
+                best_text = cand_text
+                best_bad = cand_bad
+                if best_bad == 0:
+                    break
+        if best_text != seg_text:
+            repaired.append({**segment, 'text': best_text})
+            changed = True
+        else:
+            repaired.append(segment)
+    if not changed:
+        return result
+    return {**result, 'text': ''.join(s.get('text', '') for s in repaired), 'segments': repaired}
 
 
 def transcript_cues(result):
@@ -60,15 +161,22 @@ def language_spans(waveform, model, previous):
 
 
 def decode(waveform, model, language, context):
-    prompt = '以下是简体中文口播，请保留标点。' if language == 'zh' else ''
+    prompt = ZH_PROMPT if language == 'zh' else ''
     result = mlx_whisper.transcribe(waveform, path_or_hf_repo=model, language=language,
                                     initial_prompt=prompt + context if prompt else None, verbose=None)
     text = result['text'].strip()
     quality = transcript_quality(result)
-    if prompt and context and (quality[1] < 0 or (len(text) >= 300 and quality[2] * 100 < len(text))):
-        fallback = mlx_whisper.transcribe(waveform, path_or_hf_repo=model, language=language,
-                                          initial_prompt=prompt, verbose=None)
-        if len(fallback['text'].strip()) >= len(text) * 0.7 and transcript_quality(fallback) > quality:
+    if needs_retry(result, language):
+        fallback = mlx_whisper.transcribe(
+            waveform,
+            path_or_hf_repo=model,
+            language=language,
+            initial_prompt=prompt or None,
+            condition_on_previous_text=False,
+            verbose=None,
+        )
+        fallback_text = fallback['text'].strip()
+        if len(fallback_text) >= len(text) * 0.7 and transcript_quality(fallback) > quality:
             result = fallback
     if looping(result['text']):
         # Break a feedback loop, never strip repeated words from the text.
@@ -77,6 +185,8 @@ def decode(waveform, model, language, context):
             initial_prompt=prompt or None, condition_on_previous_text=False)
         if retry['text'].strip() and not looping(retry['text']):
             result = retry
+    if '\ufffd' in result.get('text', ''):
+        result = repair_replacement_chars(waveform, result, model, language, prompt)
     return transcript_cues(result)
 
 

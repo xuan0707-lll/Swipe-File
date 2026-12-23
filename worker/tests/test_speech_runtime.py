@@ -46,3 +46,38 @@ class SpeechRuntimeTests(unittest.TestCase):
         ]
         self.assertEqual(speech.decode([], 'model', 'en', ''), ['I think so.'])
         self.assertFalse(mock.transcribe.call_args.kwargs['condition_on_previous_text'])
+
+    def test_partial_punctuation_collapse_and_replacement_char_repair(self):
+        mock = MagicMock()
+        with patch.dict(sys.modules, {k: mock for k in ('mlx', 'mlx.core', 'mlx_whisper', 'numpy')}):
+            spec = importlib.util.spec_from_file_location('speech_zh', ROOT / 'transcribe_mlx.py')
+            speech = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(speech)
+
+        good_head = ''.join(f'第{i}步先准备好本地环境，确认每项设置都清晰。' for i in range(1, 14))
+        bad_tail = ''.join(f'接着第{i}部分打开网页点击左上角设置再进入订阅页面完成付款就可以了' for i in range(1, 12))
+        broken = good_head + bad_tail
+        fixed = good_head + ''.join(f'接着第{i}部分打开网页，点击左上角设置，再进入订阅页面，完成付款就可以了。' for i in range(1, 12))
+        self.assertGreater(speech.unpunctuated_runs(broken), 0)
+        self.assertEqual(speech.unpunctuated_runs(fixed), 0)
+        mock.transcribe.side_effect = [
+            {'text': broken, 'segments': [{'text': broken}]},
+            {'text': fixed, 'segments': [{'text': fixed}]},
+        ]
+        cues = speech.decode([], 'model', 'zh', '')
+        self.assertEqual(cues, [fixed])
+        self.assertFalse(mock.transcribe.call_args.kwargs['condition_on_previous_text'])
+
+        # Single-segment U+FFFD triggers targeted slice re-decode without touching clean segments.
+        wave = [0.0] * (10 * 16000)
+        seg_bad = {'start': 2.0, 'end': 5.0, 'text': '把软件部\ufffd在服务器上，'}
+        seg_ok = {'start': 5.0, 'end': 8.0, 'text': '运行非常稳定。'}
+        mock.transcribe.reset_mock()
+        mock.transcribe.side_effect = [
+            {'text': seg_bad['text'] + seg_ok['text'], 'segments': [seg_bad, seg_ok]},
+            {'text': seg_bad['text'] + seg_ok['text'], 'segments': [seg_bad, seg_ok]},
+            {'text': '把软件部署在服务器上，', 'segments': [{'text': '把软件部署在服务器上，'}]},
+        ]
+        cues = speech.decode(wave, 'model', 'zh', '标题')
+        self.assertEqual(cues, ['把软件部署在服务器上，', '运行非常稳定。'])
+        self.assertNotIn('\ufffd', ''.join(cues))
