@@ -100,7 +100,8 @@ extension DeviceLink on LibraryModel {
   }
 
   // A launch or wake while Wi-Fi is absent must not permanently turn off
-  // reception. Never re-enable the listener if the user turned it off.
+  // reception or leave the server pinned to a virtual bridge adapter.
+  // Never re-enable the listener if the user turned it off.
   Future<void> _restoreListener() async {
     if (_checkingNetwork ||
         _closed ||
@@ -113,16 +114,14 @@ extension DeviceLink on LibraryModel {
     try {
       final current = _server;
       if (current != null) {
-        final networks = await NetworkInterface.list(
-          type: InternetAddressType.IPv4,
-        );
+        final preferred = await _preferredLanAddress();
         if (epoch != _receiverEpoch ||
             _closed ||
-            networks
-                .expand((e) => e.addresses)
-                .any((a) => a.address == current.address.address) ||
             !identical(_server, current))
           return;
+        if (preferred != null && preferred.address == current.address.address) {
+          return;
+        }
         _server = null;
         await current.close();
         _connection?.cancel();
@@ -143,54 +142,24 @@ extension DeviceLink on LibraryModel {
     _receiverEpoch,
   ).whenComplete(() => _opening = null);
 
-  Future<void> _openReceiver(int epoch) async {
-    if (_server != null || _closed) return;
-    final addresses = await NetworkInterface.list(
+  Future<InternetAddress?> _preferredLanAddress() async {
+    final interfaces = await NetworkInterface.list(
       type: InternetAddressType.IPv4,
     );
-    // Prefer physical LAN interfaces over VPN/WSL/Hyper-V/virtual adapters.
-    if (Platform.isMacOS) {
-      int rank(String name) => name == 'en0'
-          ? 0
-          : name.startsWith('en')
-          ? 1
-          : 2;
-      addresses.sort((a, b) => rank(a.name).compareTo(rank(b.name)));
-    } else if (Platform.isWindows) {
-      int rank(NetworkInterface iface) {
-        final name = iface.name.toLowerCase();
-        final virtual = RegExp(
-          r'vethernet|wsl|hyper-v|docker|vmware|virtualbox|vbox|tap|tun|clash|mihomo|wireguard|tailscale|zerotier|vpn|bluetooth|loopback|teredo|isatap',
-        ).hasMatch(name);
-        if (virtual) return 3;
-        if (RegExp(r'wi-?fi|wlan|无线').hasMatch(name)) return 0;
-        if (RegExp(r'ethernet|以太网').hasMatch(name)) return 1;
-        return 2;
-      }
-      addresses.sort((a, b) => rank(a).compareTo(rank(b)));
-    }
-    final private = addresses
-        .expand((e) => e.addresses)
-        .where((a) {
-          final b = a.rawAddress;
-          return b[0] == 10 ||
-              b[0] == 192 && b[1] == 168 ||
-              b[0] == 172 && b[1] >= 16 && b[1] <= 31;
-        })
-        .toList();
-    if (Platform.isWindows && private.length > 1) {
-      // On home Wi-Fi/LAN, 192.168.x.x is usually the physical router subnet
-      // rather than a virtual switch (172.16-31.x.x) or proxy tunnel (10.x.x.x).
-      int subnetRank(InternetAddress a) {
-        final b = a.rawAddress;
-        if (b[0] == 192 && b[1] == 168) return 0;
-        if (b[0] == 10) return 1;
-        return 2;
-      }
-      private.sort((a, b) => subnetRank(a).compareTo(subnetRank(b)));
-    }
-    final choices = private;
-    if (choices.isEmpty) throw StateError('请先连接家庭局域网。');
+    return selectPreferredLanAddress(
+      [
+        for (final iface in interfaces)
+          for (final addr in iface.addresses) (iface.name, addr),
+      ],
+      isMacOS: Platform.isMacOS,
+      isWindows: Platform.isWindows,
+    );
+  }
+
+  Future<void> _openReceiver(int epoch) async {
+    if (_server != null || _closed) return;
+    final chosen = await _preferredLanAddress();
+    if (chosen == null) throw StateError('请先连接家庭局域网。');
     final cert = _local('receiver.pem'), key = _local('receiver.key');
     if ((!cert.existsSync() || !key.existsSync()) && !Platform.isMacOS) {
       // Windows ships no OpenSSL; generate the same RSA-2048 certificate in Dart.
@@ -231,7 +200,7 @@ extension DeviceLink on LibraryModel {
     final receiver = await InboxServer.start(
       certificatePem: cert,
       privateKeyPem: key,
-      bindAddress: choices.first,
+      bindAddress: chosen,
       port: 19867,
       deviceHashes: hashes,
       onDevicesChanged: _savePairs,
@@ -626,6 +595,72 @@ class _CaptureAlertsState extends State<_CaptureAlerts> {
       ],
     );
   }
+}
+
+/// Pick the best private IPv4 address for LAN pairing/sync, preferring real
+/// Wi-Fi/Ethernet interfaces over Parallels/VMware/VPN/TUN virtual adapters.
+@visibleForTesting
+InternetAddress? selectPreferredLanAddress(
+  List<(String name, InternetAddress address)> candidates, {
+  required bool isMacOS,
+  required bool isWindows,
+}) {
+  bool isPrivate(InternetAddress addr) {
+    final b = addr.rawAddress;
+    if (b.length != 4) return false;
+    return b[0] == 10 ||
+        (b[0] == 192 && b[1] == 168) ||
+        (b[0] == 172 && b[1] >= 16 && b[1] <= 31);
+  }
+
+  final private = [
+    for (final entry in candidates)
+      if (isPrivate(entry.$2)) entry,
+  ];
+  if (private.isEmpty) return null;
+
+  int interfaceRank(String rawName) {
+    final name = rawName.toLowerCase();
+    if (isMacOS) {
+      if (name == 'en0') return 0;
+      if (RegExp(r'^en\d+$').hasMatch(name)) return 1;
+      if (RegExp(
+        r'^(bridge|vmenet|utun|tun|tap|awdl|llw|ap|docker|vmware|vbox|lo)',
+      ).hasMatch(name)) {
+        return 3;
+      }
+      return 2;
+    }
+    if (isWindows) {
+      if (RegExp(
+        r'vethernet|wsl|hyper-v|docker|vmware|virtualbox|vbox|tap|tun|clash|mihomo|wireguard|tailscale|zerotier|vpn|bluetooth|loopback|teredo|isatap',
+      ).hasMatch(name)) {
+        return 3;
+      }
+      if (RegExp(r'wi-?fi|wlan|无线').hasMatch(name)) return 0;
+      if (RegExp(r'ethernet|以太网').hasMatch(name)) return 1;
+      return 2;
+    }
+    return 0;
+  }
+
+  int subnetRank(InternetAddress addr) {
+    final b = addr.rawAddress;
+    if (b[0] == 192 && b[1] == 168) return 0;
+    if (isMacOS) {
+      if (b[0] == 172 && b[1] >= 16 && b[1] <= 31) return 1;
+      return 2;
+    }
+    if (b[0] == 10) return 1;
+    return 2;
+  }
+
+  private.sort((a, b) {
+    final r = interfaceRank(a.$1).compareTo(interfaceRank(b.$1));
+    if (r != 0) return r;
+    return subnetRank(a.$2).compareTo(subnetRank(b.$2));
+  });
+  return private.first.$2;
 }
 
 class _Settings extends StatefulWidget {
