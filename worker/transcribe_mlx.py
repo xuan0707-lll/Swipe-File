@@ -44,11 +44,14 @@ def unpunctuated_runs(text, window=240, min_punct=2):
 
 def transcript_quality(result):
     text = result['text'].strip()
+    # Rank punctuation coverage and absence of V/3 byte drift ahead of stray
+    # U+FFFD chars, because repair_replacement_chars() fixes isolated U+FFFD
+    # segments right after the best punctuated decode is selected.
     return (
         bool(text),
-        -text.count('\ufffd'),
-        -drift_count(text),
         -unpunctuated_runs(text),
+        -drift_count(text),
+        -text.count('\ufffd'),
         len(PUNCT_RE.findall(text)),
     )
 
