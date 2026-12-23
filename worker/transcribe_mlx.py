@@ -11,13 +11,20 @@ import numpy as np
 
 
 PUNCT_RE = re.compile(r'[。！？；，,.!?;]')
-ZH_PROMPT = '以下是简体中文口播。请使用标准简体中文，并保留完整的标点符号，例如：你好，欢迎来到今天的分享！'
+# Use ASCII comma in the Chinese prompt: Whisper large-v3-turbo occasionally
+# drifts multi-byte fullwidth punctuation (EF BC 8C) into fullwidth V/3 or U+FFFD.
+ZH_PROMPT = '以下是普通话的句子,请使用简体中文和标点符号。'
+DRIFT_FW_RE = re.compile(r'(?<=[\u3400-\u9fffA-Za-z0-9])[Ｖｖ３](?=[\u3400-\u9fffA-Za-z0-9])')
 
 
 def looping(text):
     # Re-decode a stuck window without previous tokens. Never delete repetitions
     # from speech just because the speaker might actually have repeated them.
     return re.search(r'(.{1,48}?)\1{7,}', ' '.join(text.split())) is not None
+
+
+def drift_count(text):
+    return len(DRIFT_FW_RE.findall(text))
 
 
 def unpunctuated_runs(text, window=240, min_punct=2):
@@ -40,6 +47,7 @@ def transcript_quality(result):
     return (
         bool(text),
         -text.count('\ufffd'),
+        -drift_count(text),
         -unpunctuated_runs(text),
         len(PUNCT_RE.findall(text)),
     )
@@ -49,7 +57,7 @@ def needs_retry(result, language):
     text = result['text'].strip()
     if not text:
         return False
-    if '\ufffd' in text:
+    if '\ufffd' in text or drift_count(text) > 0:
         return True
     if language == 'zh':
         if unpunctuated_runs(text) > 0:
@@ -160,24 +168,77 @@ def language_spans(waveform, model, previous):
     yield waveform[start:], language
 
 
-def decode(waveform, model, language, context):
-    prompt = ZH_PROMPT if language == 'zh' else ''
-    result = mlx_whisper.transcribe(waveform, path_or_hf_repo=model, language=language,
-                                    initial_prompt=prompt + context if prompt else None, verbose=None)
-    text = result['text'].strip()
-    quality = transcript_quality(result)
-    if needs_retry(result, language):
-        fallback = mlx_whisper.transcribe(
-            waveform,
+def decode_chunked(waveform, model, language, prompt):
+    sample_rate = 16000
+    step = 28 * sample_rate
+    total = len(waveform) if hasattr(waveform, '__len__') else 0
+    if total <= step:
+        return None
+    segments = []
+    texts = []
+    for offset in range(0, total, step):
+        part = mlx_whisper.transcribe(
+            waveform[offset:offset + step],
             path_or_hf_repo=model,
             language=language,
             initial_prompt=prompt or None,
             condition_on_previous_text=False,
             verbose=None,
         )
-        fallback_text = fallback['text'].strip()
-        if len(fallback_text) >= len(text) * 0.7 and transcript_quality(fallback) > quality:
-            result = fallback
+        part_text = (part.get('text') or '').strip()
+        if part_text:
+            texts.append(part_text)
+        base = offset / sample_rate
+        for seg in part.get('segments') or []:
+            seg_copy = dict(seg)
+            if isinstance(seg_copy.get('start'), (int, float)):
+                seg_copy['start'] += base
+            if isinstance(seg_copy.get('end'), (int, float)):
+                seg_copy['end'] += base
+            segments.append(seg_copy)
+    return {'text': ''.join(texts), 'segments': segments}
+
+
+def decode(waveform, model, language, context):
+    prompt = ZH_PROMPT if language == 'zh' else ''
+    result = mlx_whisper.transcribe(waveform, path_or_hf_repo=model, language=language,
+                                    initial_prompt=prompt or None, verbose=None)
+    text = result['text'].strip()
+    quality = transcript_quality(result)
+    if needs_retry(result, language):
+        candidates = []
+        if context and prompt:
+            # First try clean condition_on_previous_text=False with the safe ASCII-comma prompt.
+            candidates.append(mlx_whisper.transcribe(
+                waveform,
+                path_or_hf_repo=model,
+                language=language,
+                initial_prompt=prompt,
+                condition_on_previous_text=False,
+                verbose=None,
+            ))
+        else:
+            candidates.append(mlx_whisper.transcribe(
+                waveform,
+                path_or_hf_repo=model,
+                language=language,
+                initial_prompt=prompt or None,
+                condition_on_previous_text=False,
+                verbose=None,
+            ))
+        for fallback in candidates:
+            fallback_text = fallback['text'].strip()
+            if len(fallback_text) >= len(text) * 0.7 and transcript_quality(fallback) > quality:
+                result = fallback
+                text = fallback_text
+                quality = transcript_quality(result)
+        # If long Chinese audio still collapsed mid-segment, decode 28s windows so every window gets the prompt.
+        if language == 'zh' and unpunctuated_runs(text) > 0:
+            chunked = decode_chunked(waveform, model, language, prompt)
+            if (chunked is not None
+                    and len(chunked['text'].strip()) >= len(text) * 0.7
+                    and transcript_quality(chunked) > quality):
+                result = chunked
     if looping(result['text']):
         # Break a feedback loop, never strip repeated words from the text.
         retry = mlx_whisper.transcribe(
