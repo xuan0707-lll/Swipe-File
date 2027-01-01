@@ -4,7 +4,9 @@
 
 [简体中文](README.md) · [English](README.en.md) · **Deutsch**
 
-[**macOS (Apple Silicon) ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Mac-arm64-0.4.15.zip) · [**Windows x64 ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Windows-x64-0.4.15.zip) · [**Android APK laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Android-0.4.15.apk) · [**iPhone-Einrichtung**](#iphone-installation-und-nutzung)
+[**macOS (Apple Silicon) ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Mac-arm64-0.4.17.zip) · [**Windows x64 ZIP laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Windows-x64-0.4.17.zip) · [**Android APK laden**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Android-0.4.17.apk) · [**iPhone-Einrichtung**](#iphone-installation-und-nutzung)
+
+**Android-Updates**  Für 0.4.10 und 0.4.11 bitte die [APK mit der bisherigen Signatur](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Android-Legacy-0.4.17.apk) manuell installieren. Die Updatefunktion dieser Versionen lädt eine anders signierte Datei. Für eine Neuinstallation oder ein Update von 0.4.12 bis 0.4.16 verwenden Sie die normale APK oben. Beide Pakete haben dieselben Funktionen. Bei einem Signaturkonflikt lassen Sie die vorhandene App installiert und prüfen Sie die Versionsnummer.
 
 Swipe File extrahiert automatisch Videotranskripte und Texterkennung (OCR) aus Douyin, Xiaohongshu und Bilibili und speichert alles als lokale Markdown-Dateien mit verschlüsselter LAN-Synchronisierung zwischen Computer und Smartphone.
 

@@ -4,6 +4,12 @@
 
 Versions appear in reverse chronological order. Each entry combines all changes for one version and lists its final build number and date. Dates and times follow Beijing time (UTC+8) and come from GitHub Releases for public builds and development records for test builds.
 
+## 0.4.17 (build 27) · 2027-01-01
+
+- Fixed a Windows issue where Feedback could open Documents. If the browser does not open, you can now copy the feedback link on any platform.
+- Windows retries interrupted speech component downloads and resumes them when the server supports it. Errors identify the affected component. Phones show where to install missing Windows speech tools.
+- Checking local models again keeps the Resume and Retry actions available for unfinished downloads. Improved Chinese punctuation and handling of garbled characters in macOS transcripts.
+
 ## 0.4.16 (build 26) · 2026-12-23
 
 - Added WeChat Official Account (`mp.weixin.qq.com`) article import: reads the title, author, cover, bold text, and body directly from the public article page, downloads up to 40 inline images resized to 1240 px in their original positions, and skips audio download and Whisper transcription. Verification walls and deleted posts display a clear notice instead of failing silently.

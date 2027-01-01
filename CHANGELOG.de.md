@@ -4,6 +4,12 @@
 
 Die neueste Version steht oben. Jeder Eintrag fasst alle Änderungen einer Version zusammen und nennt nur die Nummer und das Datum des letzten Builds. Alle Zeitangaben beziehen sich auf die Pekinger Zeit (UTC+8). Für veröffentlichte Builds gilt der Zeitpunkt der Veröffentlichung auf GitHub, für Testversionen das Datum aus dem Entwicklungsprotokoll.
 
+## 0.4.17 (Build 27) · 2027-01-01
+
+- Unter Windows öffnete die Feedback-Schaltfläche manchmal den Dokumentenordner. Falls sich der Browser nicht öffnet, lässt sich der Feedback-Link jetzt auf allen Plattformen kopieren.
+- Windows wiederholt unterbrochene Downloads der Sprachkomponenten und setzt sie fort, sofern der Server dies unterstützt. Fehlermeldungen nennen die betroffene Komponente. Auf dem Smartphone erscheint ein Hinweis, wo fehlende Komponenten am Windows-PC installiert werden können.
+- Nach einer erneuten Prüfung der lokalen Modelle bleiben die Aktionen zum Fortsetzen oder Wiederholen verfügbar. Unter macOS wurden die Zeichensetzung und die Behandlung fehlerhafter Zeichen in chinesischen Transkripten verbessert.
+
 ## 0.4.16 (Build 26) · 2026-12-23
 
 - Unterstützung für WeChat-Official-Account-Artikel (`mp.weixin.qq.com`) hinzugefügt: Titel, Autor, Titelbild, Fettdruck und Text werden direkt von der öffentlichen Artikelseite gelesen, bis zu 40 eingebettete Bilder (auf 1240 px skaliert) bleiben an ihrer ursprünglichen Position erhalten, ohne Audiodownload oder Whisper-Transkription. Bei Verifizierungsseiten oder gelöschten Beiträgen erscheint ein klarer Hinweis.

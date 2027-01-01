@@ -26,7 +26,7 @@ LABELS = {
     'guide': '使用教程', 'install': '安装与配对', 'browser': '扩展速查',
     'changes': '更新说明', 'home': '项目介绍',
 }
-REPO = 'https://github.com/xuan0707-lll/inspiration-next'
+REPO = 'https://github.com/xuan0707-lll/Swipe-File'
 ICON = 'app/macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_128.png'
 # On narrow screens show the two halves of a comparison vertically. Keep the
 # full original in the document so that the expanded view also works offline.

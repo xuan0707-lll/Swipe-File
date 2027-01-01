@@ -4,7 +4,9 @@
 
 [简体中文](README.md) · **English** · [Deutsch](README.de.md)
 
-[**Download macOS (Apple Silicon) ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Mac-arm64-0.4.15.zip) · [**Download Windows x64 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Windows-x64-0.4.15.zip) · [**Download Android APK**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.15/SwipeFile-Android-0.4.15.apk) · [**iPhone Setup**](#iphone-installation-and-usage)
+[**Download macOS (Apple Silicon) ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Mac-arm64-0.4.17.zip) · [**Download Windows x64 ZIP**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Windows-x64-0.4.17.zip) · [**Download Android APK**](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Android-0.4.17.apk) · [**iPhone Setup**](#iphone-installation-and-usage)
+
+**Android upgrades**  If you have 0.4.10 or 0.4.11, install the [legacy signing key APK](https://github.com/xuan0707-lll/Swipe-File/releases/download/v0.4.17/SwipeFile-Android-Legacy-0.4.17.apk) manually. The updater in those versions fetches a package with a different signature. For a new installation or an upgrade from 0.4.12–0.4.16, use the standard APK above. Both packages have the same features. If Android reports a signature conflict, keep your existing app and check the installed version before choosing the matching APK.
 
 Swipe File automatically extracts video transcripts and image-post OCR text from Douyin, Xiaohongshu, and Bilibili and saves them as local Markdown notes. Copy a share link or use the browser hotkey to queue an item; the desktop app reads available subtitles first, transcribes speech locally when no subtitles exist, and runs sequential OCR on image posts. Transcripts, summaries, outlines, and optional frame notes live locally on your devices with full-text search, inline editing, and encrypted LAN sync.
 
