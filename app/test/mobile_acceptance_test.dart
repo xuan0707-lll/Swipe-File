@@ -434,15 +434,14 @@ void _installedReleaseTests() {
       expect(find.text('灵感库 $appVersion'), findsOneWidget);
       expect(find.text('新增功能'), findsOneWidget);
       expect(find.text('问题修复'), findsOneWidget);
-      expect(
-        find.textContaining('自动续签'),
-        platform == TargetPlatform.iOS ? findsWidgets : findsNothing,
-      );
+      final (feature, fix) = switch (platform) {
+        TargetPlatform.windows => ('自动重连并尝试续传', '误开文档目录'),
+        TargetPlatform.macOS => ('直接复制反馈链接', '部分中文标点和乱码'),
+        _ => ('复制完整链接', '转写组件缺失时会提示在电脑上的安装位置'),
+      };
+      expect(find.textContaining(feature), findsOneWidget);
       expect(find.text('发现新版本'), findsNothing);
-      expect(
-        find.textContaining('无需等到 7 天到期'),
-        platform == TargetPlatform.iOS ? findsOneWidget : findsNothing,
-      );
+      expect(find.textContaining(fix), findsOneWidget);
       expect(db.setting('update.seenVersion'), isNot(appVersion));
       if (_output.isNotEmpty) {
         await t.runAsync(
