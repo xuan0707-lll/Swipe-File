@@ -138,20 +138,76 @@ String _label(WidgetTester tester) => tester
     .join();
 
 void main() {
+  const feedbackUrl =
+      'https://github.com/xuan0707-lll/Swipe-File/issues/new?template=feedback.yml&version=$appVersion&platform=Windows';
+  testWidgets('Windows 关于页将完整地址交给浏览器，保留反馈模板、版本和平台', (tester) async {
+    await _open(tester, platform: TargetPlatform.windows);
+    final opened = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(native, (
+      call,
+    ) async {
+      if (call.method != 'openUrl') return null;
+      opened.add(call.arguments as String);
+      return true;
+    });
+    await _openSettings(tester);
+    await tester.tap(_category('关于'));
+    await _settle(tester);
+    for (final label in ['用户反馈', '项目仓库', '我萱布']) {
+      await tester.tap(find.text(label));
+      await _settle(tester);
+      expect(find.text('请在浏览器中打开'), findsNothing);
+    }
+    expect(opened, [
+      feedbackUrl,
+      'https://github.com/xuan0707-lll/Swipe-File',
+      'https://github.com/xuan0707-lll',
+    ]);
+    debugDefaultTargetPlatformOverride = null;
+  });
+
+  for (final outcome in ['rejected', 'missing', 'error']) {
+    testWidgets('Windows 反馈打开失败时可复制完整链接 $outcome', (tester) async {
+      await _open(tester, platform: TargetPlatform.windows);
+      final messenger = tester.binding.defaultBinaryMessenger;
+      String? copied;
+      messenger.setMockMethodCallHandler(native, (call) async {
+        if (call.method != 'openUrl') return null;
+        if (outcome == 'error') throw PlatformException(code: 'no_browser');
+        return outcome == 'rejected' ? false : null;
+      });
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String;
+        }
+        return null;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await _openSettings(tester);
+      await tester.tap(_category('关于'));
+      await _settle(tester);
+      await tester.tap(find.text('用户反馈'));
+      await _settle(tester);
+      expect(find.text('请在浏览器中打开'), findsOneWidget);
+      expect(find.text(feedbackUrl), findsOneWidget);
+      expect(copied, isNull);
+      await tester.tap(find.text('复制链接'));
+      await _settle(tester);
+      expect(copied, feedbackUrl);
+      expect(find.text('请在浏览器中打开'), findsNothing);
+      debugDefaultTargetPlatformOverride = null;
+    });
+  }
+
   for (final platform in [TargetPlatform.macOS, TargetPlatform.windows]) {
     testWidgets('关于页显示作者主页、项目仓库，协议仅留在 GitHub $platform', (tester) async {
       await _open(tester, platform: platform);
       await _openSettings(tester);
       await tester.tap(_category('关于'));
       await _settle(tester);
-      for (final text in [
-        '灵感库',
-        'Swipe File',
-        '制作者',
-        '我萱布',
-        '项目仓库',
-        '用户反馈',
-      ]) {
+      for (final text in ['灵感库', 'Swipe File', '制作者', '我萱布', '项目仓库', '用户反馈']) {
         expect(
           find.descendant(of: find.byKey(_content), matching: find.text(text)),
           findsOneWidget,

@@ -7,14 +7,25 @@ String _diskSize(num bytes) => bytes < 1000000000
     ? '${(bytes / 1000000).ceil()} MB'
     : '${(bytes / 1000000000).toStringAsFixed(2)} GB';
 
+@visibleForTesting
+void setModelProcessForTesting(
+  LibraryModel model,
+  Future<Process> Function(String? kind) start,
+) {
+  _modelSessions[model] = _ModelSession(model, start);
+}
+
 class _ModelSession extends ChangeNotifier {
   final LibraryModel model;
-  _ModelSession(this.model);
+  final Future<Process> Function(String? kind)? _start;
+  _ModelSession(this.model, [this._start]);
   Json? inventory;
   Process? _process;
   bool busy = false, needsTools = false, _paused = false;
   String? active, failed;
   String status = '', error = '';
+  String _installError = '';
+  static const _pauseMessage = '下载已暂停，点继续即可接着下载。';
   double? progress;
   bool get canPause =>
       active != null && _process != null && progress != null && progress! < 1;
@@ -35,10 +46,43 @@ class _ModelSession extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<Process?> _startWorker(String? kind) async {
+    final worker = model._worker();
+    if (worker.python == '/usr/bin/python3' &&
+        (await Process.run('/usr/bin/xcode-select', [
+              '--print-path',
+            ])).exitCode !=
+            0) {
+      needsTools = true;
+      status = '本地处理需要 Apple 命令行工具提供的 Python。安装后请重新检查。';
+      return null;
+    }
+    final path = p.join(p.dirname(p.absolute(worker.script)), 'models.py');
+    if (!File(path).existsSync()) {
+      error = '安装包缺少模型管理组件，请重新安装应用。';
+      return null;
+    }
+    return Process.start(
+      worker.python,
+      [
+        '-IB',
+        path,
+        if (kind != null) ...['--install', kind],
+      ],
+      environment: const {'PYTHONIOENCODING': 'utf-8'},
+    );
+  }
+
   Future<void> run([String? kind]) async {
     if ((!Platform.isMacOS && !Platform.isWindows) || busy) return;
     active = kind;
-    _paused = false;
+    // Reopening settings refreshes the inventory. A successful check does
+    // not imply a previous download completed.
+    if (kind != null) {
+      failed = null;
+      _installError = '';
+      _paused = false;
+    }
     error = '';
     progress = null;
     busy = true;
@@ -46,30 +90,8 @@ class _ModelSession extends ChangeNotifier {
     status = kind == null ? '正在检查本机模型' : '正在准备本地环境';
     notifyListeners();
     try {
-      final worker = model._worker();
-      if (worker.python == '/usr/bin/python3' &&
-          (await Process.run('/usr/bin/xcode-select', [
-                '--print-path',
-              ])).exitCode !=
-              0) {
-        needsTools = true;
-        status = '本地处理需要 Apple 命令行工具提供的 Python。安装后请重新检查。';
-        return;
-      }
-      final path = p.join(p.dirname(p.absolute(worker.script)), 'models.py');
-      if (!File(path).existsSync()) {
-        error = '安装包缺少模型管理组件，请重新安装应用。';
-        return;
-      }
-      final proc = await Process.start(
-        worker.python,
-        [
-          '-IB',
-          path,
-          if (kind != null) ...['--install', kind],
-        ],
-        environment: const {'PYTHONIOENCODING': 'utf-8'},
-      );
+      final proc = await (_start?.call(kind) ?? _startWorker(kind));
+      if (proc == null) return;
       _process = proc;
       final errors = proc.stderr.drain<void>();
       await proc.stdin.close();
@@ -97,20 +119,28 @@ class _ModelSession extends ChangeNotifier {
       }
       await errors;
       final exit = await proc.exitCode;
-      if (_paused) {
-        status = '下载已暂停，点继续即可接着下载。';
-        failed = kind;
+      if (kind != null && _paused) {
+        error = '';
+        status = _pauseMessage;
       } else if (exit != 0 || !reported) {
-        failed = kind;
         if (error.isEmpty) error = '未能完成本地模型检查，请核对安装目录和磁盘权限后重试。';
+      } else if (failed != null &&
+          inventory?['models'][failed]?['ready'] != true) {
+        error = _installError;
+        status = _paused ? _pauseMessage : '';
       } else {
         status = kind == null ? '' : '模型已准备好，之前失败的文案可在原处重试。';
         failed = null;
+        _paused = false;
+        _installError = '';
       }
     } catch (_) {
       error = '无法运行模型管理组件，请检查安装包是否完整。';
-      failed = kind;
     } finally {
+      if (kind != null && (_paused || error.isNotEmpty)) {
+        failed = kind;
+        _installError = error;
+      }
       _process = null;
       progress = null;
       active = null;

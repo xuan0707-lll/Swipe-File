@@ -15,6 +15,7 @@ ROOT = Path(__file__).resolve().parent
 MODELS = ('ggml-large-v3-turbo.bin', 'ggml-large-v3-turbo-q5_0.bin')
 TOOLS = {'whisper-cli': 'INSPIRATION_WHISPER_CLI',
          'ffmpeg': 'INSPIRATION_FFMPEG', 'yt-dlp': 'INSPIRATION_YT_DLP'}
+SPEECH_SETUP = '请在电脑端灵感库的「设置 → 本地模型 → 语音转写」中按提示完成安装，显示「已就绪」后重试。'
 
 
 def _root():
@@ -39,7 +40,8 @@ def executable(name):
     if (not path.is_absolute() or path.suffix.lower() != '.exe'
             or not path.is_file() or not os.access(path, os.X_OK)):
         if not override and _root() is None:
-            raise ValueError(f'缺少 {name}.exe，请在「本地模型」中下载本机工具。')
+            component = '语音转写组件' if name == 'whisper-cli' else '媒体处理组件'
+            raise ValueError(f'电脑无法使用{component} {name}.exe。{SPEECH_SETUP}')
         raise ValueError(f'找不到可用的 {name}.exe，请核对 {setting}。')
     return str(path)
 
@@ -53,6 +55,8 @@ def model_file():
     else:
         import models
         installed = models.windows_file('speech')
+        if not installed and not models.windows_tools_ready('speech'):
+            raise ValueError(f'电脑上的语音转写组件不完整。{SPEECH_SETUP}')
         choices = [installed] if installed else []
     for path in choices:
         # Any multilingual ggml model may be named explicitly (automated checks use a small one).
@@ -62,7 +66,7 @@ def model_file():
                 and path.stat().st_size > 0 and os.access(path, os.R_OK)):
             return path
     if not override and _root() is None:
-        raise ValueError('缺少语音转写模型，请在「本地模型」中下载语音转写。')
+        raise ValueError(f'电脑上的语音转写模型文件缺失或不可读。{SPEECH_SETUP}')
     raise ValueError('缺少多语言 ggml-large-v3-turbo 模型，请核对 INSPIRATION_WHISPER_MODEL。')
 
 

@@ -6,10 +6,12 @@ import json
 import os
 from pathlib import Path
 import re
+import ssl
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 import zipfile
 
@@ -17,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 import material
 import models
+import process
 import windows_audio
 
 ALLOWED_HOSTS = ('github.com', 'huggingface.co')
@@ -273,6 +276,135 @@ class WindowsModelTests(unittest.TestCase):
         url = self.manifest['downloads']['text']['url']
         self.assertIn((url, 'bytes=100-'), self.network.requests)
         self.assertEqual((self.runtime / 'models' / 'Qwen3-1.7B-Q8_0.gguf').read_bytes(), body)
+
+    def test_speech_network_reset_resumes_only_unfinished_tool(self):
+        url = self.manifest['downloads']['whisper-cpp']['url']
+        open_request = self.network.open
+
+        def reset_once(request, timeout):
+            response = open_request(request, timeout)
+            if request.full_url == url and not request.get_header('Range'):
+                response.read = Mock(side_effect=[
+                    self.bodies['whisper'][:71], ConnectionResetError('PRIVATE')])
+            return response
+
+        with patch.object(self.network, 'open', reset_once), patch('models.time.sleep'):
+            code, events = self.run_cli('--install', 'speech')
+        self.assertEqual(code, 0, events)
+        self.assertTrue(events[-1]['models']['speech']['ready'])
+        self.assertEqual([r for u, r in self.network.requests if u == url], [None, 'bytes=71-'])
+        self.assertEqual(len(self.network.requests), 5)
+
+    def test_model_timeout_preserves_partial_and_does_not_reinstall_tools(self):
+        url = 'https://huggingface.co/example/model'
+        self.manifest['downloads']['speech']['url'] = url
+        self.save()
+        self.network.files[url] = self.bodies['speech']
+        open_request = self.network.open
+
+        def stalled(request, timeout):
+            response = open_request(request, timeout)
+            if request.full_url == url:
+                response.read = Mock(side_effect=[response.read(16), TimeoutError('PRIVATE')])
+            return response
+
+        with patch.object(self.network, 'open', stalled), patch('models.time.sleep'):
+            code, events = self.run_cli('--install', 'speech')
+        self.assertEqual(code, 1)
+        self.assertRegex(events[-1]['error'], '模型文件.*Hugging Face.*超时')
+        self.assertNotIn('PRIVATE', events[-1]['error'])
+        self.assertEqual((self.runtime / 'downloads' / 'speech.part').read_bytes(), self.bodies['speech'][:48])
+        self.assertTrue(models.windows_tools_ready('speech'))
+        self.assertIsNone(models.windows_file('speech'))
+        self.network.requests.clear()
+        self.assertEqual(self.run_cli('--install', 'speech')[0], 0)
+        self.assertEqual(self.network.requests, [(url, 'bytes=48-')])
+
+    def test_unsupported_range_restarts_and_verifies_the_file(self):
+        partial = self.runtime / 'downloads' / 'ffmpeg.part'
+        partial.parent.mkdir(parents=True)
+        partial.write_bytes(b'old prefix')
+        open_request = self.network.open
+
+        def no_range(request, timeout):
+            if request.get_header('Range'):
+                raise HTTPError(request.full_url, 416, 'Range Not Satisfiable', {}, None)
+            return open_request(request, timeout)
+
+        with patch.object(self.network, 'open', no_range), patch('models.time.sleep'):
+            code, events = self.run_cli('--install', 'speech')
+        self.assertEqual(code, 0, events)
+        self.assertEqual((self.runtime / 'media' / 'ffmpeg.exe').read_bytes(), b'ffmpeg')
+
+    def test_windows_failures_identify_the_component_without_leaking_details(self):
+        for failure, expected, calls in (
+            (URLError(TimeoutError('PRIVATE')), '超时', 3),
+            (URLError(ssl.SSLCertVerificationError('PRIVATE')), '证书', 1),
+            (HTTPError('https://PRIVATE', 403, 'PRIVATE', {}, None), 'HTTP 403', 1),
+        ):
+            with self.subTest(reason=expected), patch('models.time.sleep'), \
+                    patch.object(self.network, 'open', side_effect=failure) as request:
+                code, events = self.run_cli('--install', 'speech')
+                self.assertEqual(code, 1)
+                message = events[-1]['error']
+                self.assertIn('ffmpeg', message)
+                self.assertIn('GitHub', message)
+                self.assertIn(expected, message)
+                self.assertNotIn('PRIVATE', message)
+                self.assertEqual(request.call_count, calls)
+
+    def test_windows_tool_install_permission_error_is_not_a_network_failure(self):
+        with patch('models.os.replace', side_effect=PermissionError('PRIVATE')):
+            code, events = self.run_cli('--install', 'speech')
+        self.assertEqual(code, 1)
+        message = events[-1]['error']
+        self.assertIn('ffmpeg', message)
+        self.assertIn('权限', message)
+        self.assertNotIn('PRIVATE', message)
+        self.assertNotIn('网络', message)
+        self.assertFalse(self.run_cli()[1][-1]['models']['speech']['ready'])
+
+    def test_free_space_check_counts_only_missing_bytes_on_resume(self):
+        partial = self.runtime / 'downloads' / 'speech.part'
+        partial.parent.mkdir(parents=True)
+        needed = models.windows_inventory()['models']['speech']['needed']
+        partial.write_bytes(self.bodies['speech'][:100])
+        with patch('models.shutil.disk_usage') as usage:
+            usage.return_value.free = needed + 300_000_000 - 100
+            code, events = self.run_cli('--install', 'speech')
+        self.assertEqual(code, 0, events)
+        self.assertTrue(events[-1]['models']['speech']['ready'])
+
+    def test_phone_errors_explain_where_to_fix_missing_tools_or_model(self):
+        def check_message(action, what):
+            with self.assertRaises(ValueError) as error:
+                action()
+            message = str(error.exception)
+            self.assertIn(what, message)
+            self.assertIn('电脑', message)
+            self.assertIn('设置 → 本地模型 → 语音转写', message)
+            self.assertTrue(message.endswith('。') and len(message) < 100)
+
+        check_message(lambda: windows_audio.executable('whisper-cli'), 'whisper-cli.exe')
+        # Exercise the worker's real privacy/length filter on its way to the peer.
+        with patch.object(sys, 'argv', ['process.py']), patch.object(sys, 'stdin') as incoming, \
+                patch.object(sys, 'stdout') as outgoing, patch('process.resolve_share', return_value=''), \
+                patch('process.engine.extract_metadata', return_value={}), patch('process.material.report'):
+            incoming.buffer = io.BytesIO(b'{"url":"https://www.bilibili.com/video/BV1xx411c7mD"}')
+            outgoing.buffer = io.BytesIO()
+            process.main()
+            reply = json.loads(outgoing.buffer.getvalue())
+        self.assertEqual(reply['status'], 'retry')
+        self.assertIn('设置 → 本地模型 → 语音转写', reply['message'])
+        self.assertIn('whisper-cli.exe', reply['message'])
+        self.assertNotIn(str(self.runtime), reply['message'])
+        self.assertEqual(self.run_cli('--install', 'speech')[0], 0)
+        dll = self.runtime / 'whisper' / 'ggml.dll'
+        dll.unlink()
+        check_message(windows_audio.model_file, '组件')
+        self.assertEqual(self.run_cli('--install', 'speech')[0], 0)
+        (self.runtime / 'models' / 'ggml-large-v3-turbo-q5_0.bin').unlink()
+        check_message(windows_audio.model_file, '模型文件')
 
     def test_ready_kind_is_not_downloaded_again(self):
         self.assertEqual(self.run_cli('--install', 'speech')[0], 0)

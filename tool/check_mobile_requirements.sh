@@ -17,6 +17,7 @@ if grep -nE '已添加，验证并继续|把验证文字复制到剪贴板|重�
 fi
 python3 -B test/test_update_sizes.py
 python3 -B -m unittest discover -s worker/tests -p 'test_extractors.py'
+python3 -B -m unittest discover -s worker/tests -p 'test_windows_models.py'
 dart run test/capture_title.dart
 dart run test/update.dart
 (
@@ -24,7 +25,7 @@ dart run test/update.dart
   flutter --no-version-check test --no-pub -r expanded \
     test/phone_startup_test.dart test/settings_phone_test.dart \
     test/platform_guide_test.dart test/capture_shortcut_test.dart \
-    test/list_rows_test.dart test/settings_desktop_test.dart \
+    test/list_rows_test.dart test/settings_desktop_test.dart test/model_setup_test.dart \
     test/update_test.dart test/mobile_acceptance_test.dart
 )
 if [[ "$(uname -s)" == Darwin ]]; then

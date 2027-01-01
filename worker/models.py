@@ -4,6 +4,7 @@ The inference worker imports the read-only resolution helpers in this module.
 No user-supplied URLs, paths, prompts, tokens or media enter the installer.
 """
 import argparse
+import errno
 import hashlib
 import http.client
 import json
@@ -11,9 +12,12 @@ import os
 from pathlib import Path
 import platform
 import shutil
+import socket
+import ssl
 import subprocess
 import sys
 import time
+from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -391,18 +395,42 @@ def _covers(entry, names):
                for pattern in entry['extract'])
 
 
+def windows_tools_ready(kind, manifest=None, runtime=None):
+    manifest = manifest or windows_manifest()
+    runtime = runtime or windows_runtime()
+    spec = manifest['kinds'][kind]
+    return (all((runtime / item).is_file() for item in spec['programs'])
+            and all(_installed(manifest['downloads'][key], runtime) for key in spec['tools']))
+
+
 def windows_file(kind, index=0):
     """Absolute path of an installed, verified model file for the worker, or None."""
     manifest = windows_manifest()
     runtime = windows_runtime()
     spec = manifest['kinds'][kind]
-    programs = (all((runtime / item).is_file() for item in spec['programs'])
-                and all(_installed(manifest['downloads'][key], runtime) for key in spec['tools']))
+    programs = windows_tools_ready(kind, manifest, runtime)
     entries = [manifest['downloads'][key] for key in spec['models']]
     if not programs or not all(_installed(entry, runtime) for entry in entries):
         return None
     entry = entries[index]
     return runtime / entry['into'] / entry['name']
+
+
+def _windows_pending(manifest, runtime, spec):
+    downloads = manifest['downloads']
+    keys = dict.fromkeys([*manifest['media'], *spec['tools'], *spec['models']])
+    missing_program = any(not (runtime / p).is_file() for p in spec['programs'])
+    return [k for k in keys if not _installed(downloads[k], runtime)
+            or (k in spec['tools'] and missing_program)]
+
+
+def _remaining_space(runtime, key, entry):
+    # A resumed file is already reflected in free space. Still reserve the
+    # staging space for a ZIP until the verified tools are installed.
+    partial = runtime / 'downloads' / (key + '.part')
+    cached = partial.stat().st_size if not partial.is_symlink() and partial.is_file() else 0
+    size = entry['size']
+    return (3 if 'extract' in entry else 1) * size - (cached if cached <= size else 0)
 
 
 def windows_inventory():
@@ -413,15 +441,11 @@ def windows_inventory():
     models = {}
     for kind, spec in manifest['kinds'].items():
         files = [downloads[k] for k in spec['models']]
-        present = all(_installed(entry, runtime) for entry in files)
-        packages = (all((runtime / item).is_file() for item in spec['programs'])
-                    and all(_installed(downloads[key], runtime) for key in spec['tools']))
+        pending = _windows_pending(manifest, runtime, spec)
+        present = not any(k in pending for k in spec['models'])
+        packages = not any(k in pending for k in spec['tools'])
         size = sum(entry['size'] for entry in files)
-        # Archives are unpacked next to the download before it is removed.
-        tools = [downloads[k] for k in spec['tools']]
-        needed = (0 if present else size) + (0 if packages else sum(3 * e['size'] for e in tools))
-        needed += sum(3 * downloads[k]['size'] if 'extract' in downloads[k] else downloads[k]['size']
-                      for k in media_missing)
+        needed = sum(_remaining_space(runtime, k, downloads[k]) for k in pending)
         models[kind] = dict(name=spec['name'], size=size, present=present, packages=packages,
                             ready=present and packages and not media_missing, needed=needed)
     existing = next(p for p in (runtime, *runtime.parents) if p.exists())
@@ -440,9 +464,9 @@ class WindowsRedirects(HTTPRedirectHandler):
         return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
-def _fetch(key, entry, partial, progress):
+def _transfer(entry, partial, progress, restart):
     size = entry['size']
-    offset = partial.stat().st_size if partial.is_file() else 0
+    offset = partial.stat().st_size if not restart and partial.is_file() else 0
     if offset > size:
         partial.unlink()
         offset = 0
@@ -453,20 +477,79 @@ def _fetch(key, entry, partial, progress):
             if response.status == 200:
                 offset = 0
             elif response.status != 206 or not response.headers.get('Content-Range', '').startswith(f'bytes {offset}-'):
-                raise SetupError('暂时无法继续下载，请稍后重试。')
+                raise SetupError('服务器返回了错误的下载区间，请稍后重试。')
             with partial.open('ab' if offset else 'wb') as handle:
                 while offset < size:
                     chunk = response.read(min(1024 * 1024, size - offset))
                     if not chunk:
-                        raise SetupError('下载中断，已保留进度。请检查网络后点重试。')
+                        raise http.client.IncompleteRead(b'')
                     handle.write(chunk)
                     offset += len(chunk)
                     progress(offset)
+
+
+def _network_error(exc):
+    """Never expose a signed URL, proxy settings, or local paths in the UI."""
+    if isinstance(exc, HTTPError):
+        if exc.fp is not None:
+            exc.close()
+        return f'服务器返回 HTTP {exc.code}', exc.code in (408, 500, 502, 503, 504)
+    reason = exc.reason if isinstance(exc, URLError) else exc
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return '服务器证书验证失败，请检查系统时间和网络设置', False
+    if isinstance(reason, ssl.SSLError):
+        return '无法建立安全连接，请检查网络设置', False
+    if isinstance(reason, socket.gaierror):
+        return '无法解析下载地址，请检查网络设置', True
+    if isinstance(reason, (TimeoutError, socket.timeout)):
+        return '连接超时', True
+    if isinstance(reason, (ConnectionError, http.client.IncompleteRead, EOFError)):
+        return '网络连接中断', True
+    if isinstance(exc, (URLError, http.client.HTTPException)):
+        return '无法连接下载服务器，请检查网络设置', False
+    return None, False
+
+
+def _windows_local_error(exc):
+    code = getattr(exc, 'winerror', None)
+    if code in (225, 226):
+        return 'Windows 安全防护拦截了文件，请核对保护历史记录。'
+    if code in (32, 33):
+        return '文件被占用，请等相关任务结束后重试。'
+    if code == 112 or exc.errno == errno.ENOSPC:
+        return '可用空间不足，请释放空间后重试。'
+    if isinstance(exc, PermissionError):
+        return 'Windows 拒绝了文件访问，请检查本地模型目录的读写权限后重试。'
+    return f'无法读写本地文件（系统错误 {code or exc.errno or "未知"}），请检查本地模型目录。'
+
+
+def _fetch(label, entry, partial, progress):
+    source = 'Hugging Face' if urlsplit(entry['url']).hostname == 'huggingface.co' else 'GitHub'
+    restart = False
+    for attempt in range(3):
+        try:
+            _transfer(entry, partial, progress, restart)
+            break
+        except (OSError, http.client.HTTPException, EOFError) as exc:
+            reason, transient = _network_error(exc)
+            if not reason:
+                raise
+            if attempt < 2 and isinstance(exc, HTTPError) and exc.code == 416 and not restart \
+                    and partial.is_file() and partial.stat().st_size:
+                # Keep the old bytes until a new full response is accepted.
+                restart = True
+                emit(message=f'{source} 拒绝续传，正在重新下载 {label}')
+                continue
+            if not transient or attempt == 2:
+                raise SetupError(f'从 {source} 下载时{reason}，请稍后重试。') from None
+            emit(message=f'{label} 下载时{reason}，正在重连（{attempt + 1}/2）')
+            time.sleep(attempt + 1)
+    emit(message=f'正在校验 {label}')
     digest = hashlib.sha256()
     with partial.open('rb') as incoming:
         for chunk in iter(lambda: incoming.read(1024 * 1024), b''):
             digest.update(chunk)
-    if partial.stat().st_size != size or digest.hexdigest() != entry['sha256']:
+    if partial.stat().st_size != entry['size'] or digest.hexdigest() != entry['sha256']:
         partial.unlink()
         raise SetupError('下载文件校验失败，未启用这次下载。请检查网络后重试。')
 
@@ -499,7 +582,7 @@ def _unpack(partial, entry, runtime):
         record = staging / 'installed.json'
         record.write_text(json.dumps({k: info.file_size for k, info in chosen.items()}), encoding='utf-8')
         os.replace(record, _tool_record(entry, runtime))
-    except (zipfile.BadZipFile, EOFError, OSError, ValueError):
+    except (zipfile.BadZipFile, EOFError, ValueError):
         raise SetupError('工具包无法解压，未启用这次下载。请重试。') from None
     finally:
         shutil.rmtree(staging, ignore_errors=True)
@@ -517,9 +600,7 @@ def windows_install(kind, state):
     runtime = windows_runtime()
     downloads = manifest['downloads']
     spec = manifest['kinds'][kind]
-    keys = list(dict.fromkeys([*manifest['media'], *spec['tools'], *spec['models']]))
-    keys = [k for k in keys if not _installed(downloads[k], runtime)
-            or (k in spec['tools'] and not all((runtime / p).is_file() for p in spec['programs']))]
+    keys = _windows_pending(manifest, runtime, spec)
     total = sum(downloads[k]['size'] for k in keys)
     folder = runtime / 'downloads'
     folder.mkdir(parents=True, exist_ok=True)
@@ -528,7 +609,13 @@ def windows_install(kind, state):
         entry = downloads[key]
         if entry['into'] not in WINDOWS_FOLDERS or '/' in entry.get('name', '') or '\\' in entry.get('name', ''):
             raise SetupError('下载清单无效，请重新安装应用。')
-        message = '正在下载模型' if entry['into'] == 'models' else '正在下载本机工具'
+        if key == 'whisper-cpp':
+            label = '语音转写组件（whisper-cli.exe）'
+        elif entry['into'] == 'models':
+            label = f'模型文件 {key}'
+        else:
+            label = key
+        message = f'正在下载 {label}'
         partial = folder / (key + '.part')
         if partial.is_symlink():
             raise SetupError('下载文件不可为链接。请检查本机目录。')
@@ -538,14 +625,19 @@ def windows_install(kind, state):
             if force or time.monotonic() - last > 0.25 or offset == 0:
                 last = time.monotonic()
                 emit(message=message, done=done + offset, total=total)
-        _fetch(key, entry, partial, progress)
-        emit(message='正在校验文件', done=done + entry['size'], total=total)
-        if 'extract' in entry:
-            _unpack(partial, entry, runtime)
-        else:
-            target = runtime / entry['into'] / entry['name']
-            target.parent.mkdir(parents=True, exist_ok=True)
-            os.replace(partial, target)
+        try:
+            _fetch(label, entry, partial, progress)
+            emit(message=f'正在安装 {label}', done=done + entry['size'], total=total)
+            if 'extract' in entry:
+                _unpack(partial, entry, runtime)
+            else:
+                target = runtime / entry['into'] / entry['name']
+                target.parent.mkdir(parents=True, exist_ok=True)
+                os.replace(partial, target)
+        except OSError as exc:
+            raise SetupError(f'准备 {label} 时{_windows_local_error(exc)}') from None
+        except SetupError as exc:
+            raise SetupError(f'{label} 准备失败，{exc}') from None
         done += entry['size']
     if not windows_inventory()['models'][kind]['ready']:
         raise SetupError('仍缺少部分本地组件，请重试。')
@@ -567,8 +659,11 @@ def main():
     except SetupError as exc:
         emit(error=str(exc))
         return 1
-    except (OSError, ValueError, EOFError, http.client.HTTPException):
-        emit(error='模型准备中断，请检查网络、可用空间和本地目录权限后重试。')
+    except (OSError, ValueError, EOFError, http.client.HTTPException) as exc:
+        if windows() and isinstance(exc, OSError):
+            emit(error=_windows_local_error(exc))
+        else:
+            emit(error='模型准备中断，请检查网络、可用空间和本地目录权限后重试。')
         return 1
     return 0
 

@@ -2,7 +2,7 @@ part of 'controller.dart';
 
 // Ship this version's copy with the app. Remote latest.json may already
 // describe another release by the time a device first opens this build.
-const _notesVersion = '0.4.16';
+const _notesVersion = '0.4.17';
 const _seenVersionKey = 'update.seenVersion';
 
 class _InstalledRelease extends StatelessWidget {
@@ -11,14 +11,14 @@ class _InstalledRelease extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final change = switch (_updatePlatform) {
-      'android' => '支持收藏微信公众号文章，公众号配图、小红书与抖音图文均可按顺序嵌入笔记并与电脑同步。',
-      'ios' => '支持收藏微信公众号文章，公众号配图、小红书与抖音图文均可按顺序嵌入笔记并与电脑同步；继续支持同一 Wi-Fi 下自动续签与无线更新（无需等到 7 天到期）。',
-      _ => '新增微信公众号文章收藏并按原位保留加粗与配图（跳过语音转写）；小红书和抖音图文同步保存原图。',
+      'windows' => '语音转写组件下载时遇到临时断网，会自动重连并尝试续传。下载失败时可查看具体组件和原因。',
+      'macos' => '无法打开反馈页面时，可以直接复制反馈链接，粘贴到浏览器中打开。',
+      _ => '无法跳转到反馈页面时，可以复制完整链接，在浏览器中打开。',
     };
     final fix = switch (_updatePlatform) {
-      'android' => '优化手机端对公众号链接的识别与原位图文展示，纯文字复制仍会自动忽略图片链接。',
-      'ios' => '优化手机端对公众号链接的识别与原位图文展示，纯文字复制仍会自动忽略图片链接。',
-      _ => '修复 Mac 端在唤醒或开启虚拟机时误绑虚拟网卡并长期停留在不可达地址的问题，优先绑定并自动切回真实 Wi-Fi。',
+      'windows' => '修复用户反馈可能误开文档目录，以及重新打开本地模型后重试或继续按钮消失的问题。',
+      'macos' => '重新检查模型后会保留未完成下载的提示和操作按钮，语音转写也改进了部分中文标点和乱码的处理。',
+      _ => '修复未收到打开结果时没有备用入口的问题。连接新版 Windows 电脑后，转写组件缺失时会提示在电脑上的安装位置。',
     };
     const heading = TextStyle(fontSize: 16, fontWeight: FontWeight.w600);
     const body = TextStyle(fontSize: 15, height: 1.55);

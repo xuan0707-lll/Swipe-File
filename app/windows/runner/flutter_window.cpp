@@ -15,6 +15,20 @@ FlutterWindow::FlutterWindow(const flutter::DartProject& project)
 FlutterWindow::~FlutterWindow() {}
 
 namespace {
+// The About page passes fixed, ASCII GitHub URLs. Give the complete URL
+// (including the feedback query) to the registered browser, not Explorer.
+bool OpenProductPage(HWND owner, const flutter::EncodableValue* args) {
+  const auto* url = args ? std::get_if<std::string>(args) : nullptr;
+  if (!url || url->size() > 2048 || url->rfind("https://github.com/", 0) != 0 ||
+      url->find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                             "0123456789-._~:/?&=%+") != std::string::npos) {
+    return false;
+  }
+  const std::wstring page(url->begin(), url->end());
+  return reinterpret_cast<INT_PTR>(ShellExecuteW(
+             owner, L"open", page.c_str(), nullptr, nullptr, SW_SHOWNORMAL)) > 32;
+}
+
 bool ConnectBrowser(HWND owner, const flutter::EncodableValue* args) {
   const auto* code = args ? std::get_if<std::string>(args) : nullptr;
   if (!code || code->size() != 24 ||
@@ -72,6 +86,11 @@ bool FlutterWindow::OnCreate() {
       [this](const flutter::MethodCall<>& call,
              std::unique_ptr<flutter::MethodResult<>> result) {
         if (HandleImagePickerCall(GetHandle(), call, result)) return;
+        if (call.method_name() == "openUrl") {
+          result->Success(flutter::EncodableValue(
+              OpenProductPage(GetHandle(), call.arguments())));
+          return;
+        }
         if (call.method_name() == "connectChrome") {
           result->Success(flutter::EncodableValue(
               ConnectBrowser(GetHandle(), call.arguments())));

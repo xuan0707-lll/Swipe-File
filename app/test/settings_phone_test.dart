@@ -52,6 +52,8 @@ Future<List<MethodCall>> _open(
   messenger.setMockMethodCallHandler(native, (call) async {
     calls.add(call);
     switch (call.method) {
+      case 'openUrl':
+        return true;
       case 'openCaptureShortcut':
         return 'opened';
       case 'exportCaptureShortcut':

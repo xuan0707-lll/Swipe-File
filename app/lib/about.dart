@@ -26,16 +26,11 @@ class _ProductInfo extends StatelessWidget {
 
   Future<void> _open(BuildContext context, String url) async {
     try {
-      if (model.library.desktop) {
-        final result = await Process.run(
-          Platform.isMacOS ? '/usr/bin/open' : 'explorer.exe',
-          [url],
-        );
-        if (result.exitCode != 0 && !Platform.isWindows)
-          throw const FormatException();
+      if (model.library.desktop && _updatePlatform != 'windows') {
+        await model.openDesktopUrl(Uri.parse(url));
       } else {
         final opened = await native.invokeMethod<bool>('openUrl', url);
-        if (opened == false) throw const FormatException();
+        if (opened != true) throw const FormatException();
       }
     } catch (_) {
       if (!context.mounted) return;
@@ -45,6 +40,17 @@ class _ProductInfo extends StatelessWidget {
           title: const Text('请在浏览器中打开'),
           content: SelectableText(url),
           actions: [
+            TextButton(
+              onPressed: () async {
+                try {
+                  await Clipboard.setData(ClipboardData(text: url));
+                  if (context.mounted) Navigator.pop(context);
+                } on PlatformException {
+                  // Keep the selectable link visible for manual copying.
+                }
+              },
+              child: const Text('复制链接'),
+            ),
             TextButton(
               onPressed: () => Navigator.pop(context),
               child: const Text('关闭'),
